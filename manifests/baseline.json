@@ -1,0 +1,650 @@
+{
+  "schema_version": 1,
+  "local_commit": "bd31d38",
+  "observed_utc": "2026-10-06",
+  "existing_assets": [
+    {
+      "path": "data/ensembl/orthologs_one2one.txt",
+      "size_bytes": 1688530,
+      "sha1": "0329d84de00b431e783052351b71c0588bd82e16",
+      "sha256": "bdfdf2a6d4e768aafd63d0bf9951316a32979b13bd9c2c01a60f06dc7b61e08d",
+      "box_file_id": "2230425669436",
+      "box_version_id": "2467402730236",
+      "matches_prior_box_sha1": true
+    },
+    {
+      "path": "numerator_and_denominator.py",
+      "size_bytes": 3887,
+      "sha1": "1c460303e9ad3b6c6c46d1f92adf1e53cf46e877",
+      "sha256": "de810ac6fd6c0172cc1d257ae9495c76fc5d0e34e0a47876ca178726631df3c0",
+      "box_file_id": "2231031426342",
+      "box_version_id": "2468102219142",
+      "matches_prior_box_sha1": true
+    },
+    {
+      "path": "osdr_metadata.py",
+      "size_bytes": 2527,
+      "sha1": "ebf5788db11cfc3e487d9fa3029340136b670851",
+      "sha256": "d786805321ec78ddff5abe407889ad108d3c8bb96fca222470ace9299ec8c6e1",
+      "box_file_id": "2231035859356",
+      "box_version_id": "2468107062556",
+      "matches_prior_box_sha1": true
+    },
+    {
+      "path": "slim_performer_model.py",
+      "size_bytes": 15780,
+      "sha1": "fd0705efab3ad89e7ee17cb7e0e5cf12950a3b80",
+      "sha256": "6e1f627b3539c0370aac8facd62f922935e74d8fba74355e822b423d8cbe2230",
+      "box_file_id": "2231031427074",
+      "box_version_id": "2468102459874",
+      "matches_prior_box_sha1": true
+    },
+    {
+      "path": "data/gencode/gencode_v49_mouse_gene_exon_lengths.csv",
+      "size_bytes": 966704,
+      "sha1": "12a564f5b51ee9ba8aad7c33ce8ded42ef04a940",
+      "sha256": "395d019ec1d19e3ee38957e22ed54e1e194f97baf640b94440c6d58bc185288d",
+      "box_file_id": "2230427521588",
+      "box_version_id": "2467404363988",
+      "matches_prior_box_sha1": true
+    },
+    {
+      "path": "checkpoints_performer/r7hnr92k/best_model.pt",
+      "size_bytes": 547359838,
+      "sha1": "5e8b69ee89dcca70db877a1bd9daeddb875f67a0",
+      "sha256": "f3491beaa697a0408dc1daeb6f8d648566bd46bafc6e44938d723e7ffc325541",
+      "box_file_id": "2220033157732",
+      "box_version_id": "2455496792932",
+      "matches_prior_box_sha1": true
+    },
+    {
+      "path": "archs4_sample_embeddings_full/embedding_manifest.json",
+      "size_bytes": 940,
+      "sha1": "d8565681b6ca59c84122624c2aac79c3d0afe6d6",
+      "sha256": "6234ea0bf64498f36a884075ed3b2bd195fb0e4394c5980c555efe3d3bbc5f62",
+      "box_file_id": "2231026892443",
+      "box_version_id": "2468098035643",
+      "matches_prior_box_sha1": true
+    },
+    {
+      "path": "archs4_sample_embeddings_full/sample_embeddings.float16.mmap",
+      "size_bytes": 963025920,
+      "sha1": "bbb49b533a3de489d4419fb9499f026868c7172b",
+      "sha256": "2381f26e4197715d74efc9e68f985d546a5aa60671ba4c96482bd2952252299a",
+      "box_file_id": "2231030255223",
+      "box_version_id": "2468101482423",
+      "matches_prior_box_sha1": true
+    },
+    {
+      "path": "archs4_sample_embeddings_full/sample_locations.parquet",
+      "size_bytes": 14032688,
+      "sha1": "1f1084eb1ff6fd5108dcde96342ae91d3ac5a8bf",
+      "sha256": "c0fb1e1f628ad01caefd76b3a661820173498612f9e1f5510d9a1177a8d8af98",
+      "box_file_id": "2231032490154",
+      "box_version_id": "2468103542154",
+      "matches_prior_box_sha1": true
+    },
+    {
+      "path": "prompts/ai_summary_prompt.txt",
+      "size_bytes": 2601,
+      "sha1": "0bacd2d31f81b2ffa4438da0cc26a0c208a169ea",
+      "sha256": "c9cb05a5af91f4a020b3c1480191153b2f3c260129ab8d97f0c437de20ce05b4",
+      "box_file_id": "2231035418071",
+      "box_version_id": "2468106266071",
+      "matches_prior_box_sha1": true
+    },
+    {
+      "path": "data/osdr/metadata/selected_sample_metadata.tsv",
+      "size_bytes": 2002436,
+      "sha1": "fc36a5b6181317b213f29718c48f22378084a517",
+      "sha256": "dc13269c86d0b5d1445f657cb3695fcf98e9fc43f777bebbd7136c0a5830e5d5",
+      "box_file_id": "2129693139872",
+      "box_version_id": "2354030370272",
+      "matches_prior_box_sha1": true
+    },
+    {
+      "path": "data/osdr/raw/GLDS-100_rna_seq_Unnormalized_Counts.csv",
+      "size_bytes": 3148789,
+      "sha1": "d370a895b36a72f7929c3350fa2d0272238844fc",
+      "sha256": "bec358a717bbe68252ce4d1d55992dda3ee4901d9b93064e99324696e3e8d4fb",
+      "box_file_id": "2129695089265",
+      "box_version_id": "2354032521265",
+      "matches_prior_box_sha1": true
+    },
+    {
+      "path": "data/osdr/raw/GLDS-322_rna_seq_STAR_Unnormalized_Counts_GLbulkRNAseq.csv",
+      "size_bytes": 9702434,
+      "sha1": "a5e15f5a2c0951ad56626adef2351c3e164f771b",
+      "sha256": "d270119af3ceb374b5feaab28dabcc4432448efa3722857cf1a1547ccf39aaf1",
+      "box_file_id": "2129690406561",
+      "box_version_id": "2354027442561",
+      "matches_prior_box_sha1": true
+    },
+    {
+      "path": "data/osdr/raw/GLDS-99_rna_seq_STAR_Unnormalized_Counts_GLbulkRNAseq.csv",
+      "size_bytes": 2988607,
+      "sha1": "ea4237fd6a7c12b1515d7a4aa5120ed74cff94ed",
+      "sha256": "1d632b2cffa1e07aca7e709b4db2cbedc59ab5865caf7f4f2fa9aa654a61000b",
+      "box_file_id": "2129695364635",
+      "box_version_id": "2354032767835",
+      "matches_prior_box_sha1": true
+    },
+    {
+      "path": "data/archs4/train_orthologs/canonical_genes.csv",
+      "size_bytes": 175369,
+      "sha1": "b449f46a7177d4b0022dbbe2da495a7ef789149d",
+      "sha256": "1dbe9a5753e5982b3ddb383f35e92ce5795c21fc054fff685514831c8dadbb8d",
+      "box_file_id": "2198550805412",
+      "box_version_id": "2431300928612",
+      "matches_prior_box_sha1": true
+    },
+    {
+      "path": "data/archs4/train_orthologs/canonical_genes.csv",
+      "size_bytes": 175369,
+      "sha1": "b449f46a7177d4b0022dbbe2da495a7ef789149d",
+      "sha256": "1dbe9a5753e5982b3ddb383f35e92ce5795c21fc054fff685514831c8dadbb8d",
+      "box_file_id": "2196737668244",
+      "box_version_id": "2429217832244",
+      "matches_prior_box_sha1": true
+    },
+    {
+      "path": "data/archs4/train_orthologs/canonical_genes.csv",
+      "size_bytes": 175369,
+      "sha1": "b449f46a7177d4b0022dbbe2da495a7ef789149d",
+      "sha256": "1dbe9a5753e5982b3ddb383f35e92ce5795c21fc054fff685514831c8dadbb8d",
+      "box_file_id": "2196734612627",
+      "box_version_id": "2429214411827",
+      "matches_prior_box_sha1": true
+    }
+  ],
+  "retrievable_samples": 2108,
+  "pathway_cache_samples": 1547,
+  "pathway_cache_new_sample_ids": [],
+  "queries": [
+    {
+      "sample_id": "OSD-100|Mmus_C57-6J_EYE_FLT_Rep1_M23",
+      "seconds": [
+        1.0474577500135638,
+        0.9963060420122929,
+        0.9992858330369927
+      ],
+      "hits": [
+        {
+          "gsm": "GSM6431263",
+          "score": 0.99701976776123,
+          "archs4_index": 671402
+        },
+        {
+          "gsm": "GSM6204794",
+          "score": 0.995838224887848,
+          "archs4_index": 650613
+        },
+        {
+          "gsm": "GSM6431262",
+          "score": 0.995727896690369,
+          "archs4_index": 671401
+        },
+        {
+          "gsm": "GSM6431234",
+          "score": 0.99560409784317,
+          "archs4_index": 671373
+        },
+        {
+          "gsm": "GSM4256053",
+          "score": 0.995410561561584,
+          "archs4_index": 330778
+        },
+        {
+          "gsm": "GSM6204793",
+          "score": 0.995314598083496,
+          "archs4_index": 650612
+        },
+        {
+          "gsm": "GSM3552978",
+          "score": 0.995228469371796,
+          "archs4_index": 230241
+        },
+        {
+          "gsm": "GSM2349280",
+          "score": 0.995212137699127,
+          "archs4_index": 78535
+        },
+        {
+          "gsm": "GSM4256054",
+          "score": 0.995137453079224,
+          "archs4_index": 330779
+        },
+        {
+          "gsm": "GSM6204798",
+          "score": 0.995018184185028,
+          "archs4_index": 650617
+        },
+        {
+          "gsm": "GSM6431272",
+          "score": 0.994279384613037,
+          "archs4_index": 671411
+        },
+        {
+          "gsm": "GSM2843656",
+          "score": 0.994162499904633,
+          "archs4_index": 136556
+        },
+        {
+          "gsm": "GSM2349276",
+          "score": 0.993956983089447,
+          "archs4_index": 78531
+        },
+        {
+          "gsm": "GSM3552974",
+          "score": 0.993943929672241,
+          "archs4_index": 230237
+        },
+        {
+          "gsm": "GSM2843655",
+          "score": 0.993905663490295,
+          "archs4_index": 136555
+        },
+        {
+          "gsm": "GSM2843662",
+          "score": 0.993720412254334,
+          "archs4_index": 136562
+        },
+        {
+          "gsm": "GSM2843660",
+          "score": 0.993591010570526,
+          "archs4_index": 136560
+        },
+        {
+          "gsm": "GSM4008353",
+          "score": 0.993488550186157,
+          "archs4_index": 278678
+        },
+        {
+          "gsm": "GSM3552976",
+          "score": 0.992927193641663,
+          "archs4_index": 230239
+        },
+        {
+          "gsm": "GSM2349278",
+          "score": 0.992927193641663,
+          "archs4_index": 78533
+        },
+        {
+          "gsm": "GSM2349275",
+          "score": 0.992745876312256,
+          "archs4_index": 78530
+        },
+        {
+          "gsm": "GSM3552973",
+          "score": 0.992732763290405,
+          "archs4_index": 230236
+        },
+        {
+          "gsm": "GSM3552975",
+          "score": 0.992622375488281,
+          "archs4_index": 230238
+        },
+        {
+          "gsm": "GSM2349277",
+          "score": 0.992589294910431,
+          "archs4_index": 78532
+        },
+        {
+          "gsm": "GSM6508507",
+          "score": 0.992557048797607,
+          "archs4_index": 675503
+        },
+        {
+          "gsm": "GSM2412075",
+          "score": 0.992190539836884,
+          "archs4_index": 91863
+        },
+        {
+          "gsm": "GSM5704653",
+          "score": 0.992051124572754,
+          "archs4_index": 573453
+        },
+        {
+          "gsm": "GSM2349279",
+          "score": 0.991590142250061,
+          "archs4_index": 78534
+        },
+        {
+          "gsm": "GSM3552977",
+          "score": 0.991528034210205,
+          "archs4_index": 230240
+        },
+        {
+          "gsm": "GSM2412071",
+          "score": 0.9913170337677,
+          "archs4_index": 91859
+        }
+      ]
+    },
+    {
+      "sample_id": "OSD-397|M25",
+      "seconds": [
+        1.000730041996576,
+        1.066076124960091,
+        0.9604331250302494
+      ],
+      "hits": [
+        {
+          "gsm": "GSM3832694",
+          "score": 0.998237907886505,
+          "archs4_index": 258076
+        },
+        {
+          "gsm": "GSM3832699",
+          "score": 0.998100101947784,
+          "archs4_index": 258081
+        },
+        {
+          "gsm": "GSM3832701",
+          "score": 0.997916162014008,
+          "archs4_index": 258083
+        },
+        {
+          "gsm": "GSM3832700",
+          "score": 0.997843503952026,
+          "archs4_index": 258082
+        },
+        {
+          "gsm": "GSM3832696",
+          "score": 0.997790575027466,
+          "archs4_index": 258078
+        },
+        {
+          "gsm": "GSM3832698",
+          "score": 0.997769713401794,
+          "archs4_index": 258080
+        },
+        {
+          "gsm": "GSM3832704",
+          "score": 0.997761487960815,
+          "archs4_index": 258086
+        },
+        {
+          "gsm": "GSM3832707",
+          "score": 0.997761249542236,
+          "archs4_index": 258089
+        },
+        {
+          "gsm": "GSM3832693",
+          "score": 0.997754037380218,
+          "archs4_index": 258075
+        },
+        {
+          "gsm": "GSM3832695",
+          "score": 0.997717142105102,
+          "archs4_index": 258077
+        },
+        {
+          "gsm": "GSM3832706",
+          "score": 0.997588813304901,
+          "archs4_index": 258088
+        },
+        {
+          "gsm": "GSM3832703",
+          "score": 0.997555017471314,
+          "archs4_index": 258085
+        },
+        {
+          "gsm": "GSM3832705",
+          "score": 0.997204303741455,
+          "archs4_index": 258087
+        },
+        {
+          "gsm": "GSM3832702",
+          "score": 0.997030973434448,
+          "archs4_index": 258084
+        },
+        {
+          "gsm": "GSM3832697",
+          "score": 0.996882915496826,
+          "archs4_index": 258079
+        },
+        {
+          "gsm": "GSM2302809",
+          "score": 0.996807813644409,
+          "archs4_index": 76668
+        },
+        {
+          "gsm": "GSM1362149",
+          "score": 0.996790766716003,
+          "archs4_index": 15287
+        },
+        {
+          "gsm": "GSM4099262",
+          "score": 0.996694445610046,
+          "archs4_index": 296148
+        },
+        {
+          "gsm": "GSM3580735",
+          "score": 0.996656000614166,
+          "archs4_index": 233042
+        },
+        {
+          "gsm": "GSM5918611",
+          "score": 0.996587097644806,
+          "archs4_index": 610701
+        },
+        {
+          "gsm": "GSM5208753",
+          "score": 0.99657154083252,
+          "archs4_index": 477798
+        },
+        {
+          "gsm": "GSM5918345",
+          "score": 0.996543526649475,
+          "archs4_index": 610668
+        },
+        {
+          "gsm": "GSM2536335",
+          "score": 0.996418476104736,
+          "archs4_index": 98375
+        },
+        {
+          "gsm": "GSM5918609",
+          "score": 0.996408939361572,
+          "archs4_index": 610699
+        },
+        {
+          "gsm": "GSM5918607",
+          "score": 0.996408045291901,
+          "archs4_index": 610697
+        },
+        {
+          "gsm": "GSM5918347",
+          "score": 0.996395230293274,
+          "archs4_index": 610670
+        },
+        {
+          "gsm": "GSM5918343",
+          "score": 0.996372044086456,
+          "archs4_index": 610666
+        },
+        {
+          "gsm": "GSM4051639",
+          "score": 0.996366739273071,
+          "archs4_index": 291338
+        },
+        {
+          "gsm": "GSM2302808",
+          "score": 0.99635899066925,
+          "archs4_index": 76667
+        },
+        {
+          "gsm": "GSM6025292",
+          "score": 0.996343970298767,
+          "archs4_index": 630048
+        }
+      ]
+    },
+    {
+      "sample_id": "OSD-99|Mmus_C57-6J_EDL_GC_Rep6_M40",
+      "seconds": [
+        0.9079474580357783,
+        0.8064065420185216,
+        0.8846872089779936
+      ],
+      "hits": [
+        {
+          "gsm": "GSM6782275",
+          "score": 0.999396443367004,
+          "archs4_index": 714513
+        },
+        {
+          "gsm": "GSM6783499",
+          "score": 0.999391436576843,
+          "archs4_index": 714573
+        },
+        {
+          "gsm": "GSM6782276",
+          "score": 0.99934709072113,
+          "archs4_index": 714514
+        },
+        {
+          "gsm": "GSM8249815",
+          "score": 0.999272167682648,
+          "archs4_index": 856455
+        },
+        {
+          "gsm": "GSM8250733",
+          "score": 0.999272167682648,
+          "archs4_index": 856928
+        },
+        {
+          "gsm": "GSM8251115",
+          "score": 0.999256730079651,
+          "archs4_index": 857308
+        },
+        {
+          "gsm": "GSM8250192",
+          "score": 0.999256730079651,
+          "archs4_index": 856831
+        },
+        {
+          "gsm": "GSM6782603",
+          "score": 0.999249935150146,
+          "archs4_index": 714542
+        },
+        {
+          "gsm": "GSM8249967",
+          "score": 0.99923837184906,
+          "archs4_index": 856606
+        },
+        {
+          "gsm": "GSM8250883",
+          "score": 0.99923837184906,
+          "archs4_index": 857077
+        },
+        {
+          "gsm": "GSM6782612",
+          "score": 0.999214172363281,
+          "archs4_index": 714547
+        },
+        {
+          "gsm": "GSM8249977",
+          "score": 0.999212980270386,
+          "archs4_index": 856616
+        },
+        {
+          "gsm": "GSM8250893",
+          "score": 0.999212980270386,
+          "archs4_index": 857087
+        },
+        {
+          "gsm": "GSM5667830",
+          "score": 0.999199628829956,
+          "archs4_index": 559426
+        },
+        {
+          "gsm": "GSM6782611",
+          "score": 0.99916934967041,
+          "archs4_index": 714546
+        },
+        {
+          "gsm": "GSM8251080",
+          "score": 0.999166250228882,
+          "archs4_index": 857273
+        },
+        {
+          "gsm": "GSM8250162",
+          "score": 0.999159812927246,
+          "archs4_index": 856801
+        },
+        {
+          "gsm": "GSM8250080",
+          "score": 0.999149739742279,
+          "archs4_index": 856719
+        },
+        {
+          "gsm": "GSM8250994",
+          "score": 0.999149739742279,
+          "archs4_index": 857187
+        },
+        {
+          "gsm": "GSM8250887",
+          "score": 0.999130427837372,
+          "archs4_index": 857081
+        },
+        {
+          "gsm": "GSM8249971",
+          "score": 0.999130427837372,
+          "archs4_index": 856610
+        },
+        {
+          "gsm": "GSM8251046",
+          "score": 0.999129831790924,
+          "archs4_index": 857239
+        },
+        {
+          "gsm": "GSM8250133",
+          "score": 0.999129831790924,
+          "archs4_index": 856772
+        },
+        {
+          "gsm": "GSM8249928",
+          "score": 0.999126672744751,
+          "archs4_index": 856567
+        },
+        {
+          "gsm": "GSM8250844",
+          "score": 0.999126672744751,
+          "archs4_index": 857039
+        },
+        {
+          "gsm": "GSM6783498",
+          "score": 0.999123871326446,
+          "archs4_index": 714572
+        },
+        {
+          "gsm": "GSM8249924",
+          "score": 0.999117195606232,
+          "archs4_index": 856563
+        },
+        {
+          "gsm": "GSM8250840",
+          "score": 0.999112784862518,
+          "archs4_index": 857035
+        },
+        {
+          "gsm": "GSM8249826",
+          "score": 0.99911093711853,
+          "archs4_index": 856466
+        },
+        {
+          "gsm": "GSM8250744",
+          "score": 0.99911093711853,
+          "archs4_index": 856939
+        }
+      ]
+    }
+  ],
+  "process_peak_rss_bytes": 1865678848,
+  "limitations": [
+    "Local benchmark; not server latency.",
+    "Stored reference hashes do not prove historical encoder provenance."
+  ]
+}

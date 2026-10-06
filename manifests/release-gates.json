@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "candidate": "bridge-upgrade-staging",
+  "ready": false,
+  "production_transferred": false,
+  "production_activated": false,
+  "deployment_path": "/home/ubuntu/fm_viz_new",
+  "access": "SFTP/SCP via nasa-server; operator activation only",
+  "staging_environment": {"BRIDGE_UPGRADE_STAGING": "1"},
+  "dependency_changes": [],
+  "open_gates": [
+    "Box binary download capability and sufficient storage",
+    "Metadata database ingestion, annotation rules and stable-ID join validation",
+    "Group eligibility and replicate/arm validation",
+    "Pathway scorer, weights, score granularity, gene-set release and uncertainty provenance",
+    "Earth pathway and validated gene contribution inputs",
+    "Missing spaceflight matrices and compatible embedding validation",
+    "TCGA case/sample alignment and scientifically comparable pathway contrasts",
+    "Complete browser and controlled performance acceptance",
+    "Josh staging review in Lavish",
+    "Atomic compatible code/data activation and tested rollback"
+  ],
+  "procedure": "docs/bridge-upgrade-staging.md"
+}

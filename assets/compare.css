@@ -1,0 +1,18 @@
+.bc-root{padding:24px;color:var(--text-primary);font-family:var(--font-sans)}
+.bc-intro{max-width:90ch;margin-bottom:24px}.bc-root h2,.bc-root h3{font-family:var(--font-heading)}
+.bc-intro h2{margin:0 0 8px}.bc-root p{line-height:1.55}.bc-hint{font-size:12px;color:var(--text-secondary)}
+.bc-grid{display:grid;grid-template-columns:310px minmax(0,1fr);gap:24px;align-items:start}
+.bc-controls,.bc-work{min-width:0;background:var(--bg-panel);border:1px solid var(--border-subtle);padding:20px}
+.bc-control{margin:0 0 16px}.bc-control>label{display:block;font-weight:600;margin-bottom:8px;font-size:13px}
+.bc-root button{display:block;min-height:40px;padding:8px 14px;border:1px solid var(--control-border);background:var(--bg-panel);color:var(--text-primary);font:600 13px var(--font-sans);cursor:pointer;margin:10px 0}
+.bc-root button:hover{background:var(--bg-inset)}.bc-root button:focus-visible{outline:3px solid var(--focus-ring);outline-offset:3px}
+.bc-root button.bc-primary{background:var(--action-primary);color:white;border-color:var(--action-primary)}
+.bc-table-wrap{overflow:auto;max-height:420px;margin:18px 0}.bc-root table{width:100%;min-width:650px;border-collapse:collapse;font-size:12px}
+.bc-root th{text-align:left;background:var(--bg-inset);position:sticky;top:0}.bc-root th,.bc-root td{padding:10px;border-bottom:1px solid var(--border-subtle);overflow-wrap:anywhere}
+.bc-root td{font-variant-numeric:tabular-nums}.bc-root details{margin-top:24px;border-top:1px solid var(--border-subtle);padding-top:16px}
+.bc-root summary{cursor:pointer;font-weight:600}.bc-root pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12px var(--font-mono)}
+.bc-root button:disabled{color:var(--action-disabled-text);background:var(--action-disabled-bg);cursor:not-allowed}
+.bc-identities,.bc-root dd{overflow-wrap:anywhere}.bc-root dd{margin:6px 0 16px}.bc-root dt{font-weight:600}
+#bc-status{background:var(--bg-inset);padding:12px;margin:0 0 18px;overflow-wrap:anywhere}
+@media(max-width:1000px){.bc-grid{grid-template-columns:minmax(0,1fr)}.bc-root{padding:12px}.bc-controls,.bc-work{padding:16px}}
+@media(max-width:400px){.app-header:has(a[href="/compare"]){padding:12px 10px;gap:8px}.app-header:has(a[href="/compare"]) .app-brand{gap:8px}.app-header:has(a[href="/compare"]) .app-nav-item{padding:6px;font-size:12px}.app-header:has(a[href="/compare"]) .app-title{font-size:18px}}

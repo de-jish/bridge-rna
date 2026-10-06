@@ -404,6 +404,7 @@ def _topk_cosine_matrix(index_vecs: np.memmap, q_mat: np.ndarray, k: int,
                         block_bytes: int = 200_000_000,
                         progress: Any = None, *,
                         preserve_matrix_product: bool = False,
+                        candidate_mask: np.ndarray | None = None,
                         ) -> tuple[np.ndarray, np.ndarray]:
     """Top-k for `m` query vectors in **one** pass over the index.
 
@@ -411,6 +412,10 @@ def _topk_cosine_matrix(index_vecs: np.memmap, q_mat: np.ndarray, k: int,
     reaches the ARCHS4 index through here, as do offline validation batches.
 
     Returns `(idx, scores)`, both `(m, k)`, each row sorted best first.
+
+    ``candidate_mask`` constrains eligibility before top-k selection while
+    retaining original memmap row identities. No mask preserves the existing
+    arithmetic and ranking path. An empty subset returns no matches.
 
     ``preserve_matrix_product`` keeps a formerly batched query on BLAS's
     matrix-matrix path. A single-column matrix can use matrix-vector arithmetic
@@ -440,6 +445,16 @@ def _topk_cosine_matrix(index_vecs: np.memmap, q_mat: np.ndarray, k: int,
             f"Embedding dimension mismatch: query dim={Q.shape[1]} but ARCHS4 dim={d}")
 
     m = Q.shape[0]
+    if candidate_mask is not None:
+        candidate_mask = np.asarray(candidate_mask)
+        if candidate_mask.shape != (n,) or candidate_mask.dtype != np.bool_:
+            raise ValueError("Candidate mask must be one boolean per index row")
+        count = int(candidate_mask.sum())
+        if count == 0:
+            return np.empty((m, 0), dtype=np.int64), np.empty((m, 0), dtype=np.float32)
+        k = min(int(k), count)
+        if count == n:
+            candidate_mask = None
     k = max(1, min(int(k), n))
     Qt = np.ascontiguousarray(Q.T)                      # (d, m)
     if preserve_matrix_product and m == 1:
@@ -459,9 +474,18 @@ def _topk_cosine_matrix(index_vecs: np.memmap, q_mat: np.ndarray, k: int,
         x /= (np.linalg.norm(x, axis=1, keepdims=True) + 1e-12)
         block = (x @ Qt).T[:m]                          # (m, rows in block)
 
+        if candidate_mask is not None:
+            offsets = np.flatnonzero(candidate_mask[start:end])
+            if not len(offsets):
+                if progress is not None:
+                    progress(end, n)
+                continue
+            block = block[:, offsets]
+
         take = min(k, block.shape[1])
         part = np.argpartition(block, -take, axis=1)[:, -take:]
-        cand_idx = np.concatenate([best_idx, part + start], axis=1)
+        row_ids = part + start if candidate_mask is None else offsets[part] + start
+        cand_idx = np.concatenate([best_idx, row_ids], axis=1)
         cand_score = np.concatenate(
             [best_score, np.take_along_axis(block, part, axis=1)], axis=1)
         keep = min(k, cand_idx.shape[1])

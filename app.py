@@ -38,6 +38,10 @@ ROUTES = [
      "title": "Bridge RNA - the embedding map"},
 ]
 DEFAULT_ROUTE = ROUTES[0]
+UPGRADE_STAGING = os.environ.get('BRIDGE_UPGRADE_STAGING') == '1'
+if UPGRADE_STAGING:
+    ROUTES.append({'path': '/compare', 'key': 'compare', 'label': 'Compare',
+                   'title': 'Bridge RNA - staging comparisons'})
 
 
 def _route_for(pathname: str | None) -> dict:
@@ -166,6 +170,9 @@ def build_app() -> Dash:
     app.index_string = INDEX_STRING
 
     def view_for(route: dict):
+        if route['key'] == 'compare' and UPGRADE_STAGING:
+            from bridge_rna.comparison_ui import build_view
+            return build_view()
         if route["key"] == "map":
             if not _manifold_available():
                 return map_unavailable_view()
@@ -262,6 +269,9 @@ def build_app() -> Dash:
     app.server.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES
 
     rna_callbacks.register(app)
+    if UPGRADE_STAGING:
+        from bridge_rna.comparison_ui import register
+        register(app)
     if _manifold_available():
         from manifold import callbacks as manifold_callbacks
 

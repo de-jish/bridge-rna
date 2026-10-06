@@ -1,0 +1,422 @@
+{
+  "schema_version": 1,
+  "observed_at": "2026-10-06",
+  "assets": [
+    {
+      "box_file_id": "2246555018272",
+      "box_version_id": "2485688270272",
+      "filename": "all_accession_condition_pathway_scores.csv",
+      "size_bytes": 923377,
+      "box_sha1": "1a25254274e834a2f86b1199f1415dcb1d0b97ca",
+      "local_destination": ".staging/box/all_accession_condition_pathway_scores.csv",
+      "status": "verified_text_copy",
+      "features": [
+        "pathway-method-audit",
+        "coverage-audit"
+      ],
+      "sha256": "114e30150a288c2e22cb3c12f1da4cb43e6d294ef06aac4728e6923e4d8c273f"
+    },
+    {
+      "box_file_id": "2246523174025",
+      "box_version_id": "2485651234825",
+      "filename": "all_accession_condition_summary.csv",
+      "size_bytes": 9705,
+      "box_sha1": "be2d40743d4eccab3a54b091a639e5c0af6f493b",
+      "local_destination": ".staging/box/all_accession_condition_summary.csv",
+      "status": "verified_text_copy",
+      "features": [
+        "pathway-method-audit",
+        "coverage-audit"
+      ],
+      "sha256": "ccaa9684cc3fa880d6142f6621b64664e2de4430007594db2594f62397ba9039"
+    },
+    {
+      "box_file_id": "2246524950450",
+      "box_version_id": "2485653325650",
+      "filename": "all_accession_condition_summary.md",
+      "size_bytes": 25436,
+      "box_sha1": "ebcfaeb466d75caee4cd9f26ee73f319c2d65fd9",
+      "local_destination": ".staging/box/all_accession_condition_summary.md",
+      "status": "verified_existing_box_copy",
+      "features": [
+        "pathway-method-audit",
+        "coverage-audit"
+      ],
+      "sha256": "1505393c9f3c3e6089c978695be0f0b56b87e5c015512647c685d01aeb9ed4fe"
+    },
+    {
+      "box_file_id": "2246550174982",
+      "box_version_id": "2485682805382",
+      "filename": "all_accession_failed_samples.csv",
+      "size_bytes": 4075,
+      "box_sha1": "ecac30d396ee0a7b815dea991edd6793b964568c",
+      "local_destination": ".staging/box/all_accession_failed_samples.csv",
+      "status": "verified_text_copy",
+      "features": [
+        "pathway-method-audit",
+        "coverage-audit"
+      ],
+      "sha256": "2dd54e79177fd6a416664710bf2eec8a95884cf7e2f8f4e5c3066af1c6000da3"
+    },
+    {
+      "box_file_id": "2246527957796",
+      "box_version_id": "2485657319396",
+      "filename": "all_accession_statmech_results.csv",
+      "size_bytes": 923377,
+      "box_sha1": "1a25254274e834a2f86b1199f1415dcb1d0b97ca",
+      "local_destination": ".staging/box/all_accession_statmech_results.csv",
+      "status": "verified_existing_box_copy",
+      "features": [
+        "pathway-method-audit",
+        "coverage-audit"
+      ],
+      "sha256": "114e30150a288c2e22cb3c12f1da4cb43e6d294ef06aac4728e6923e4d8c273f"
+    },
+    {
+      "box_file_id": "2246527156336",
+      "box_version_id": "2485655877136",
+      "filename": "biological_narrative.txt",
+      "size_bytes": 12524,
+      "box_sha1": "9629ae9bd61ab2a93a059faf2475d2586f112008",
+      "local_destination": ".staging/box/biological_narrative.txt",
+      "status": "download_blocked_mcp_tool_missing",
+      "features": [
+        "pathway-method-audit",
+        "coverage-audit"
+      ]
+    },
+    {
+      "box_file_id": "2246527558878",
+      "box_version_id": "2485656522078",
+      "filename": "global_response_down_go_kegg.csv",
+      "size_bytes": 10244,
+      "box_sha1": "a0901f4106d5bdb874767f2368578080e5f635ec",
+      "local_destination": ".staging/box/global_response_down_go_kegg.csv",
+      "status": "download_blocked_mcp_tool_missing",
+      "features": [
+        "pathway-method-audit",
+        "coverage-audit"
+      ]
+    },
+    {
+      "box_file_id": "2246524744376",
+      "box_version_id": "2485653558776",
+      "filename": "global_response_go_kegg_summary.csv",
+      "size_bytes": 4175,
+      "box_sha1": "ff95737e0a60087502065344589e2d35cf6a546d",
+      "local_destination": ".staging/box/global_response_go_kegg_summary.csv",
+      "status": "download_blocked_mcp_tool_missing",
+      "features": [
+        "pathway-method-audit",
+        "coverage-audit"
+      ]
+    },
+    {
+      "box_file_id": "2246536022399",
+      "box_version_id": "2485666010399",
+      "filename": "global_response_up_go_kegg.csv",
+      "size_bytes": 10844,
+      "box_sha1": "c70fb5ba8a9473b27f46e93f4a9600b2fa4a2f58",
+      "local_destination": ".staging/box/global_response_up_go_kegg.csv",
+      "status": "download_blocked_mcp_tool_missing",
+      "features": [
+        "pathway-method-audit",
+        "coverage-audit"
+      ]
+    },
+    {
+      "box_file_id": "2246531829402",
+      "box_version_id": "2485661375802",
+      "filename": "msigdb50_pathway_function_table.csv",
+      "size_bytes": 7503,
+      "box_sha1": "4eb5e1aabc9249fdfdbb62f1428a754ed96555aa",
+      "local_destination": ".staging/box/msigdb50_pathway_function_table.csv",
+      "status": "download_blocked_mcp_tool_missing",
+      "features": [
+        "pathway-method-audit",
+        "coverage-audit"
+      ]
+    },
+    {
+      "box_file_id": "2246567310190",
+      "box_version_id": "2485702585390",
+      "filename": "osdr_embedding_cache_index.csv",
+      "size_bytes": 379848,
+      "box_sha1": "f071afa8cd76d275210cc2437dfa9a229a1e1eaf",
+      "local_destination": ".staging/box/osdr_embedding_cache_index.csv",
+      "status": "verified_text_copy",
+      "features": [
+        "pathway-method-audit",
+        "coverage-audit"
+      ],
+      "sha256": "252e7f43190262988e53f5c1f95e5f5150df38173562834d5be44261ec913b9a"
+    },
+    {
+      "box_file_id": "2246570834025",
+      "box_version_id": "2485706555625",
+      "filename": "pathway_consensus.csv",
+      "size_bytes": 4251,
+      "box_sha1": "a9797f1f40398c78abe7d4451431ab22ac9bc4a1",
+      "local_destination": ".staging/box/pathway_consensus.csv",
+      "status": "download_blocked_mcp_tool_missing",
+      "features": [
+        "pathway-method-audit",
+        "coverage-audit"
+      ]
+    },
+    {
+      "box_file_id": "2246545480250",
+      "box_version_id": "2485677071450",
+      "filename": "pathway_detail_strong_accessions.csv",
+      "size_bytes": 275313,
+      "box_sha1": "1c186fd083895b2a2bbb6726cfcbc70980456a87",
+      "local_destination": ".staging/box/pathway_detail_strong_accessions.csv",
+      "status": "download_blocked_mcp_tool_missing",
+      "features": [
+        "pathway-method-audit",
+        "coverage-audit"
+      ]
+    },
+    {
+      "box_file_id": "2246522264992",
+      "box_version_id": "2485650512992",
+      "filename": "pca_loadings.csv",
+      "size_bytes": 5052,
+      "box_sha1": "aff07d4d63127faed19dfc5f50483bad109377df",
+      "local_destination": ".staging/box/pca_loadings.csv",
+      "status": "download_blocked_mcp_tool_missing",
+      "features": [
+        "pathway-method-audit",
+        "coverage-audit"
+      ]
+    },
+    {
+      "box_file_id": "2246551345608",
+      "box_version_id": "2485684206408",
+      "filename": "rerun.log",
+      "size_bytes": 118718,
+      "box_sha1": "dc82800cc305b8f5cc12f27bb252ab4fd8c28830",
+      "local_destination": ".staging/box/rerun.log",
+      "status": "download_blocked_mcp_tool_missing",
+      "features": [
+        "pathway-method-audit",
+        "coverage-audit"
+      ]
+    },
+    {
+      "box_file_id": "2246523511139",
+      "box_version_id": "2485651797539",
+      "filename": "spaceflight_analysis.py",
+      "size_bytes": 44058,
+      "box_sha1": "ce619ad8faf32323394a1c73d83f62746f010fcd",
+      "local_destination": ".staging/box/spaceflight_analysis.py",
+      "status": "verified_text_copy",
+      "features": [
+        "pathway-method-audit",
+        "coverage-audit"
+      ],
+      "sha256": "70d05c89aceec8737d79ed8e5a0f287f9559d242890d780aab58832baa8c2b89"
+    },
+    {
+      "box_file_id": "2246522913180",
+      "box_version_id": "2485651518780",
+      "filename": "tissue_name_mapping.csv",
+      "size_bytes": 1441,
+      "box_sha1": "8830a25a430691aa9f6cf0f9e0c81c51a5d98018",
+      "local_destination": ".staging/box/tissue_name_mapping.csv",
+      "status": "verified_existing_box_copy",
+      "features": [
+        "pathway-method-audit",
+        "coverage-audit"
+      ],
+      "sha256": "726aa7e8f0ad66b8e4c5257138c235ed4c1c3c5c02b2505039c3983ecae20293"
+    },
+    {
+      "box_file_id": "2246524921650",
+      "box_version_id": "2485653292050",
+      "filename": "triage_ranked.csv",
+      "size_bytes": 10149,
+      "box_sha1": "67d968e4436c35828ad9df92d645e9cf14bf4602",
+      "local_destination": ".staging/box/triage_ranked.csv",
+      "status": "verified_existing_box_copy",
+      "features": [
+        "pathway-method-audit",
+        "coverage-audit"
+      ],
+      "sha256": "dcf9aac70225d5f7a74b6c73d82662fd43d5ebd2e91976b67d116734971c4bd6"
+    },
+    {
+      "box_file_id": "2246522603483",
+      "box_version_id": "2485651201883",
+      "filename": "hallmark_gene_sets.json",
+      "size_bytes": 96385,
+      "box_sha1": "2a5918c965d5f7556d1605f4a323a28f29615e41",
+      "local_destination": ".staging/box/hallmark_gene_sets.json",
+      "status": "verified_text_copy",
+      "features": [
+        "pathway-method-audit",
+        "coverage-audit"
+      ],
+      "sha256": "8ba8ab53d55cd9fc9354f212e0bf8e09258841a229df5310a86e808c997d88a8"
+    },
+    {
+      "box_file_id": "2246556021154",
+      "box_version_id": "2485689232354",
+      "filename": "hallmark_set_sizes.csv",
+      "size_bytes": 1134,
+      "box_sha1": "06f8345aa393e1c44c4a159e945f206013ab8ae3",
+      "local_destination": ".staging/box/hallmark_set_sizes.csv",
+      "status": "verified_existing_box_copy",
+      "features": [
+        "pathway-method-audit",
+        "coverage-audit"
+      ],
+      "sha256": "af95e3c44ad18d37c125d7f82c0f8ee6251a3842d30e671b2dd308e98880df68"
+    },
+    {
+      "box_file_id": "2246526966491",
+      "box_version_id": "2485655608091",
+      "filename": "hallmark_set_sizes.md",
+      "size_bytes": 2599,
+      "box_sha1": "d871b36cb36e112412661908f32d9eaa48e787f0",
+      "local_destination": ".staging/box/hallmark_set_sizes.md",
+      "status": "download_blocked_mcp_tool_missing",
+      "features": [
+        "pathway-method-audit",
+        "coverage-audit"
+      ]
+    },
+    {
+      "box_file_id": "2246546490185",
+      "box_version_id": "2485678122185",
+      "filename": "osdr_condition_pathway_deltas.csv",
+      "size_bytes": 7055,
+      "box_sha1": "e18c369b61f47e914acb8dc65b544928790fc8d8",
+      "local_destination": ".staging/box/osdr_condition_pathway_deltas.csv",
+      "status": "verified_existing_box_copy",
+      "features": [
+        "pathway-method-audit",
+        "coverage-audit"
+      ],
+      "sha256": "bfb05baa1d027e7a5820178525cca1f4041a93d1b725197ce8fa3381067d9043"
+    },
+    {
+      "box_file_id": "2246567883687",
+      "box_version_id": "2485703811687",
+      "filename": "pathway_head_loss.csv",
+      "size_bytes": 57,
+      "box_sha1": "ca6e37ccbdc5b900f223ced121b34d15b1fce9be",
+      "local_destination": ".staging/box/pathway_head_loss.csv",
+      "status": "verified_existing_box_copy",
+      "features": [
+        "pathway-method-audit",
+        "coverage-audit"
+      ],
+      "sha256": "a873fda077290741e5439d4329b8dd5935ed1459bdc276c232d60c477d111059"
+    },
+    {
+      "box_file_id": "2129688167898",
+      "box_version_id": "2354025280698",
+      "filename": "missing_counts_manifest.tsv",
+      "size_bytes": 434,
+      "box_sha1": "378e65f25bad952b4b9190273944cbc1261a3194",
+      "local_destination": ".staging/box/missing_counts_manifest.tsv",
+      "status": "verified_existing_box_copy",
+      "features": [
+        "pathway-method-audit",
+        "coverage-audit"
+      ],
+      "sha256": "dcdb83aaaa103699f7c0a102227a334b8e55d31b00df6f7ef85b891224237e0b"
+    },
+    {
+      "box_file_id": "2129691465247",
+      "box_version_id": "2354028669247",
+      "filename": "selected_counts_manifest.tsv",
+      "size_bytes": 19555,
+      "box_sha1": "3aef69915bdf02b774035029fa73d158ec7065e7",
+      "local_destination": ".staging/box/selected_counts_manifest.tsv",
+      "status": "verified_text_copy",
+      "features": [
+        "pathway-method-audit",
+        "coverage-audit"
+      ],
+      "sha256": "81da5c409675ea518c9a373bbf21036697e873cdebb44ff9e523a1cc916d7308"
+    },
+    {
+      "box_file_id": "2129693139872",
+      "box_version_id": "2354030370272",
+      "filename": "selected_sample_metadata.tsv",
+      "size_bytes": 2002436,
+      "box_sha1": "fc36a5b6181317b213f29718c48f22378084a517",
+      "local_destination": ".staging/box/selected_sample_metadata.tsv",
+      "status": "verified_text_copy",
+      "features": [
+        "metadata",
+        "identity-validation"
+      ],
+      "sha256": "dc13269c86d0b5d1445f657cb3695fcf98e9fc43f777bebbd7136c0a5830e5d5"
+    },
+    {
+      "box_file_id": "2499901075090",
+      "box_version_id": "2773277147890",
+      "filename": "DATABASE_SCHEMA.md",
+      "size_bytes": 3204,
+      "box_sha1": "5fe7acdebc792928d1b05372000bb17b66abab9f",
+      "local_destination": ".staging/box/DATABASE_SCHEMA.md",
+      "status": "verified_text_copy",
+      "features": [
+        "metadata",
+        "identity-validation"
+      ],
+      "sha256": "f759ba110fd4a3a622a41938cd98f66cd96c6507271b015dc6b6055551be8908"
+    },
+    {
+      "box_file_id": "2499899687273",
+      "box_version_id": "2773275872873",
+      "filename": "UNIFIED_METADATA_REPORT.md",
+      "size_bytes": 11035,
+      "box_sha1": "6dc123102b26d395e9597ce8a7fffbd4585451c2",
+      "local_destination": ".staging/box/UNIFIED_METADATA_REPORT.md",
+      "status": "verified_text_copy",
+      "features": [
+        "metadata",
+        "identity-validation"
+      ],
+      "sha256": "7fd605c20a6eb6767984391f40e8f0964899cd83f862a1fed93a24769d2784f4"
+    },
+    {
+      "box_file_id": "2499883326835",
+      "box_version_id": "2773258734835",
+      "filename": "example_queries.sql",
+      "size_bytes": 1572,
+      "box_sha1": "6c5d6687ab4e86e9474a1d59986f364b1fe9948d",
+      "local_destination": ".staging/box/example_queries.sql",
+      "status": "verified_text_copy",
+      "features": [
+        "pathway-method-audit",
+        "coverage-audit"
+      ],
+      "sha256": "718b0c3d6a80114d9fb0c89a92a67ddd5236ab2bc783a3d20836dfe6b53304c9"
+    },
+    {
+      "box_file_id": "2499909479489",
+      "box_version_id": "2773286356289",
+      "filename": "bridge_metadata.sqlite",
+      "size_bytes": 4371132416,
+      "box_sha1": "b207d54b15a3a21f662cd78407794731fe338c85",
+      "local_destination": ".staging/box/bridge_metadata.sqlite",
+      "status": "blocked_mcp_download_missing_and_insufficient_reserve",
+      "features": [
+        "metadata",
+        "subset-search",
+        "result-filter",
+        "annotation-provenance"
+      ]
+    }
+  ],
+  "original_report": {
+    "path": "/Users/josh/Bridge-RNA-analysis/2026-10-04-box-361046303309/report.md",
+    "sha256": "bded5945b751fe5b34e24ec94f8ae59284485c3c9f5179f843df722668cee1bc",
+    "inventory_observation": "2026-10-04; refresh versions before new ingestion"
+  }
+}
