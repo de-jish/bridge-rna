@@ -2,21 +2,58 @@
   "schema_version": 1,
   "complete_acceptance": false,
   "environment": "local Mac, existing Python 3.11 virtual environment, real existing corpus",
-  "pytest": {"passed": 552, "failed": 0, "seconds": 42.70},
+  "pytest": {
+    "passed": 552,
+    "failed": 0,
+    "seconds": 42.7
+  },
   "comparison_browser": {
     "status": "passed",
-    "checks": ["real sample selection", "two OSDR studies against two Earth matches", "pending query change rejection", "CSV full precision", "SVG export", "JSON exact restoration", "version mismatch snapshot", "malformed JSON", "subset versus current-results filtering", "393px layout", "no page errors"]
+    "checks": [
+      "real sample selection",
+      "two OSDR studies against two Earth matches",
+      "pending query change rejection",
+      "CSV full precision",
+      "SVG export",
+      "JSON exact restoration",
+      "version mismatch snapshot",
+      "malformed JSON",
+      "subset versus current-results filtering",
+      "393px layout",
+      "no page errors"
+    ]
   },
-  "upload_browser": {"passed": 41, "failed": 0, "cycles": 1},
+  "upload_browser": {
+    "passed": 41,
+    "failed": 0,
+    "cycles": 1
+  },
   "map_and_retrieval_browser": {
     "passed": 202,
     "failed": 3,
-    "issues": ["320px header overflow fixed and separately verified", "scroll zoom reset visibility", "reset restoration after scroll zoom"],
-    "full_rerun_after_fix": false
+    "issues": [
+      "320px header overflow fixed and separately verified",
+      "scroll zoom reset visibility",
+      "reset restoration after scroll zoom"
+    ],
+    "full_rerun_after_fix": false,
+    "focused_recheck": "Scroll zoom and reset passed with longer callback settlement; concurrent-load timing remains to resolve in full suite."
   },
-  "cohort_browser": {"passed": 177, "failed": 1, "issue": "comparison reframing span differs after reset"},
-  "review": {"findings": 5, "resolved": 5, "targeted_tests_passed": 24},
+  "cohort_browser": {
+    "passed": 177,
+    "failed": 1,
+    "issue": "comparison reframing span differs after reset"
+  },
+  "review": {
+    "findings": 5,
+    "resolved": 5,
+    "targeted_tests_passed": 24
+  },
   "resource_limit": "Free space dropped below 1 GiB during concurrent verification; system swap reached 8 GiB. Avoid additional concurrent heavy suites.",
   "retrieval_evidence": "manifests/retrieval-validation.json",
-  "limitations": ["not NASA runtime measurements", "new metadata/pathways/coverage/TCGA assets not ingested", "map reset/reframing investigation remains open"]
+  "limitations": [
+    "not NASA runtime measurements",
+    "new metadata/pathways/coverage/TCGA assets not ingested",
+    "map reset/reframing investigation remains open"
+  ]
 }

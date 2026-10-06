@@ -1,7 +1,8 @@
 # Bridge RNA upgrade: staging and release gates
 
 This is an incomplete staging implementation, not a production release. All nine
-requested workstreams remain in scope. No NASA transfer or activation was made.
+requested workstreams are tracked. Josh subsequently asked to defer pathway implementation
+that depends on missing scoring code or weights, and proceed with available validated data. No NASA transfer or activation was made.
 
 ## Run and review
 
@@ -23,7 +24,8 @@ The original comparison report is
 Its inventory and evidence, rather than the screen recording's summaries, were
 used to locate and check sources. `manifests/box-assets.json` pins source versions,
 sizes, hashes, destinations and feature roles. Binary downloads remain blocked by
-Box MCP's `Tool get_download_url not found` response. Text-extracted copies are
+Box MCP's `Tool get_download_url not found` response. A fresh file-permission check
+also reports `canDownload: false` for the metadata database. Text-extracted copies are
 accepted only when their bytes match Box's size and SHA-1. Originals are untouched.
 
 A fresh permitted SFTP audit found no managed-code drift from server shipment
@@ -114,7 +116,9 @@ selected Earth matches and rejection of pending query changes. All 41 upload che
 pass. The broader map/retrieval suite passed 202/205 and the cohort suite 177/178.
 A 320px navigation overflow was fixed and separately checked. Scroll-zoom reset
 and comparison reframing failures remain under investigation; these are acceptance
-failures, not waived checks. See `manifests/staging-validation.json`.
+failures, not waived checks. A focused scroll-zoom check with a longer settlement
+period subsequently restored the viewport correctly, consistent with a timing issue
+under heavy resource pressure; the full suite is not thereby considered passed. See `manifests/staging-validation.json`.
 Large data stays outside ordinary Git; only code, configuration and manifests are
 committed. The ingestion helper checks size, SHA-1, SHA-256 and free-space reserve,
 then publishes exclusively without overwriting existing files.

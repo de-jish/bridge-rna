@@ -6,7 +6,9 @@
   "production_activated": false,
   "deployment_path": "/home/ubuntu/fm_viz_new",
   "access": "SFTP/SCP via nasa-server; operator activation only",
-  "staging_environment": {"BRIDGE_UPGRADE_STAGING": "1"},
+  "staging_environment": {
+    "BRIDGE_UPGRADE_STAGING": "1"
+  },
   "dependency_changes": [],
   "open_gates": [
     "Box binary download capability and sufficient storage",
@@ -20,5 +22,10 @@
     "Josh staging review in Lavish",
     "Atomic compatible code/data activation and tested rollback"
   ],
-  "procedure": "docs/bridge-upgrade-staging.md"
+  "procedure": "docs/bridge-upgrade-staging.md",
+  "scope_update": "Josh requested using available validated assets and deferring pathway implementation that requires missing scorer/weights.",
+  "deferred_scientific_capabilities": [
+    "Unvalidated pathway scores and gene contributions",
+    "Spaceflight/cancer pathway comparison without comparable validated methods"
+  ]
 }

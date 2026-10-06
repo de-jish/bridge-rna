@@ -56,7 +56,8 @@ def run():
         page.keyboard.press('Escape')
         page.locator('#bc-compare').click()
         page.wait_for_function("document.querySelector('#bc-status').innerText.startsWith('Compared 2')")
-        page.wait_for_function("document.querySelectorAll('#bc-comparison tbody tr').length === 4")
+        page.wait_for_function("document.querySelector('#bc-comparison table')?.querySelectorAll('tbody tr').length === 4")
+        assert page.locator('#bc-comparison details tbody tr').count() == 2
         page.screenshot(path=str(OUT/'staging-multi-study.png'), full_page=True)
         page.locator('#bc-upload input[type=file]').set_input_files({'name':'saved.json','mimeType':'application/json','buffer':json.dumps(saved).encode()})
         page.wait_for_function("document.querySelector('#bc-status').innerText.startsWith('Exact snapshot restored')")

@@ -89,6 +89,10 @@ def comparison_view(record):
     fig.update_layout(template='plotly_white', height=430, margin=dict(l=65,r=20,t=25,b=80),
                       yaxis_title='Embedding cosine similarity', xaxis_title='Selected Earth sample',
                       legend={'orientation':'h','y':-0.3}, font={'family':'Inter, sans-serif'})
+    query_metadata = {r['sample_id']: r for r in rows}
+    annotation_columns = [('sample_id', 'OSDR sample'), ('study_id', 'Study'),
+                          ('tissue', 'Tissue'), ('condition', 'Condition'),
+                          ('strain', 'Strain'), ('sex', 'Sex'), ('duration', 'Duration')]
     return html.Div([html.H3('Individual sample scores'),
         html.P('Each point is one OSDR sample versus one selected Earth sample. Cosine similarity does not establish biological equivalence. Small float32 differences from scan scores may occur.'),
         dcc.Graph(figure=fig, config={'displaylogo':False,'toImageButtonOptions':{'format':'svg','filename':'bridge-rna-comparison'},
@@ -96,6 +100,12 @@ def comparison_view(record):
         html.Div(html.Table([html.Thead(html.Tr([html.Th(c) for c in ['OSDR sample','Tissue','Condition','Earth sample','Cosine']])),
             html.Tbody([html.Tr([html.Td(r['sample_id']),html.Td(r['tissue']),html.Td(r['condition']),
                                 html.Td(r['gsm']),html.Td(f"{r['score']:.6f}")]) for r in rows])]),className='bc-table-wrap'),
+        html.Details([html.Summary('OSDR source metadata'),
+            html.P('Source annotations from selected_sample_metadata.tsv. These fields have not been harmonized for group eligibility; unavailable values stay missing. Each query is a separate mouse sample, not a study summary.'),
+            html.Div(html.Table([
+                html.Thead(html.Tr([html.Th(label) for _, label in annotation_columns])),
+                html.Tbody([html.Tr([html.Td(row.get(key) or 'Unavailable') for key, _ in annotation_columns])
+                            for row in query_metadata.values()])]), className='bc-table-wrap')]),
         html.P('Use the plot camera control to download a vector SVG. CSV and JSON retain full precision.')])
 
 

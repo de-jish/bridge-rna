@@ -405,7 +405,7 @@
       "size_bytes": 4371132416,
       "box_sha1": "b207d54b15a3a21f662cd78407794731fe338c85",
       "local_destination": ".staging/box/bridge_metadata.sqlite",
-      "status": "blocked_mcp_download_missing_and_insufficient_reserve",
+      "status": "awaiting_user_download; canDownload=false; MCP tool missing; local space insufficient",
       "features": [
         "metadata",
         "subset-search",
@@ -418,5 +418,11 @@
     "path": "/Users/josh/Bridge-RNA-analysis/2026-10-04-box-361046303309/report.md",
     "sha256": "bded5945b751fe5b34e24ec94f8ae59284485c3c9f5179f843df722668cee1bc",
     "inventory_observation": "2026-10-04; refresh versions before new ingestion"
+  },
+  "latest_database_access_check": {
+    "file_id": "2499909479489",
+    "can_download": false,
+    "download_tool_error": "MCP error -32602: Tool get_download_url not found",
+    "version_id": "2773286356289"
   }
 }
