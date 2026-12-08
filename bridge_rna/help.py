@@ -256,9 +256,6 @@ ENTRIES: dict[str, Entry] = {
          "fetched from NCBI when you open it.",
          "The GSM (sample) and GSE (study) IDs open their GEO pages in a new "
          "tab."),
-        (_x("bridge_rna/panels.py",
-            "elif re.fullmatch(r\"G(?:SM|SE)\\d+\", accession):",
-            "url = f\"https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc={accession}\""),),
     ),
     "study-details": Entry(
         "GEO study",
