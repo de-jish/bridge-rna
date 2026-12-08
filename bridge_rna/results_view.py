@@ -22,7 +22,7 @@ from dash import ALL, ClientsideFunction, Input, Output, State, ctx, dcc, html, 
 
 from . import conditions as CND
 from . import digest as DG
-from . import welcome as WELCOME
+from . import example as EXAMPLE
 from . import result_plots as P
 from . import help as info_help
 from . import results as R
@@ -58,6 +58,7 @@ FILTER_INPUTS = (
     ("filter-series", "series"),
     ("filter-tissue", "tissue"),
     ("filter-species", "species"),
+    ("filter-condition", "condition"),
     ("filter-min-score", "min_score"),
     ("filter-text", "text"),
     ("filter-retrieved-by", "retrieved_by"),
@@ -111,7 +112,7 @@ def k_from_slider(position: Any) -> int:
 def requested_k(search: str | None) -> int | None:
     """A `?k=` in the address, clamped, or None when there is none to honour.
 
-    How the welcome card's example opens at 30 matches rather than 5. Read by
+    How the guided example (`bridge_rna/example.py`) opens at 30 matches rather than 5. Read by
     a callback rather than at layout time, because Dash fetches the layout
     from `/_dash-layout`, a request that carries no query string.
     """
@@ -261,6 +262,17 @@ def build_results_panel() -> Any:
                                  className="results-dropdown"),
                     info="filter-species",
                 ),
+                # Shown only when some match carries a label; pressing a label
+                # under Disease labels writes it here, so the filter is visible
+                # and Clear filters undoes it.
+                _filter_group(
+                    "filter-condition-label", "Disease label",
+                    dcc.Dropdown(id="filter-condition", multi=True, options=[],
+                                 value=[], placeholder="All",
+                                 className="results-dropdown"),
+                    id="filter-condition-group",
+                    style={"display": "none"},
+                ),
                 html.Div(className="results-filter", children=[
                     _label_row(html.Label("Minimum score", htmlFor="filter-min-score",
                                           className="control-label"), "filter-min-score"),
@@ -361,8 +373,8 @@ def no_results_yet() -> Any:
     """The table before any search: what goes here, and a way to see it."""
     return empty_table_message(
         "Run a search to list its matches here.",
-        action=html.A(f"Or see an example: {WELCOME.EXAMPLE_LABEL.lower()}",
-                      href=WELCOME.example_href(), className="results-empty-link"))
+        action=html.A(f"Or see an example: {EXAMPLE.EXAMPLE_LABEL.lower()}",
+                      href=EXAMPLE.example_href(), className="results-empty-link"))
 
 
 READING_GUIDE: tuple[str, ...] = (
@@ -616,8 +628,13 @@ def describe_payload(payload: dict | None, table: Any = None,
             "conditions": CND.describe_all(payload, conditions_table)}
 
 
-def render_digest(stored: dict | None, active_text: str = "") -> tuple[list[Any], dict]:
-    """The Shared terms block for a `digest-store` dict, and its style."""
+def render_digest(stored: dict | None, active_text: str = "",
+                  active_conditions: Any = None) -> tuple[list[Any], dict]:
+    """The Shared terms block for a `digest-store` dict, and its style.
+
+    `active_text` marks the word in the text filter and `active_conditions` the
+    labels in the Disease label filter, so a pressed chip reads as pressed.
+    """
     if not isinstance(stored, dict) or not stored.get("descriptions"):
         return [], {"display": "none"}
     descriptions = stored["descriptions"]
@@ -633,11 +650,17 @@ def render_digest(stored: dict | None, active_text: str = "") -> tuple[list[Any]
         rows = [_digest_row(descriptions[0], active_text)]
     block: list[Any] = [head, html.Div(rows, className="digest-rows", role="group",
                                        **{"aria-labelledby": "digest-label"})]
-    return block + _conditions_block(stored), {}
+    active = R.normalize_filters({"condition": active_conditions})["condition"]
+    return block + _conditions_block(stored, active), {}
 
 
-def _condition_row(description: dict, *, side: str = "", name: str = "") -> Any:
-    """One result set's disease labels, or the sentence saying why there are none."""
+def _condition_row(description: dict, active: list[str], *, side: str = "",
+                   name: str = "") -> Any:
+    """One result set's disease labels as buttons, or the sentence saying why there are none.
+
+    Pressing a label filters the table to the matches carrying it, which is how
+    a reader gets from "6 studies" to which six: the Series column names them.
+    """
     head: list[Any] = []
     if side:
         head = [html.Span(className=f"digest-role-dot is-{side}", **{"aria-hidden": "true"}),
@@ -651,9 +674,18 @@ def _condition_row(description: dict, *, side: str = "", name: str = "") -> Any:
     items = []
     for label in labels:
         studies = label["series"]
-        items.append(html.Li(
-            className="condition-label" + (" is-control" if label["kind"] == "control" else ""),
+        pressed = label["name"] in active
+        items.append(html.Li(html.Button(
+            id={"type": "condition-label", "label": label["name"], "side": side or "a"},
+            type="button", n_clicks=0,
+            className="condition-label"
+                      + (" is-control" if label["kind"] == "control" else "")
+                      + (" is-active" if pressed else ""),
             title=CND.label_title(label, total),
+            **{"aria-pressed": "true" if pressed else "false",
+               "aria-label": (f"{label['name']}: {label['count']} of {total} matches, "
+                              f"{studies} {'study' if studies == 1 else 'studies'}, "
+                              f"expected {label['expected']:.1f}. Show these matches.")},
             children=[
                 html.Span(label["name"], className="condition-name"),
                 html.Span(f"{label['count']}/{total}", className="condition-count"),
@@ -661,22 +693,31 @@ def _condition_row(description: dict, *, side: str = "", name: str = "") -> Any:
                           className="condition-studies"),
                 html.Span(f"expected {label['expected']:.1f}", className="condition-expected"),
             ],
-        ))
+        )))
     return html.Div(className="digest-row", children=[
         *head, html.Ul(items, className="digest-terms")])
 
 
-def _conditions_block(stored: dict) -> list[Any]:
+def toggle_condition(current: Any, label: str) -> Any:
+    """The Disease label filter after pressing `label`: added, or removed if present."""
+    if not label:
+        return no_update
+    chosen = R.normalize_filters({"condition": current})["condition"]
+    return [c for c in chosen if c != label] if label in chosen else chosen + [label]
+
+
+def _conditions_block(stored: dict, active: list[str] | None = None) -> list[Any]:
     """The Disease labels head and rows, drawn under Shared terms."""
     descriptions = stored.get("conditions")
     if not descriptions:
         return []
+    active = active or []
     if stored.get("comparison"):
         names = stored.get("names") or ["Cohort A", "Cohort B"]
-        rows = [_condition_row(d, side=s, name=n)
+        rows = [_condition_row(d, active, side=s, name=n)
                 for d, s, n in zip(descriptions, ("a", "b"), names)]
     else:
-        rows = [_condition_row(descriptions[0])]
+        rows = [_condition_row(descriptions[0], active)]
     head = html.Div(className="digest-head", children=[
         html.Span("Disease labels", id="conditions-label", className="control-label"),
         info_help.info("disease-labels"),
@@ -805,6 +846,8 @@ def register(app) -> None:  # noqa: C901 - one callback per concern, registered 
         Output("filter-series", "options"),
         Output("filter-tissue", "options"),
         Output("filter-species", "options"),
+        Output("filter-condition", "options"),
+        Output("filter-condition-group", "style"),
         Output("filter-retrieved-by", "options"),
         Output("filter-retrieved-by-group", "style"),
         *[Output(cid, "value", allow_duplicate=True) for cid, _ in FILTER_INPUTS],
@@ -828,7 +871,8 @@ def register(app) -> None:  # noqa: C901 - one callback per concern, registered 
             payload, reference_count=_reference_count(),
             identical_groups=_identical_gsm_groups(payload) if payload else ())
         if not results:
-            return (None, [], [], [], [], {"display": "none"}, *reset, None,
+            return (None, [], [], [], [], {"display": "none"}, [], {"display": "none"},
+                    *reset, None,
                     {"display": "none"}, "")
         query = (payload or {}).get("query") or {}
         results["query_a"] = {"sample_id": _safe_str(query.get("sample_id")),
@@ -837,6 +881,9 @@ def register(app) -> None:  # noqa: C901 - one callback per concern, registered 
         query_b = comparison.get("query_b") or {}
         results["query_b"] = {"sample_id": _safe_str(query_b.get("sample_id")),
                               "sample_name": _safe_str(query_b.get("sample_name"))}
+        conditions = CND.load_table()
+        for row in results["rows"]:
+            row["condition"] = CND.row_label(conditions, row.get("archs4_index"))
         options = R.filter_options(results["rows"])
         by_options, by_style = [], {"display": "none"}
         if results.get("comparison"):
@@ -854,6 +901,8 @@ def register(app) -> None:  # noqa: C901 - one callback per concern, registered 
             _option_list(options["series"]),
             _option_list(options["tissue"]),
             _option_list(options["species"]),
+            _option_list(options["condition"]),
+            {} if options["condition"] else {"display": "none"},
             by_options, by_style,
             *reset,
             None,
@@ -875,9 +924,28 @@ def register(app) -> None:  # noqa: C901 - one callback per concern, registered 
         Output("results-digest", "style"),
         Input("digest-store", "data"),
         Input("filter-text", "value"),
+        Input("filter-condition", "value"),
     )
-    def show_digest(stored, text):
-        return render_digest(stored, text or "")
+    def show_digest(stored, text, conditions):
+        return render_digest(stored, text or "", conditions)
+
+    @app.callback(
+        Output("filter-condition", "value", allow_duplicate=True),
+        Input({"type": "condition-label", "label": ALL, "side": ALL}, "n_clicks"),
+        State("filter-condition", "value"),
+        prevent_initial_call=True,
+    )
+    def apply_condition_label(_clicks, current):
+        """A pressed label joins the Disease label filter; pressing it again removes it.
+
+        The same guard as apply_digest_term: the buttons are re-rendered whenever
+        the filter changes, and only a real click carries a positive count.
+        """
+        trigger = ctx.triggered_id
+        fired = ctx.triggered[0].get("value") if ctx.triggered else None
+        if not isinstance(trigger, dict) or not fired:
+            return no_update
+        return toggle_condition(current, _safe_str(trigger.get("label")))
 
     @app.callback(
         Output("filter-text", "value", allow_duplicate=True),

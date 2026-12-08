@@ -483,6 +483,27 @@ def describe_all(payload: Mapping[str, Any] | None,
     return out
 
 
+def row_label(table: ConditionTable | None, archs4_index: Any) -> str:
+    """The label one match is counted under in `describe`, or "" for none.
+
+    The same rule `describe` applies: a match with no index row the table holds
+    has no label to show, and cell culture is set aside rather than shown. So a
+    table filtered to a label keeps exactly the matches its count counted.
+    """
+    if table is None:
+        return ""
+    try:
+        row = int(archs4_index)
+    except (TypeError, ValueError, OverflowError):
+        return ""
+    if isinstance(archs4_index, bool) or not table.holds(row):
+        return ""
+    code = table.code(row)
+    if not code or LABEL_CODES[code] == "culture":
+        return ""
+    return name_for(code)
+
+
 def label_title(label: Mapping[str, Any], total: int) -> str:
     """The hover text for one label: every number behind it."""
     noun = "study" if label["series"] == 1 else "studies"
@@ -490,7 +511,8 @@ def label_title(label: Mapping[str, Any], total: int) -> str:
             f"\"{label['name']}\" from their GEO wording, from {label['series']} {noun}. "
             f"Index samples of the same tissues and species would give "
             f"{label['expected']:.1f}.")
-    return text + " A label describes GEO's wording, not a diagnosis."
+    return (text + " A label describes GEO's wording, not a diagnosis. "
+            "Press to show these matches; the Series column names their studies.")
 
 
 def message(description: Mapping[str, Any]) -> str:
@@ -510,5 +532,5 @@ __all__: Iterable[str] = (
     "FAMILIES", "VERSION", "label_fields", "BUILD_COMMAND", "FAMILY_NAMES",
     "LABEL_CODES", "AUDITED_PRECISION", "code_for", "name_for", "ConditionTable",
     "available", "load_table", "table_from_frames", "describe", "describe_all",
-    "label_title", "message",
+    "label_title", "message", "row_label",
 )

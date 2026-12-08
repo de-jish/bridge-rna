@@ -245,7 +245,8 @@ ENTRIES: dict[str, Entry] = {
          "not diagnoses; cell lines are left out.",
          "\"9/100\" is 9 of the 100 matches. \"expected 2.8\" is what index "
          "samples of the same tissues and species would give, so muscle is "
-         "compared with muscle.",
+         "compared with muscle. Press a label to show only those matches; "
+         "the Series column then names their studies.",
          "Hand-checked precision: 0.82 to 1.00 for diseases, 0.74 to 0.86 for "
          "controls. A label says nothing certain about one sample."),
         (_x("bridge_rna/conditions.py",

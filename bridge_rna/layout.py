@@ -403,7 +403,7 @@ def build_view() -> html.Div:
                                     ),
                                     dcc.Store(id="query-mode-store", data=DEFAULT_QUERY_MODE),
                                     # Written once by the guided example
-                                    # (`assets/welcome.js`), only so its
+                                    # (`assets/example.js`), only so its
                                     # clientside callback has an output.
                                     dcc.Store(id="example-store"),
                                 ],

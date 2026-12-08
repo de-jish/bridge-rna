@@ -200,3 +200,99 @@ def test_the_builder_joins_species_only_onto_a_matching_point_table(tmp_path, mo
     monkeypatch.setattr(build.paths, "POINTS_META_PARQUET", bad)
     with pytest.raises(SystemExit, match="in order"):
         build.species_of(3)
+
+
+# --- pressing a label filters the table to the matches it counted ----------
+
+
+def _press_table():
+    import numpy as np
+
+    code = C.LABEL_CODES.index
+    codes = [code("disease:tumor"), code("disease:tumor"), code("control"),
+             code("culture"), 0, code("disease:metabolic")]
+    return C.ConditionTable(np.asarray(codes, dtype=np.int8), {})
+
+
+def test_a_row_carries_exactly_the_label_describe_counts_it_under():
+    table = _press_table()
+    assert C.row_label(table, 0) == "Cancer"
+    assert C.row_label(table, 2) == "Healthy or control"
+    assert C.row_label(table, 5) == "Metabolic disease"
+    # Culture is set aside by describe, and so here; no label is no label.
+    assert C.row_label(table, 3) == "" and C.row_label(table, 4) == ""
+    # A match with no row the table holds is unknown, never labelled.
+    for index in (None, "x", -1, 99, True, 1.5e300):
+        assert C.row_label(table, index) == "", index
+    assert C.row_label(None, 0) == ""
+
+
+def test_filtering_to_a_label_keeps_exactly_the_matches_it_counted():
+    from bridge_rna import results as R
+
+    table = _press_table()
+    hits = [{"gsm": f"GSM{i}", "gse": f"GSE{i % 2}", "archs4_index": i,
+             "tissue": "Skeletal muscle", "species": "Mus musculus", "score": 1 - i / 10}
+            for i in range(6)] + [{"gsm": "GSM9", "gse": "GSE9", "score": 0.1}]
+    described = {d["name"]: d for d in C.describe(hits, table)["labels"]}
+    results = R.build_results({"hits": hits}, reference_count=6)
+    for row in results["rows"]:
+        row["condition"] = C.row_label(table, row["archs4_index"])
+    for name, label in described.items():
+        kept = R.apply_filters(results["rows"], {"condition": [name]})
+        assert len(kept) == label["count"], name
+        assert len({r["gse"] for r in kept}) == label["series"], name
+    both = R.apply_filters(results["rows"], {"condition": ["Cancer", "Metabolic disease"]})
+    assert [r["gsm"] for r in both] == ["GSM0", "GSM1", "GSM5"]
+    assert R.describe_filters({"condition": ["Cancer"]}, results) == ["Disease label: Cancer"]
+    assert dict(R.filter_options(results["rows"])["condition"]) == {
+        "Cancer": 2, "Healthy or control": 1, "Metabolic disease": 1}
+
+
+def test_the_csv_names_each_rows_disease_label():
+    import io
+
+    from bridge_rna import results as R
+
+    table = _press_table()
+    hits = [{"gsm": "GSM0", "archs4_index": 0, "score": 0.9},
+            {"gsm": "GSM4", "archs4_index": 4, "score": 0.8}]
+    results = R.build_results({"hits": hits}, reference_count=6)
+    for row in results["rows"]:
+        row["condition"] = C.row_label(table, row["archs4_index"])
+    text = R.to_csv(results["rows"], results, {"condition": ["Cancer"]}, None, {}, "now")
+    assert "# Filter: Disease label: Cancer" in text
+    df = pd.read_csv(io.StringIO(text), comment="#", dtype=str, keep_default_na=False)
+    assert df["disease_label"].tolist() == ["Cancer", ""]
+
+
+def test_a_label_is_a_button_that_toggles_the_filter():
+    from dash import no_update
+
+    from bridge_rna import results_view as V
+
+    table = _press_table()
+    hits = [{"gsm": "GSM0", "gse": "GSE1", "archs4_index": 0, "score": 0.9},
+            {"gsm": "GSM2", "gse": "GSE2", "archs4_index": 2, "score": 0.8}]
+    stored = V.describe_payload({"hits": hits}, None, table)
+    children, _style = V.render_digest(stored, "", ["Cancer"])
+
+    def buttons(node, out):
+        if getattr(node, "id", None) and isinstance(node.id, dict) \
+                and node.id.get("type") == "condition-label":
+            out.append(node)
+        kids = getattr(node, "children", None)
+        for kid in kids if isinstance(kids, list) else [kids] if kids is not None else []:
+            buttons(kid, out)
+        return out
+
+    found = {b.id["label"]: b for b in buttons(V.html.Div(children), [])}
+    assert set(found) == {"Cancer", "Healthy or control"}
+    assert found["Cancer"].to_plotly_json()["props"]["aria-pressed"] == "true"
+    assert "is-active" in found["Cancer"].className
+    assert found["Healthy or control"].to_plotly_json()["props"]["aria-pressed"] == "false"
+    assert "Press to show these matches" in found["Cancer"].title
+    assert V.toggle_condition([], "Cancer") == ["Cancer"]
+    assert V.toggle_condition(["Cancer", "Infection"], "Cancer") == ["Infection"]
+    assert V.toggle_condition("Infection", "Cancer") == ["Infection", "Cancer"]
+    assert V.toggle_condition(None, "") is no_update

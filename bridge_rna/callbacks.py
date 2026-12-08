@@ -377,14 +377,14 @@ def register(app) -> None:
 
     results_view.register(app)
 
-    # The welcome card's guided example: once the sample dropdown holds the
+    # The guided example (`bridge_rna/example.py`): once the sample dropdown holds the
     # `?q=` sample of an `&example=1` link, and the match count its `?k=`,
     # press the real Search button. Both are set by their own server
     # callbacks from the address, in either order, so the runner waits for
     # both rather than racing them. Clientside, because the press must be the
-    # reader's own path through `run_search`. `assets/welcome.js`.
+    # reader's own path through `run_search`. `assets/example.js`.
     app.clientside_callback(
-        ClientsideFunction(namespace="welcome", function_name="runExample"),
+        ClientsideFunction(namespace="example", function_name="runExample"),
         Output("example-store", "data"),
         Input("sample-dropdown", "value"),
         Input("topk-input", "value"),

@@ -192,6 +192,9 @@ def build_results(
                 row = rows[key] = {
                     "gsm": gsm, "gse": "", "title": "", "source_name": "",
                     "tissue": "", "species": "", "archs4_index": None,
+                    # The match's disease label, filled in by results_view from
+                    # bridge_rna/conditions.py: this module opens no artifact.
+                    "condition": "",
                     "rank_a": None, "score_a": None, "cosine_a": None,
                     "rank_b": None, "score_b": None, "cosine_b": None,
                     "identical": [],
@@ -244,7 +247,7 @@ def build_results(
 def default_filters() -> dict[str, Any]:
     return {
         "series": [],
-        "tissue": [], "species": [],
+        "tissue": [], "species": [], "condition": [],
         "min_score": None, "text": "",
         "retrieved_by": "either",
     }
@@ -282,6 +285,7 @@ def normalize_filters(raw: Any) -> dict[str, Any]:
         "series": _string_list(raw.get("series")),
         "tissue": _string_list(raw.get("tissue")),
         "species": _string_list(raw.get("species")),
+        "condition": _string_list(raw.get("condition")),
         "min_score": _number(raw.get("min_score")),
         "text": text.strip() if isinstance(text, str) else "",
         "retrieved_by": retrieved_by if retrieved_by in RETRIEVED_BY else "either",
@@ -313,6 +317,8 @@ def _passes(row: Mapping[str, Any], f: Mapping[str, Any], comparison: bool) -> b
     if f["tissue"] and row.get("tissue", "") not in f["tissue"]:
         return False
     if f["species"] and row.get("species", "") not in f["species"]:
+        return False
+    if f["condition"] and row.get("condition", "") not in f["condition"]:
         return False
     if f["min_score"] is not None:
         best = _best_score(row)
@@ -407,7 +413,8 @@ def filter_options(rows: Sequence[Mapping[str, Any]]) -> dict[str, list[tuple[st
     user while they are still choosing.
     """
     out: dict[str, list[tuple[str, int]]] = {}
-    for name, field in (("series", "gse"), ("tissue", "tissue"), ("species", "species")):
+    for name, field in (("series", "gse"), ("tissue", "tissue"), ("species", "species"),
+                        ("condition", "condition")):
         counts = Counter(v for v in (_text(r.get(field)) for r in rows) if v)
         out[name] = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0].casefold(), kv[0]))
     return out
@@ -431,6 +438,8 @@ def describe_filters(filters: Any, results: Mapping[str, Any] | None) -> list[st
         lines.append(f"Tissue category: {', '.join(f['tissue'])}")
     if f["species"]:
         lines.append(f"Species: {', '.join(f['species'])}")
+    if f["condition"]:
+        lines.append(f"Disease label: {', '.join(f['condition'])}")
     if f["min_score"] is not None:
         lines.append(f"Minimum score {f['min_score']!r}")
     if f["text"]:
@@ -522,7 +531,8 @@ def to_csv(
     else:
         rank_columns = ["rank", "gsm", "score"] + (["cosine"] if whitened else [])
     header = rank_columns + ["gse", "title", "source_name", "characteristics",
-                             "tissue_category", "species", "identical_profile_gsms",
+                             "tissue_category", "species", "disease_label",
+                             "identical_profile_gsms",
                              "archs4_index"]
 
     out = io.StringIO()
@@ -552,6 +562,7 @@ def to_csv(
             _text((hit or {}).get("characteristics")),
             _text(row.get("tissue")),
             _text(row.get("species")),
+            _text(row.get("condition")),
             ";".join(row.get("identical") or ()),
             _csv_int(row.get("archs4_index")),
         ])

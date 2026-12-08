@@ -1,4 +1,4 @@
-/* The guided tour: chapters and slides.
+/* The guided tour: chapters, slides, and opening once on a first visit.
  *
  * `bridge_rna.guide.build_guide` renders one closed native <dialog> on the
  * shell, beside the header and view slots, and no callback ever touches it.
@@ -13,19 +13,68 @@
  *   - each screenshot's `src`, set from `data-src` when its slide is shown.
  *
  * `showModal()` gives the rest for free: the page behind goes inert, focus is
- * held in the dialog, and Esc closes it. Focus returns to the header's
- * "Getting started" button on close - looked up again at that moment, since
- * the header is rebuilt on every route change.
+ * held in the dialog, and Esc closes it. Focus returns to the "How it works"
+ * button on close - looked up again at that moment, since the header is
+ * rebuilt on every route change and the button that opened the guide may be
+ * gone.
  *
- * The tour no longer opens by itself. A first visit opens the welcome card
- * (`assets/welcome.js`), whose "Take the full tour" opens this; the
- * first-visit rules moved there with it. See docs/onboarding-clarity.md.
+ * First visit: the guide opens once, for the chapter of the page you landed
+ * on, after that page has actually finished drawing - the boot skeleton gone
+ * and, on the map, the first figure in place. It gives up quietly if the page
+ * is not ready within a bounded wait, or if the reader starts using the page
+ * first, and it records the visit only once it has really opened. A blocked
+ * localStorage means it never opens by itself, which is the safe failure.
+ * Nor does it open by itself in an automated browser (`navigator.webdriver`).
+ *
+ * Position: the tour reopens where the reader left it - the chapter they were
+ * on, at the slide they were on - and each chapter keeps its own place, so
+ * switching tabs back and forth loses nothing. Closing by Esc, the close
+ * button or the backdrop keeps the place; finishing a chapter with Done
+ * starts that chapter over next time, and lets the page choose the chapter
+ * again. Kept in localStorage so it survives a reload; with storage blocked
+ * it is kept for as long as the page is open.
  */
 (function () {
   "use strict";
 
+  var SEEN = "bridge-rna-guide-seen";
+  var POSITION = "bridge-rna-guide-position";
+  var READY_POLL_MS = 250;
+  var READY_LIMIT_MS = 30000;
+
   var chapter = null;
   var index = 0;
+  // Where the reader is in each chapter, and the chapter they were last on.
+  var place = { chapter: null, slides: {} };
+
+  function readPlace() {
+    try {
+      var saved = JSON.parse(window.localStorage.getItem(POSITION) || "null");
+      if (!saved || typeof saved !== "object") return;
+      if (typeof saved.chapter === "string") place.chapter = saved.chapter;
+      if (saved.slides && typeof saved.slides === "object") {
+        for (var key in saved.slides) {
+          var n = saved.slides[key];
+          if (typeof n === "number" && n >= 0 && n % 1 === 0) place.slides[key] = n;
+        }
+      }
+    } catch (e) { /* nothing saved, or nothing readable: start at the top */ }
+  }
+
+  function savePlace() {
+    try { window.localStorage.setItem(POSITION, JSON.stringify(place)); }
+    catch (e) { /* kept in memory for as long as the page is open */ }
+  }
+
+  function chapterKey() { return chapter ? chapter.getAttribute("data-chapter") : null; }
+
+  function hasChapter(key) {
+    var all = chapters();
+    for (var i = 0; i < all.length; i++) {
+      if (all[i].getAttribute("data-chapter") === key) return true;
+    }
+    return false;
+  }
 
   function dialog() { return document.getElementById("guide"); }
   function chapters() { return dialog().querySelectorAll(".guide-chapter"); }
@@ -56,13 +105,21 @@
     for (var k = 0; k < slides().length; k++) {
       dots.appendChild(document.createElement("span"));
     }
-    show(0);
+    // show() clamps, so a place saved for a chapter that has since lost
+    // slides lands on its last one rather than on nothing.
+    show(place.slides[key] || 0);
   }
 
   function show(i) {
     var list = slides();
     if (!list.length) return;
     index = Math.max(0, Math.min(i, list.length - 1));
+    var key = chapterKey();
+    if (key) {
+      place.chapter = key;
+      place.slides[key] = index;
+      savePlace();
+    }
     for (var n = 0; n < list.length; n++) {
       if (n === index) list[n].setAttribute("data-current", "");
       else list[n].removeAttribute("data-current");
@@ -93,7 +150,8 @@
   function open(key) {
     var d = dialog();
     if (!d || d.open) return false;
-    selectChapter(key || chapterForPath(), false);
+    var resume = place.chapter && hasChapter(place.chapter) ? place.chapter : null;
+    selectChapter(key || resume || chapterForPath(), false);
     try { d.showModal(); } catch (e) { return false; }
     d.querySelector(".guide-next").focus();
     return true;
@@ -104,10 +162,18 @@
     if (d && d.open) d.close();
   }
 
+  // Done on a chapter's last slide: next time it starts over, and the page
+  // chooses the chapter again.
+  function finish() {
+    var key = chapterKey();
+    if (key) delete place.slides[key];
+    place.chapter = null;
+    savePlace();
+    close();
+  }
+
   function restoreFocus() {
-    // The tour is opened from the welcome card, which has closed by now, so
-    // focus goes to the header button that opens the card.
-    var opener = document.querySelector("[data-welcome-open]");
+    var opener = document.querySelector("[data-guide-open]");
     if (opener) opener.focus({ preventScroll: true });
   }
 
@@ -117,6 +183,7 @@
     var target = event.target;
     if (!(target instanceof Element)) return;
     if (target.closest("[data-guide-open]")) {
+      cancelAutoOpen();
       open();
       return;
     }
@@ -132,7 +199,7 @@
     if (target.closest(".guide-back")) { show(index - 1); return; }
     var next = target.closest(".guide-next");
     if (next) {
-      if (next.getAttribute("data-done") === "true") close();
+      if (next.getAttribute("data-done") === "true") finish();
       else show(index + 1);
     }
   });
@@ -159,4 +226,62 @@
     if (event.target === dialog()) restoreFocus();
   }, true);
 
+  // --- First visit ----------------------------------------------------------
+
+  var pending = null;
+
+  function seen() {
+    try { return window.localStorage.getItem(SEEN) !== null; }
+    catch (e) { return true; }
+  }
+
+  function remember() {
+    try { window.localStorage.setItem(SEEN, new Date().toISOString()); }
+    catch (e) { /* nothing to remember with; it will not open by itself */ }
+  }
+
+  function pageReady() {
+    if (!dialog() || document.querySelector("._dash-loading")) return false;
+    if (chapterForPath() !== "map") {
+      return !!document.getElementById("results-panel");
+    }
+    var skeleton = document.getElementById("map-skeleton");
+    if (skeleton) return skeleton.classList.contains("is-done");
+    // No skeleton yet is not "no map": Dash can drop its loading node a beat
+    // before the view mounts. Only the explanation the shell draws when this
+    // machine has no map cache counts as ready without a figure.
+    return !!document.getElementById("map-unavailable");
+  }
+
+  function cancelAutoOpen() {
+    if (pending === null) return;
+    window.clearInterval(pending);
+    pending = null;
+    document.removeEventListener("pointerdown", cancelAutoOpen, true);
+    document.removeEventListener("keydown", cancelAutoOpen, true);
+  }
+
+  function scheduleAutoOpen() {
+    // An automated browser - the test suites, the screenshot scripts - is not
+    // a first-time reader, and a modal opening over it would make the page it
+    // is driving inert.
+    if (seen() || navigator.webdriver) return;
+    var started = Date.now();
+    document.addEventListener("pointerdown", cancelAutoOpen, true);
+    document.addEventListener("keydown", cancelAutoOpen, true);
+    pending = window.setInterval(function () {
+      if (Date.now() - started > READY_LIMIT_MS) { cancelAutoOpen(); return; }
+      if (!pageReady()) return;
+      cancelAutoOpen();
+      if (open()) remember();
+    }, READY_POLL_MS);
+  }
+
+  readPlace();
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", scheduleAutoOpen);
+  } else {
+    scheduleAutoOpen();
+  }
 })();

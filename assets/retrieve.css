@@ -1711,21 +1711,32 @@ summary:focus-visible,
   color: var(--accent-text);
 }
 
-/* Disease labels sit under Shared terms in the same grammar, but they are
-   descriptions, not filters, so they carry no button affordance.
-   bridge_rna/conditions.py. */
+/* Disease labels sit under Shared terms in the same grammar and, like its
+   words, are buttons: pressing one filters the table to the matches carrying
+   it, through the Disease label filter. bridge_rna/conditions.py. */
 .condition-label {
   display: inline-flex;
   align-items: baseline;
   gap: 6px;
   min-height: 28px;
   padding: 4px 9px;
-  border: 1px dashed var(--border-strong);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
-  background: var(--bg-panel);
+  background: var(--control-fill);
+  color: var(--text-primary);
+  font: inherit;
   font-size: var(--text-sm);
   line-height: 1.2;
-  cursor: help;
+  cursor: pointer;
+  transition: background-color var(--interaction-duration) ease-out,
+              border-color var(--interaction-duration) ease-out;
+}
+.condition-label:hover { background: var(--control-hover-fill); border-color: var(--control-hover); }
+.condition-label:active { transform: translateY(1px); }
+.condition-label:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.condition-label.is-active {
+  background: var(--control-selected-fill);
+  border-color: var(--control-ink);
 }
 .condition-label.is-control .condition-name { font-weight: 500; color: var(--text-secondary); }
 .condition-studies { font-size: 11px; color: var(--text-secondary); }
@@ -1736,6 +1747,6 @@ summary:focus-visible,
   color: var(--text-secondary);
 }
 @media (prefers-reduced-motion: reduce) {
-  .digest-term { transition: none; }
-  .digest-term:active { transform: none; }
+  .digest-term, .condition-label { transition: none; }
+  .digest-term:active, .condition-label:active { transform: none; }
 }

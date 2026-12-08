@@ -27,7 +27,6 @@ from bridge_rna import callbacks as rna_callbacks
 from bridge_rna import guide as rna_guide
 from bridge_rna import help as rna_help
 from bridge_rna import layout as rna_layout
-from bridge_rna import welcome as rna_welcome
 from bridge_rna.config import ROOT
 from bridge_rna.util import _format_count
 
@@ -126,7 +125,7 @@ def header(active: str) -> html.Header:
                     ),
                 ],
             ),
-            rna_welcome.welcome_button(),
+            rna_guide.guide_button(),
         ],
     )
 
@@ -226,7 +225,6 @@ def build_app() -> Dash:
                 # `assets/guide.js` own everything about them that changes.
                 rna_help.library(),
                 rna_guide.build_guide(),
-                rna_welcome.build_welcome(),
             ],
         )
 

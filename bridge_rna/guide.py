@@ -46,21 +46,20 @@ CHAPTERS: tuple[Chapter, ...] = (
     Chapter("retrieve", "Sample to map", "/", (
         Slide("retrieve-01-sample",
               "Pick a spaceflight sample",
-              "Choose a spaceflight study from NASA's Open Science Data "
-              "Repository (OSDR), then one of its samples. All 2,108 searchable "
-              "samples are prepared in advance, so a search takes about a second.",
+              "Choose an OSDR study, then one of its samples. All 2,108 "
+              "searchable samples have their embeddings computed in advance, "
+              "so a search takes about a second.",
               "The search panel with an OSDR study and sample chosen."),
         Slide("retrieve-02-search",
               "Choose how many matches, then search",
-              "Ask for 3 to 1,000 of the closest Earth samples. Search compares "
-              "your sample's overall gene activity with all 940,455 public "
-              "samples in GEO and ranks them by similarity.",
+              "Ask for anywhere from 3 to 1,000 of the closest GEO samples. "
+              "Search compares your sample against all 940,455 of them, ranked "
+              "by whitened similarity unless you pick Plain cosine.",
               "The number-of-matches control and the Search button."),
         Slide("retrieve-03-table",
               "Read the ranked matches",
-              "Each row is a public GEO sample whose gene activity resembles "
-              "yours; rank 1 is the closest of all 940,455. Shared terms and "
-              "Disease labels above the table say what the matches have in common.",
+              "Each row is a GEO sample, ranked by how similar its embedding is "
+              "to yours. Rank 1 is the closest of all 940,455.",
               "The matches table with rank, score, GSM, series and tissue "
               "columns."),
         Slide("retrieve-04-filter",
@@ -231,5 +230,18 @@ def build_guide() -> html.Dialog:
                                 className="btn-secondary guide-next"),
                 ]),
             ]),
+        ],
+    )
+
+
+def guide_button() -> html.Button:
+    """The header's "How it works". Opened by `assets/guide.js` through event
+    delegation, because the header is rebuilt on every route change."""
+    return html.Button(
+        type="button", className="app-guide-btn",
+        **{"data-guide-open": "", "aria-haspopup": "dialog"},
+        children=[
+            html.Span("?", className="app-guide-icon", **{"aria-hidden": "true"}),
+            html.Span("How it works", className="app-guide-text"),
         ],
     )

@@ -109,10 +109,18 @@ def mounted_ids(app):
     # button whose id carries the word, so it is mounted through its builder.
     from bridge_rna import digest
 
+    # So are the disease labels, each a button whose id carries its label.
+    import numpy as np
+    from bridge_rna import conditions as CND
+
+    tumor = CND.LABEL_CODES.index("disease:tumor")
     children, _style = results_view.render_digest(results_view.describe_payload(
-        {"hits": [{"gsm": "GSM1", "gse": "GSE1", "title": "retina"},
-                  {"gsm": "GSM2", "gse": "GSE2", "title": "retina"}]},
-        digest.TermTable({"retina": 2}, 1000)))
+        {"hits": [{"gsm": "GSM1", "gse": "GSE1", "title": "retina", "archs4_index": 0},
+                  {"gsm": "GSM2", "gse": "GSE2", "title": "retina", "archs4_index": 1}]},
+        digest.TermTable({"retina": 2}, 1000),
+        CND.ConditionTable(np.asarray([tumor, 0], dtype=np.int8), {})))
+    assert any(isinstance(getattr(c, "id", None), dict)
+               and c.id.get("type") == "condition-label" for c in _walk(html.Div(children)))
     trees.append(html.Div(children))
     # The shell itself, built outside a request so it takes the default route.
     trees.append(app.layout() if callable(app.layout) else app.layout)
