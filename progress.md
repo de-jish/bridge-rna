@@ -6,6 +6,18 @@ Update after each meaningful change so another session can resume without losing
 This file used to track Bridge Manifold alone.
 The two repositories were merged on 2026-07-22 and it now covers the whole product; entries before that date describe the map half.
 
+## 2026-12-08 (onboarding and disease labels, on a test branch)
+
+Branch `feature/onboarding-clarity`, served on http://127.0.0.1:8050 for Joshua to try; not merged and not shipped.
+A first visit opens a welcome card instead of the 20-slide tour: what the app is for, four ways in, a glossary, and the tour one click away.
+"See an example" runs OSD-714's soleus at 30 matches through the real Search button.
+Header and picker labels are in plain language, and a closed "How to read these results" sits under the summary.
+A Disease labels row under Shared terms counts the audited disease and control labels among the matches against the count expected for their own tissue and species (`precompute/build_conditions.py`, two new parquet files in `cache/`).
+Codex reviewed it; all eight findings were confirmed and fixed (the example's one-shot press, `?k=` rounding, mode switching from the welcome actions, unplaced hits, builder alignment, copy).
+Found on the way: Dash fetches the layout from `/_dash-layout`, so nothing read from the query string at layout time ever arrives; `?k=` is read by a callback instead.
+Shipping it would need the two condition parquets staged beside the code, as with `archs4_terms.parquet`.
+Design: `docs/onboarding-clarity.md`.
+
 ## 2026-11-24 (Shared terms ships)
 
 Joshua asked for Shared terms (`feature/match-digest`) to ship after testing it locally; the deploy line now carries it, plus five AI-summary and number-box fixes from the same branch.
