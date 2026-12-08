@@ -1,0 +1,202 @@
+# Does Bridge RNA encode disease, and does spaceflight find known Earth biology?
+
+Two experiments measure claims about this tool in its own setting.
+The setting is mouse OSDR spaceflight queries and ARCHS4 samples, scored against the 940,455-sample ARCHS4 index with checkpoint r7hnr92k (15,165 genes).
+Each claim is measured against a null.
+The BRIDGE benchmarks make related claims about the model on GTEx and TCGA; those numbers do not transfer here, which is why this was measured (`docs/benchmark-integration.md`).
+
+Status: **pre-registered, not yet run.**
+Everything below the results marker was written and committed before any retrieval scan ran.
+The label rules were changed once, before any scan, on the evidence of a first audit.
+Both versions and both audits are reported below.
+
+## How to reproduce
+
+All commands run from the repository root with the shared venv, and none of them needs torch, a GPU or the network.
+
+```bash
+/Users/josh/Bridge-RNA/.venv/bin/python experiments/biology-claims/audit.py --sample   # regenerates the round-2 audit sample
+/Users/josh/Bridge-RNA/.venv/bin/python experiments/biology-claims/audit.py            # scores both audit rounds
+```
+
+The scan commands are added here when the scan scripts land.
+
+## Test 2: does Bridge RNA separate disease from healthy within a tissue?
+
+### Question
+
+Among samples from one tissue bucket and one species, do a disease sample's nearest neighbours in other GEO series carry disease labels more often than a healthy sample's do?
+"Encodes disease" is only a fair claim if the answer is yes *after* tissue, species and study are held out of the comparison.
+
+### Labels
+
+`experiments/biology-claims/labels.py` labels every ARCHS4 sample from its GEO title, source name and characteristics.
+It is keyword based and auditable, in the style of `manifold/tissue.py`, and the first matching decision wins.
+Six disease families are covered: tumor, neurodegeneration, metabolic (diabetes, obesity, NAFLD and NASH), IBD, fibrosis, and infection.
+A sample is labelled disease for one family, control for one family, control for any family (a stated healthy control), or nothing.
+
+The decision order, first decision wins:
+
+1. culture, cell line, organoid, xenograft, iPSC, transfection and named cell lines: no label;
+2. NOD mice: no label;
+3. key-value controls in characteristics:
+   - a family key with a negative or healthy value gives that family's control, never for tumor, unless another family fired;
+   - a sample-level "normal" (tissue or sample type) gives the tumor control;
+   - a status key (disease, diagnosis, health, clinical, phenotype, classification, state, subject or patient status, subject or patient group, case) with a negative value, or a weak key (condition, group, cohort, outcome, arm) with a healthy value, gives a control for any family;
+   - a weak key with a negative value gives the control of the non-tumor family that fired, if no tumor word fired;
+4. family-specific control wording (adjacent normal, non-tumor, non-diabetic, lean, non-IBD, uninfected, mock-infected, non-demented, non-fibrotic and similar), unless another family fired;
+5. a stated abbreviation as the whole value of a status key (ALS, FTD, HD, T1D, T2D, NASH, NAFLD, UC, CD, IBD, IPF, SSc);
+6. a disease word in a characteristics *value* (never a key), the title or the source name;
+7. generic control wording (healthy, disease-free, normal tissue, normal donor, histologically normal): a control for any family;
+8. otherwise no label.
+
+Model names (APP/PS1, 5xFAD, SOD1-G93A, R6/2, db/db, ob/ob, Akita and others) count as disease unless the text says wild type.
+AD and PD were dropped as abbreviations because GEO uses AD for atopic dermatitis as often as for Alzheimer's disease.
+
+#### Version 1 to version 2
+
+Version 1 matched disease words anywhere, including in characteristics keys, so "ibd_disease: Control" became IBD and "pcr test for sars-cov-2: Not" became infection.
+Version 2 matches disease words in values only, reads key-value controls, applies the wild-type rule to model names, drops AD and PD, extends the culture and vector lists, and uses sample-level "normal" as the tumor control.
+Two further fixes came from reading version-2 output before the second audit, not from any result:
+the tumor family was removed from keyed controls, because "metastasis: NO" turned medulloblastomas into controls;
+and a bare "status", histology and pathology were removed from the status keys, because "smoking status: no" and "er status: negative" would have turned tumors into controls.
+The rules are frozen at version 2 (`labels.VERSION = 2`) for every result in this document.
+
+### Audit
+
+Each audit draws 50 labels per group from organ-bucket samples: one group per disease family, one for "control for any family" and one for family-specific controls.
+Round 1 audited version 1 (seed 20261208).
+Round 2 audited version 2 on a fresh sample that excludes every round-1 row (seed 20261209).
+The judge was the agent that wrote the rules, reading the full GEO text of each row.
+That is a weakness: the judgments and their reasons are in `experiments/biology-claims/outputs/label_audit_judged_round*.csv` so that anyone can re-check them.
+A disease label is correct when the subject has, or was given, the family's condition; for infection that includes any time after an infection was applied, in vivo or to primary cells.
+A control label is correct when the subject is a healthy or disease-free comparator for that family.
+
+| Group | Round 1 precision (v1 rules) | Round 2 precision (v2 rules, frozen) |
+| --- | --- | --- |
+| tumor | 0.94 | 0.96 |
+| neurodegeneration | 0.86 | 0.92 |
+| metabolic | 0.94 | 0.98 |
+| IBD | 0.90 | 1.00 |
+| fibrosis | 0.90 | 0.90 |
+| infection | 0.76 | 0.82 |
+| control for any family | 0.94 | 0.86 |
+| family-specific control | 0.94 | 0.74 |
+
+Round 2 is the precision of the labels the test uses.
+Family-specific controls are weakest, and 9 of their 13 errors are infection controls (precision 0.72 over the 32 sampled): a COVID surveillance cohort whose "pcr test for sars-cov-2: Not" sits beside "group: Post", sepsis patients recorded as "covid: Negative", and a malaria-vaccine trial case.
+Other systematic version-2 errors: the NYGC ALS Consortium's "Other Neurological Disorders" fire on the consortium's name, "without X" negations are read as X, vehicle and sham arms of induced fibrosis models are read as fibrosis, and an underscore lets "mouse_Organoid_1" past the culture rule.
+Version 2 was frozen rather than revised a third time, because a third revision would need a third fresh audit.
+Label errors mix the two classes, which pulls the measured separation towards zero, so a positive result is conservative and a negative result is weaker evidence than it looks.
+
+### Design
+
+- **Strata.** A stratum is (tissue bucket, species, family).
+  Only organ buckets are used; tumor/cancer, cell line, cultured cells, embryo/stem cell, reference RNA, Other and Unknown are excluded.
+  A family's eligible samples are its disease samples and its controls, including the controls for any family.
+- **Queries.** Up to 200 disease and 200 control queries per stratum, at most 5 per GEO series, drawn with seed 20261210.
+  A stratum is reported on its own when it has at least 20 disease and 20 control queries from at least 5 series each.
+- **Neighbours.** The top 10 of all 940,455 ARCHS4 samples, excluding the query's own GEO series and any sample whose plain cosine distance to the query is below 1e-6 (`similarity.IDENTICAL_PROFILE_DISTANCE`, the app's "same data" threshold).
+  The scan fetches 30 and keeps the first 10 that survive.
+  The scan is a copy of the app's `_topk_cosine_matrix` loop with an own-series mask added, and it must reproduce `_topk_cosine_matrix` exactly with the mask off before any result is used.
+- **Metric.** A neighbour counts when it is in the query's tissue bucket and species and is eligible for the family.
+  For each query, the disease share is the fraction of its counted neighbours that are disease; a query with no counted neighbour is dropped and the coverage is reported.
+  P_DD is the mean disease share over disease queries, P_HD the same over control queries, and Δ = P_DD − P_HD.
+  Balanced agreement is 0.5 + Δ / 2.
+  Pooled Δ per family is the mean of stratum Δs weighted by min(disease queries, control queries).
+- **Null 1, sample level.** Permute disease and control labels among all eligible samples within each (tissue, species) stratum, queries included, 1,000 times, and recompute pooled Δ.
+- **Null 2, series level.** Labels cluster by series, so null 1 can be beaten by study structure alone.
+  Within each stratum, permute the series' disease fractions among the series, then draw each sample's label as Bernoulli of its series' fraction, 1,000 times.
+- **Uncertainty.** A 95% interval for pooled Δ from a bootstrap over query series (1,000 resamples), and the number of distinct query series.
+- **Tissue inflation control.** The same metric with neighbours counted from any organ bucket of the same species, with null 1 permuting within species only.
+  The gap between this and the within-tissue result is how much tissue inflates a naive disease claim.
+- **Scorings.** Whitened similarity (the app's default) is primary; plain cosine is reported beside it.
+
+### Decision rule
+
+A family **passes** under a scoring when all of these hold for its pooled result:
+
+- p < 0.001 under both nulls (with 1,000 permutations, p = (1 + exceedances) / 1,001);
+- excess Δ, the observed Δ minus the mean of null 2, is at least 0.10;
+- at least 50 disease and 50 control queries with a counted neighbour, each from at least 10 series.
+
+The verdict uses whitened scoring.
+"Bridge RNA separates disease from healthy within a tissue" may be said in general only if at least five of the six families pass.
+Otherwise the public sentence names the families that pass and only those.
+
+## Test 3: does spaceflight find known Earth biology, then anything new?
+
+### Question
+
+When the app pools a spaceflight cohort the way it does for a user, are the flight cohort's ARCHS4 matches richer than its ground cohort's matches in GEO studies of the biology spaceflight is known to cause on Earth: disuse and muscle atrophy, bone loss, and radiation?
+Only if that positive control works is it worth asking what else flight matches have that ground matches do not.
+
+### Pairs
+
+A pair is one (study, organ) cohort from `bridge_rna.cohorts.build_cohorts()` that has both a "Space Flight" and a "Ground Control" arm.
+Vivarium, Basal and rerun arms are not used.
+There are 79 such pairs; the "Cells" cohort of OSD-426 is excluded because it is not a tissue.
+Each arm is pooled exactly as the app does (`cohorts.cohort_query_vector`: L2-normalise each member, then average), technical replicates included.
+
+- **Muscle group (13 pairs):** OSD-99 EDL, OSD-101 gastrocnemius, OSD-103 quadriceps, OSD-104 soleus, OSD-105 tibialis anterior, OSD-419 gastrocnemius (RR-1); OSD-576 tibialis anterior, OSD-665 EDL, OSD-666 quadriceps, OSD-770 soleus (RR-23); OSD-326 and OSD-401 gastrocnemius and quadriceps; OSD-714 soleus.
+- **Bone group (3 pairs):** OSD-457 mandible and temporal bone, OSD-690 bone marrow.
+- **Radiation (78 pairs):** every pair, because radiation reaches every tissue.
+
+### Term sets, fixed before any retrieval
+
+Matched case-insensitively against each hit sample's title, source name and characteristics.
+
+- **disuse:** hindlimb (or hind-limb, hind limb) unloading or suspension; tail suspension; unloading or unloaded; disuse; bed rest; immobilisation or immobilization; cast immobilisation; denervation or denervated; simulated microgravity.
+- **atrophy:** atrophy or atrophic; cachexia or cachectic; sarcopenia or sarcopenic; muscle wasting.
+- **aging:** aged; aging or ageing; old mice, rats or animals; geriatric; elderly; an age of 18 to 36 months.
+- **bone:** hindlimb unloading or suspension; unloading; disuse; osteoporosis or osteoporotic; ovariectomy, ovariectomized or OVX; bone loss; osteopenia.
+- **radiation:** irradiation or irradiated; radiation; gamma ray; proton (not "proton pump"); heavy ion; HZE; a dose in Gy or cGy; 56Fe or iron ion; carbon ion; X-ray; radiotherapy; ionizing.
+
+The muscle group is tested against disuse, atrophy and aging, the bone group against bone, and every pair against radiation.
+The exact regular expressions are in `experiments/biology-claims/terms.py`, committed with this document.
+
+### Hits
+
+- Each arm retrieves 1,500 ARCHS4 samples and keeps the top 1,000 after exclusions; k = 100 and k = 1,000 are both reported.
+- **OSDR data in GEO.** Any ARCHS4 sample within plain cosine distance 1e-6 of any OSDR sample is the same data, and its whole series is excluded from every arm's hits.
+- **Spaceflight wording.** The primary analysis also excludes every series with a sample whose text mentions spaceflight, space flight, the ISS or International Space Station, Rodent Research, GeneLab, STS, the shuttle, Bion, flight, FLT, or microgravity other than simulated microgravity.
+  Matching spaceflight to spaceflight would not be Earth biology.
+  The result with those series kept is reported as a secondary analysis.
+
+### Statistic
+
+For one arm and one term set, the hit-series share is the fraction of the arm's distinct hit series in which at least one hit sample matches the term set.
+Counting per series stops one large study from counting hundreds of times.
+The pair statistic is the flight share minus the ground share.
+A group's combined statistic is the mean over missions of the mean over that mission's pairs.
+
+### Null
+
+Flight and ground labels are permuted among animals and the arms are re-pooled and re-retrieved, 200 times.
+Animals are recovered from sample names (`_M23` in RR-1, `_F1` and `_G1` with any `_techrep` suffix in RR-23 and similar); technical replicates stay with their animal, and a sample whose name gives no animal is its own animal.
+Studies of one mission share animals, so a mission's studies are permuted jointly: one random flight set of the mission's original flight size is drawn over the union of its animals, and every study's arms are induced from it.
+A draw that leaves any arm with fewer than two animals is redrawn.
+When the number of distinct labelings is at most 200, all of them are used.
+A study whose animal tokens conflict across arms falls back to a per-study permutation of samples.
+The per-pair p-value is (1 + permuted statistics at or above the observed one) / (1 + permutations).
+The combined null draws one permutation per mission independently, 10,000 times.
+
+### Guards
+
+- **Specificity.** For each term set, 200 random words whose hit-series coverage is within 25% of the term set's are scored the same way; the term set's combined statistic is reported as a percentile among them.
+- **Transcriptome concentration.** The raw L2 norm is a transcriptome-concentration axis (r = -0.990 with PC1, `REFERENCE.md` section 4), and a rejected "spaceflight-likeness" axis turned out to be exactly that.
+  For each pair, the flight-minus-ground difference in mean raw member norm is correlated (Spearman) with the pair statistic for each term set.
+- **Arm size.** Arm sizes are fixed by the permutation, which preserves them; the flight-minus-ground size difference is also correlated with the pair statistic.
+- **Coverage.** The number of mouse muscle and bone series in ARCHS4 matching each term set is counted before testing, so that an empty term set is not mistaken for a negative result.
+
+### Decision rule
+
+The primary tests are the five (group, term set) combinations at k = 100 and k = 1,000: ten tests, whitened scoring, spaceflight-wording series excluded.
+Step 1 **passes** if at least one primary test has a positive combined statistic with Holm-adjusted p < 0.05.
+Plain cosine and the analysis that keeps spaceflight series are robustness checks and cannot rescue a failed primary test.
+Step 2 runs only if step 1 passes: per tissue group, the GEO words most enriched in flight-only against ground-only hit series, with permutation p-values from the same 200 re-retrievals and per-series counts.
+Every step-2 word is a hypothesis, never a finding.
+
+## Results
+
+Not yet run.
