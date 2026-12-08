@@ -20,8 +20,8 @@ from . import help as info_help
 from .config import DEFAULT_ENTREZ_EMAIL, OSDR_METADATA_PATH
 from .osdr import _eligible_osdr_count, load_osdr_samples
 from .panels import build_gene_list_banner, build_setup_banner
-from .results_view import (MATCH_COUNT_DEFAULT, build_matching_control, build_plot_panel,
-                           build_results_panel, build_topk_control, clamp_match_count)
+from .results_view import (build_matching_control, build_plot_panel, build_results_panel,
+                           build_topk_control)
 from .retrieval import _archs4_sample_count
 from .util import _safe_str
 
@@ -93,26 +93,6 @@ def _initial_study() -> str:
     except Exception:
         pass
     return default_study
-
-
-def _initial_match_count() -> int:
-    """The number of matches to open on, honouring `?k=` on a cold load.
-
-    Read from the request for the reason `_initial_study` is. The welcome
-    card's example uses it so its first result has enough rows for the shared
-    terms and disease labels to describe; anything unparseable is the default.
-    """
-    try:
-        from urllib.parse import parse_qs
-
-        from flask import request
-
-        raw = parse_qs(request.query_string.decode()).get("k", [""])[0]
-        if raw:
-            return clamp_match_count(raw)
-    except Exception:
-        pass
-    return MATCH_COUNT_DEFAULT
 
 
 # --- The query source switch -------------------------------------------------
@@ -428,7 +408,7 @@ def build_view() -> html.Div:
                             html.Div(
                                 className="control-group",
                                 children=[
-                                    build_topk_control(_initial_match_count()),
+                                    build_topk_control(),
                                     build_matching_control(),
                                 ],
                             ),

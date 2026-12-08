@@ -11,6 +11,8 @@ docs/retrieval-results.md.
 
 from __future__ import annotations
 
+from urllib.parse import parse_qs
+
 import math
 from datetime import datetime, timezone
 from typing import Any
@@ -20,6 +22,7 @@ from dash import ALL, ClientsideFunction, Input, Output, State, ctx, dcc, html, 
 
 from . import conditions as CND
 from . import digest as DG
+from . import welcome as WELCOME
 from . import result_plots as P
 from . import help as info_help
 from . import results as R
@@ -105,13 +108,23 @@ def k_from_slider(position: Any) -> int:
     return clamp_match_count(raw)
 
 
-def build_topk_control(k: int = MATCH_COUNT_DEFAULT) -> Any:
-    """The number of matches: a log slider for range and a box for an exact k.
+def requested_k(search: str | None) -> int | None:
+    """A `?k=` in the address, clamped, or None when there is none to honour.
 
-    `k` is where both start; `layout._initial_match_count` passes a `?k=` from
-    the address on a cold load, which is how the welcome card's example opens
-    at 30 matches rather than 5.
+    How the welcome card's example opens at 30 matches rather than 5. Read by
+    a callback rather than at layout time, because Dash fetches the layout
+    from `/_dash-layout`, a request that carries no query string.
     """
+    raw = parse_qs((search or "").lstrip("?")).get("k", [""])[0]
+    try:
+        float(raw)
+    except (TypeError, ValueError):
+        return None
+    return clamp_match_count(raw)
+
+
+def build_topk_control(k: int = MATCH_COUNT_DEFAULT) -> Any:
+    """The number of matches: a log slider for range and a box for an exact k."""
     k = clamp_match_count(k)
     return html.Div(
         className="control topk-control",
@@ -208,6 +221,7 @@ def build_results_panel() -> Any:
                                "matches"),
                     html.P(id="results-summary", className="panel-subtitle",
                            **{"aria-live": "polite"}),
+                    reading_guide(),
                 ]),
                 html.Div(className="results-actions", children=[
                     html.Button("Clear filters", id="filter-clear", n_clicks=0,
@@ -278,8 +292,7 @@ def build_results_panel() -> Any:
                      style={"display": "none"}),
             html.Div(id="results-table-wrap", className="results-table-wrap",
                      tabIndex="-1",
-                     children=empty_table_message(
-                         "Run a search to list its matches here.")),
+                     children=no_results_yet()),
             html.Nav(className="results-pager", **{"aria-label": "Match pages"},
                      children=[
                          html.Button("Previous", id="results-prev", n_clicks=0,
@@ -342,6 +355,34 @@ def build_plot_panel(graph_legend: Any) -> Any:
             ),
         ],
     )
+
+
+def no_results_yet() -> Any:
+    """The table before any search: what goes here, and a way to see it."""
+    return empty_table_message(
+        "Run a search to list its matches here.",
+        action=html.A(f"Or see an example: {WELCOME.EXAMPLE_LABEL.lower()}",
+                      href=WELCOME.example_href(), className="results-empty-link"))
+
+
+READING_GUIDE: tuple[str, ...] = (
+    "Each row is one public Earth sample (a GSM) whose overall gene activity "
+    "resembles your query. Rank 1 is the closest of all 940,455.",
+    "Read the pattern, not one row: which tissues, studies (Series), shared "
+    "words and disease labels keep coming back.",
+    "Scores near the top often differ only in the third decimal, and several "
+    "rows from one study are one experiment, not independent agreement.",
+    "A match is a resemblance in gene activity, not proof of the same biology. "
+    "Select a row and read its GEO record before drawing a conclusion.",
+)
+
+
+def reading_guide() -> Any:
+    """A short, closed disclosure: how to read a ranked list of matches."""
+    return html.Details(className="results-reading", children=[
+        html.Summary("How to read these results"),
+        html.Ul([html.Li(line) for line in READING_GUIDE]),
+    ])
 
 
 def empty_table_message(text: str, *, action: Any = None) -> Any:
@@ -728,6 +769,20 @@ def register(app) -> None:  # noqa: C901 - one callback per concern, registered 
     filter_states = [State(cid, "value") for cid, _ in FILTER_INPUTS]
 
     @app.callback(
+        Output("topk-slider", "value", allow_duplicate=True),
+        Output("topk-input", "value", allow_duplicate=True),
+        Input("url", "search"),
+        prevent_initial_call=True,
+    )
+    def match_count_from_query_string(search):
+        """Follow a `?k=` link. `dcc.Location` publishes `search` when it
+        mounts, so this answers a cold load as well as live navigation."""
+        k = requested_k(search)
+        if k is None:
+            return no_update, no_update
+        return _log_k(k), k
+
+    @app.callback(
         Output("topk-slider", "value"),
         Output("topk-input", "value"),
         Input("topk-slider", "value"),
@@ -866,7 +921,7 @@ def register(app) -> None:  # noqa: C901 - one callback per concern, registered 
         active = R.filters_active(filters, results)
         clear_style = {} if active else {"display": "none"}
         if not results or not results.get("rows"):
-            return (empty_table_message("Run a search to list its matches here."),
+            return (no_results_yet(),
                     "", "", True, True, clear_style, True, 0, [])
         rows = visible_rows(results, filters, sort)
         # Anything but the pager asks for the first page: a new result, a

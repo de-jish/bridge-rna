@@ -77,19 +77,13 @@ def test_the_example_is_a_retrievable_sample_and_a_full_page_link():
     assert links and isinstance(links[0], html.A) and links[0].href == href
 
 
-def test_a_k_in_the_address_opens_the_match_count_there():
-    from flask import Flask
+def test_a_k_in_the_address_sets_the_match_count():
+    from bridge_rna.results_view import MATCH_COUNT_MAX, requested_k
 
-    from bridge_rna import layout as rna_layout
-    from bridge_rna.results_view import MATCH_COUNT_DEFAULT, MATCH_COUNT_MAX
-
-    app = Flask(__name__)
-    for qs, expected in (("k=30", 30), ("k=abc", MATCH_COUNT_DEFAULT),
-                         ("k=999999", MATCH_COUNT_MAX), ("", MATCH_COUNT_DEFAULT)):
-        with app.test_request_context("/?" + qs):
-            assert rna_layout._initial_match_count() == expected, qs
-    # Outside a request it is the default.
-    assert rna_layout._initial_match_count() == MATCH_COUNT_DEFAULT
+    assert requested_k("?q=x&k=30&example=1") == 30
+    assert requested_k("?k=999999") == MATCH_COUNT_MAX
+    assert requested_k("?k=abc") is None
+    assert requested_k("?q=x") is None and requested_k(None) is None
 
 
 def test_the_example_runner_is_wired_to_the_sample_and_the_address():
@@ -101,7 +95,12 @@ def test_the_example_runner_is_wired_to_the_sample_and_the_address():
     spec = callbacks[key]
     inputs = [f"{i['id']}.{i['property']}" for i in spec["inputs"]]
     state = [f"{s['id']}.{s['property']}" for s in spec["state"]]
-    assert inputs == ["sample-dropdown.value"] and state == ["url.search"]
+    assert inputs == ["sample-dropdown.value", "topk-input.value"]
+    assert state == ["url.search"]
+    # And `?k=` reaches the box by a callback, since the layout request
+    # carries no query string.
+    assert any("topk-input.value" in k and spec_inputs(callbacks[k]) == ["url.search"]
+               for k in callbacks)
     js = (ROOT / "assets" / "welcome.js").read_text()
     assert "runExample" in js and "search-button" in js and "replaceState" in js
 
@@ -111,6 +110,10 @@ def test_the_header_button_is_named_and_says_what_it_opens():
     text = _text(button)
     assert "data-welcome-open" in text and "Getting started" in text
     assert "dialog" in text
+
+
+def spec_inputs(spec) -> list[str]:
+    return [f"{i['id']}.{i['property']}" for i in spec["inputs"]]
 
 
 def _walk(node):

@@ -1590,10 +1590,15 @@ summary:focus-visible,
    button that writes the Text contains filter; its counts are data, so they
    are set in the mono numerals the table uses. bridge_rna/digest.py. */
 .results-digest {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
+  /* Heads in one column and their rows in the next, so Shared terms and
+     Disease labels line up and each block starts on its own line. */
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: start;
   gap: var(--space-2) var(--space-3);
+}
+@media (max-width: 640px) {
+  .results-digest { grid-template-columns: minmax(0, 1fr); gap: 4px var(--space-3); }
 }
 .digest-head {
   display: inline-flex;
@@ -1679,11 +1684,33 @@ summary:focus-visible,
   font-weight: 600;
   color: var(--text-secondary);
 }
+/* "How to read these results": closed by default, under the summary line.
+   bridge_rna/results_view.reading_guide. */
+.results-reading { margin-top: 4px; font-size: var(--text-sm); }
+.results-reading summary {
+  width: fit-content;
+  font: 600 12px/1.4 var(--font-heading);
+  color: var(--accent-text);
+  cursor: pointer;
+}
+.results-reading summary:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.results-reading ul {
+  margin: 6px 0 2px;
+  padding-left: 18px;
+  max-width: 78ch;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+.results-reading li + li { margin-top: 2px; }
+.results-empty-link {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--accent-text);
+}
+
 /* Disease labels sit under Shared terms in the same grammar, but they are
    descriptions, not filters, so they carry no button affordance.
    bridge_rna/conditions.py. */
-/* Both heads share one width so their rows start on one line. */
-.results-digest > .digest-head { min-width: 120px; }
 .condition-label {
   display: inline-flex;
   align-items: baseline;
@@ -1699,6 +1726,12 @@ summary:focus-visible,
 }
 .condition-label.is-control .digest-word { font-weight: 500; color: var(--text-secondary); }
 .condition-studies { font-size: 11px; color: var(--text-secondary); }
+/* Three numbers in a row need a separator to read as three. */
+.condition-label > span + span + span::before {
+  content: "\00B7";
+  margin-right: 6px;
+  color: var(--text-secondary);
+}
 @media (prefers-reduced-motion: reduce) {
   .digest-term { transition: none; }
   .digest-term:active { transform: none; }

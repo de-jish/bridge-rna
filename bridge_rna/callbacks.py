@@ -378,13 +378,16 @@ def register(app) -> None:
     results_view.register(app)
 
     # The welcome card's guided example: once the sample dropdown holds the
-    # `?q=` sample of an `&example=1` link, press the real Search button.
-    # Clientside, because the button press must be the reader's own path
-    # through `run_search`, not a second way to search. `assets/welcome.js`.
+    # `?q=` sample of an `&example=1` link, and the match count its `?k=`,
+    # press the real Search button. Both are set by their own server
+    # callbacks from the address, in either order, so the runner waits for
+    # both rather than racing them. Clientside, because the press must be the
+    # reader's own path through `run_search`. `assets/welcome.js`.
     app.clientside_callback(
         ClientsideFunction(namespace="welcome", function_name="runExample"),
         Output("example-store", "data"),
         Input("sample-dropdown", "value"),
+        Input("topk-input", "value"),
         State("url", "search"),
     )
 

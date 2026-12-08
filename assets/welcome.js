@@ -20,10 +20,10 @@
  * `[data-guide-open]`; the card's "Take the full tour" carries that
  * attribute, and this file only closes the card behind it.
  *
- * The guided example is a full-page link to `/?q=<sample>&example=1`. The
- * `runExample` clientside callback presses the real Search button once the
- * sample dropdown holds that sample, then drops `example=1` from the address
- * so a reload does not search again.
+ * The guided example is a full-page link to `/?q=<sample>&k=30&example=1`.
+ * The `runExample` clientside callback presses the real Search button once
+ * the sample dropdown holds that sample and the match count that k, then
+ * drops `example=1` from the address so a reload does not search again.
  */
 (function () {
   "use strict";
@@ -142,11 +142,16 @@
 
   window.dash_clientside = Object.assign({}, window.dash_clientside, {
     welcome: {
-      runExample: function (sample, search) {
+      runExample: function (sample, k, search) {
         var noUpdate = window.dash_clientside.no_update;
         var params = new URLSearchParams(search || "");
         if (exampleRan || params.get("example") !== "1") return noUpdate;
         if (!sample || sample !== params.get("q")) return noUpdate;
+        // The server clamps k; a box that has not caught up yet holds 5.
+        var wanted = params.get("k");
+        if (wanted !== null && Number(k) !== Math.max(3, Math.min(1000, Math.round(Number(wanted))))) {
+          return noUpdate;
+        }
         exampleRan = true;
         params.delete("example");
         var rest = params.toString();

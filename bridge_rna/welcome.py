@@ -40,8 +40,7 @@ def example_href() -> str:
     moves the study dropdown when the study differs, so from a page already on
     OSD-714 the sample would never be set. A page load goes through
     `layout._initial_study` and `update_sample_options`, which both honour
-    `?q=` on a cold start, and `layout._initial_match_count`, which honours
-    `?k=`.
+    `?q=` on a cold start; `results_view.requested_k` honours `?k=`.
     """
     return f"/?q={quote(EXAMPLE_SAMPLE, safe='')}&k={EXAMPLE_MATCHES}&example=1"
 
