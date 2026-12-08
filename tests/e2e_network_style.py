@@ -209,7 +209,11 @@ with sync_playwright() as pw:
     # three columns must still tile the window with no gap and no overlap.
     shell = ['.app-header','.sidebar','.workspace','.inspector']
     geometry = page.evaluate("s => Object.fromEntries(s.map(s=>{let r=document.querySelector(s).getBoundingClientRect();return [s,{x:r.x,y:r.y,w:r.width,h:r.height}]}))", shell)
-    before = json.loads((OUT/'before-geometry.json').read_text())
+    # The baseline the refinement was held to, measured at 1440 px before it.
+    # It lived only in .lavish/, which git ignores, so the suite could not run
+    # from a worktree or a fresh clone; these two shells are all it read.
+    before = {'.app-header': {'x': 0, 'y': 0, 'w': 1440, 'h': 65.59375},
+              '.sidebar': {'x': 0, 'y': 65.59375, 'w': 288, 'h': 934.40625}}
     check(all(abs(v-before[s][k])<1 for s in ('.app-header','.sidebar') for k,v in geometry[s].items()), 'header and rail geometry unchanged')
     side, work, insp = geometry['.sidebar'], geometry['.workspace'], geometry['.inspector']
     check(abs(side['x']+side['w']-work['x'])<1 and abs(work['x']+work['w']-insp['x'])<1
