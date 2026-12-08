@@ -1,0 +1,47 @@
+{
+  "pairs": 78,
+  "blocks": 33,
+  "queries": 29376,
+  "permutations_per_block": 200,
+  "monte_carlo": 10000,
+  "osdr_identical_archs4_rows": 0,
+  "osdr_identical_series_1e6": 0,
+  "osdr_accession_archs4_rows": 219,
+  "osdr_excluded_series": 4,
+  "arms_short_of_1000": {
+    "whitened/primary": 0,
+    "whitened/keep_spaceflight": 0,
+    "whitened/keep_spaceflight_prereg": 0,
+    "cosine/primary": 0,
+    "cosine/keep_spaceflight": 0,
+    "cosine/keep_spaceflight_prereg": 0
+  },
+  "spaceflight_series": 25,
+  "term_coverage": {
+    "Skeletal muscle": {
+      "series": 864,
+      "disuse": 23,
+      "atrophy": 7,
+      "aging": 71,
+      "bone": 9,
+      "radiation": 1
+    },
+    "Bone / cartilage": {
+      "series": 279,
+      "disuse": 0,
+      "atrophy": 0,
+      "aging": 8,
+      "bone": 1,
+      "radiation": 2
+    },
+    "Bone marrow": {
+      "series": 1943,
+      "disuse": 1,
+      "atrophy": 0,
+      "aging": 50,
+      "bone": 5,
+      "radiation": 16
+    }
+  },
+  "step1_passes": true
+}

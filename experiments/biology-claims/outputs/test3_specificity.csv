@@ -1,0 +1,11 @@
+group,term,k,scoring,term_series_coverage,random_words,term_stat,random_mean,percentile
+muscle,disuse,100,whitened,0.0303,25,-0.0012,-0.0009,0.4400
+muscle,atrophy,100,whitened,0.0182,31,0.0047,-0.0005,0.7419
+muscle,aging,100,whitened,0.0970,6,0.0085,-0.0017,0.6667
+muscle,disuse,1000,whitened,0.0430,30,0.0135,-0.0054,1.0000
+muscle,atrophy,1000,whitened,0.0108,75,-0.0017,-0.0001,0.2000
+muscle,aging,1000,whitened,0.0903,4,-0.0006,-0.0136,0.5000
+bone,bone,100,whitened,0.0000,0,0.0000,,
+bone,bone,1000,whitened,0.0017,200,0.0000,0.0000,0.5375
+all,radiation,100,whitened,0.0062,65,-0.0001,-0.0001,0.4769
+all,radiation,1000,whitened,0.0053,101,-0.0006,0.0000,0.1287

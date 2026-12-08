@@ -1,0 +1,7 @@
+left_out,blocks,stat,null_mean,p
+none,5,0.0135,0.0002,0.0002
+OSD-101|Left gastrocnemius;OSD-103|Left quadriceps femoris;OSD-104|Soleus-both sides;OSD-105|Left tibialis anterior;OSD-419|Right gastrocnemius;OSD-99|Extensor digitorum longus- both sides,4,0.0182,0.0001,0.0001
+OSD-326|Gastrocnemius and quadriceps,4,0.0169,0.0002,0.0001
+OSD-401|Gastrocnemius and quadriceps,4,0.0146,0.0002,0.0007
+OSD-576|Right tibialis anterior;OSD-665|Right extensor digitorum longus;OSD-666|Right quadriceps femoris;OSD-770|Right soleus,4,0.0155,0.0002,0.0008
+OSD-714|Soleus,4,0.0024,0.0001,0.1811
