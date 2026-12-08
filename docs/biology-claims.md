@@ -25,6 +25,7 @@ All commands run from the repository root with the shared venv, and none of them
 /Users/josh/Bridge-RNA/.venv/bin/python experiments/biology-claims/test3_spaceflight.py --plan  # Test 3 permutation blocks
 /Users/josh/Bridge-RNA/.venv/bin/python experiments/biology-claims/test3_spaceflight.py       # Test 3, about an hour
 /Users/josh/Bridge-RNA/.venv/bin/python experiments/biology-claims/test3_step2.py             # Test 3 step 2 and leave-one-block-out, about 20 minutes
+/Users/josh/Bridge-RNA/.venv/bin/python experiments/biology-claims/test3_trace.py             # post hoc traces: OSD-714 series, step-2 words by pair
 ```
 
 Neighbour and hit lists are cached in `experiments/biology-claims/.cache/` (git-ignored); every number in this document is in `experiments/biology-claims/outputs/`.
@@ -340,7 +341,7 @@ Leaving one block out at a time (post hoc, added after step 1 was read; `test3_s
 
 | Block left out | Blocks | Statistic | p |
 | --- | --- | --- | --- |
-| none | 5 | 0.0135 | 0.0002 |
+| none | 5 | 0.0135 | 0.0002 (0.0003 in the table above; the two are independent 10,000-draw Monte Carlo nulls) |
 | RR-1 (OSD-99, 101, 103, 104, 105, 419) | 4 | 0.0182 | 0.0001 |
 | OSD-326 | 4 | 0.0169 | 0.0001 |
 | OSD-401 | 4 | 0.0146 | 0.0007 |
@@ -349,7 +350,7 @@ Leaving one block out at a time (post hoc, added after step 1 was read; `test3_s
 
 **The pass rests on one study.**
 Without OSD-714 the combined statistic falls from 0.0135 to 0.0024 and is no longer significant.
-OSD-714's flight arm reaches nine denervation or sciatic-transection series that its ground arm does not, and none the other way; the matched hit samples are mostly not those studies' controls (82 samples without control wording against 3 control-like samples in the flight arm's disuse-matching hits).
+OSD-714's flight arm reaches eight disuse-worded series that its ground arm does not, and none the other way, and all eight are denervation or sciatic-nerve-transection studies, none of them hindlimb unloading (GSE201133, GSE217576, GSE232348, GSE233328, GSE137606, GSE111573, GSE136627, GSE220152; `test3_trace.py`, `outputs/test3_trace_osd714.csv`, post hoc); the matched hit samples are mostly not those studies' controls (82 samples without control wording against 3 control-like samples in the flight arm's disuse-matching hits).
 Soleus is the muscle that atrophies most in unloading, so this is the biologically expected place for a signal to appear, but one study is one study.
 
 **Robustness checks** (cannot rescue or sink the primary result, reported for completeness):
@@ -371,6 +372,8 @@ Soleus is the muscle that atrophies most in unloading, so this is the biological
 - **Arm size.** The size difference correlates at 0.31 with the k = 1,000 disuse statistic and -0.77 with the k = 100 one, over 13 pairs; the permutation keeps arm sizes, so this is a description of the pairs, not a bias in the null.
 - **The two arms mostly retrieve the same samples.** The median Jaccard overlap between a pair's flight and ground hits is 0.80 at k = 1,000 and 0.63 at k = 100 under whitening (0.74 and 0.50 under plain cosine).
   The flight-ground difference this test can see lives in the remaining fifth of each list.
+  The exceptions are worth naming (whitened, k = 1,000, overlap below 0.35): OSD-612 cerebral hemisphere shares **no** hit at either depth, which points to a processing or batch split that lines up with the arms and that an animal permutation cannot tell from flight; the others are liver (OSD-164, 173, 463, 48) and thymus (OSD-244, 421, 515).
+  No muscle pair is below 0.35, but **OSD-714 soleus is at 0.51**, well below the median, so the study that carries the one pass is also one whose arms retrieve unusually different lists; whether that is flight biology or a difference in how its two arms were processed cannot be told from here.
 
 #### Step 2, flight-only against ground-only words (hypotheses)
 
@@ -384,7 +387,10 @@ File: `outputs/test3_step2_words.csv` (top 25 per group).
 - **All pairs (778 words tested):** four words reach q < 0.05: "when" (q 0.019), "mtec" (12 flight-only series, 0 ground-only, q 0.019), "hsd" (q 0.039) and "sve" (q 0.049); "medullary" follows at 15 against 0 (q 0.36).
   Two of the four are not biology ("when" is a function word; "hsd" and "sve" are most likely strain or vendor tokens, such as Hsd for Envigo stocks).
   The one with a biological reading is **mTEC (medullary thymic epithelial cells)**: flight arms reach mTEC series that ground arms never do.
-  Which pairs contribute it was not traced; the thymus pairs (OSD-244, 289, 421, 457, 515) are the obvious candidates, and the thymus is known to involute in spaceflight.
+  Traced after the fact (`outputs/test3_trace_words.csv`), 9 of its 12 flight-only series come from one pair, OSD-515 thymus, 2 from OSD-421 thymus and 1 from OSD-457 thymus; none comes from the strain-confounded OSD-289.
+  "medullary" is the same signal (13 of 15 from OSD-515).
+  Both OSD-515 and OSD-421 are among the thymus pairs whose arms overlap least (0.35), so this hypothesis carries the same caveat as OSD-714: it may be arm-specific processing as much as thymic biology.
+  "hsd", "sve" and "when" are each one series from four to six unrelated pairs, which is what a vocabulary-wide test produces by chance in common tokens.
 
 Every word above is a hypothesis for a follow-up study, not a finding of this one.
 
@@ -393,11 +399,11 @@ Every word above is a hypothesis for a follow-up study, not a finding of this on
 Step 1 passed by its pre-registered rule, on a single test out of ten, and that pass does not survive leaving out one study.
 The sentence the evidence allows is narrow:
 
-> In one soleus spaceflight study, Bridge RNA's whitened matches for the flight animals reach Earth hindlimb-unloading and denervation studies that the ground animals' matches do not, consistent with known spaceflight muscle disuse; across 13 muscle pairs the effect is small (1.4 percentage points of hit series) and disappears without that study, and bone and radiation show nothing.
+> In one soleus spaceflight study, Bridge RNA's whitened matches for the flight animals reach Earth muscle-denervation studies that the ground animals' matches do not, consistent with known spaceflight muscle disuse; across 13 muscle pairs the effect is small (1.4 percentage points of hit series) and disappears without that study, and bone and radiation show nothing.
 
 The general sentence, "spaceflight queries find the Earth biology spaceflight is known to cause", **cannot be said**, for four reasons:
 
-- Only one of ten primary tests passed, it is carried by OSD-714, and it vanishes under plain cosine and at k = 100.
+- Only one of ten primary tests passed, it is carried by OSD-714, whose arms overlap unusually little, and it vanishes under plain cosine and at k = 100.
 - Radiation, which reaches every tissue and has 78 pairs, is flat (p 0.53 and 0.97).
 - Bone could not be tested: ARCHS4 holds one bone-loss-worded bone series, so the null is uninformative rather than negative.
 - A flight arm and its ground arm share about 80% of their top 1,000 matches, so the index sees mostly tissue and study, and only a thin margin of flight-specific signal.
