@@ -78,6 +78,11 @@ An independent assessment by Codex before building changed four things, recorded
   `localStorage` is wrapped in try/catch; a blocked store means it never opens by itself, which is the safe failure.
   It never opens by itself in an automated browser (`navigator.webdriver`): a modal over a test suite makes the page it drives inert, and every existing browser suite starts from a fresh profile.
   Codex's point that "Dash has mounted" is not "the map is ready" is why the map waits on its own skeleton.
+- **It reopens where you left it** (2026-12-08, at Joshua's request).
+  `localStorage["bridge-rna-guide-position"]` holds the last chapter and one slide index per chapter, so the header button, a reload and a route change resume rather than restart.
+  Each chapter keeps its own place, and switching chapters shows that chapter's last slide.
+  Done clears that chapter's place, so the next open starts it from the first slide.
+  With storage blocked, the place is kept in memory for as long as the page is open.
 - **Motion**: the dialog fades and rises 8 px on open and slides cross-fade; the popover fades 4 px from its side.
   All of it is off under reduced motion.
 

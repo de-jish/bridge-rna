@@ -144,16 +144,17 @@ def test_the_hover_text_states_every_number_behind_the_chip():
     t = {"term": "eye", "series": 8, "of": 22, "corpus_series": 1150,
          "expected": 0.49, "ratio": 16.4}
     text = D.term_title(t, 52_122)
-    for part in ("8 of their 22 series", "52,122", "1,150", "0.49", "16x"):
+    for part in ("8 of the 22 studies", "52,122", "1,150", "0.49", "16x"):
         assert part in text
 
 
 def test_the_button_name_reads_as_words():
     t = {"term": "rpe", "series": 7, "of": 23, "ratio": 222.0}
-    assert D.term_label(t) == ("rpe: 7 of 23 series, more than 100 times its "
-                               "reference rate. Filter the table to it.")
+    assert D.term_label(t) == ("rpe: used by 7 of the 23 studies among your matches, "
+                               "more than 100 times as many as expected. Show the "
+                               "matches that use it.")
     t["ratio"] = 18.6
-    assert "19 times its reference rate" in D.term_label(t)
+    assert "19 times as many as expected" in D.term_label(t)
 
 
 @pytest.mark.parametrize("missing", ["NaT", "NONE", "nan", "<NA>", "None"])

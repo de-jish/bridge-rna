@@ -137,7 +137,7 @@ def test_describe_all_covers_both_arms_of_a_comparison():
 def test_the_hover_says_it_describes_wording_not_a_diagnosis():
     label = {"name": "Cancer", "count": 9, "series": 2, "expected": 2.83}
     text = C.label_title(label, 100)
-    assert "9 of these 100" in text and "2 studies" in text and "2.8" in text
+    assert "9 of your 100" in text and "2 studies" in text and "about 2.8" in text
     assert "not a diagnosis" in text
 
 

@@ -449,8 +449,10 @@ def describe(hits: Sequence[Mapping[str, Any]] | None,
         if code:
             series[code].add(str(h.get("gse") or h.get("gsm") or ""))
         tissue, species = str(h.get("tissue") or "Unknown"), str(h.get("species") or "")
-        for c in range(1, len(LABEL_CODES)):
-            expected[c] += table.rate(tissue, species, c)
+        # Each match adds how often each label occurs among all index
+        # samples of its own tissue and species.
+        for label in range(1, len(LABEL_CODES)):
+            expected[label] += table.rate(tissue, species, label)
     labels = []
     for c in range(1, len(LABEL_CODES)):
         if LABEL_CODES[c] == "culture" or not counts[c]:
@@ -505,13 +507,12 @@ def row_label(table: ConditionTable | None, archs4_index: Any) -> str:
 
 
 def label_title(label: Mapping[str, Any], total: int) -> str:
-    """The hover text for one label: every number behind it."""
+    """The hover text for one label: every number behind it, in plain words."""
     noun = "study" if label["series"] == 1 else "studies"
-    text = (f"{label['count']} of these {total} matches are labelled "
-            f"\"{label['name']}\" from their GEO wording, from {label['series']} {noun}. "
-            f"Index samples of the same tissues and species would give "
-            f"{label['expected']:.1f}.")
-    return (text + " A label describes GEO's wording, not a diagnosis. "
+    return (f"{label['count']} of your {total} matches come from samples whose GEO "
+            f"description says \"{label['name']}\", from {label['series']} {noun}. "
+            f"Random samples of the same tissues and species would give about "
+            f"{label['expected']:.1f}. This is what submitters wrote, not a diagnosis. "
             "Press to show these matches; the Series column names their studies.")
 
 

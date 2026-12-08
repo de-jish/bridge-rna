@@ -76,8 +76,9 @@ def checks_popover(ctx, base: str) -> None:
     check("focus moves into the popover", s["focus"] == "info-popover", str(s))
     check("the click did not reach the control beside it",
           page.locator("#topk-input").input_value() == k_before)
-    check("the explanation shows a code excerpt naming its file",
-          "bridge_rna/retrieval.py" in page.locator("#info-popover").inner_text())
+    check("the explanation reads as plain words, with no code it does not need",
+          page.locator("#info-popover .info-code").count() == 0
+          and "940,455" in page.locator("#info-popover").inner_text())
     box = page.locator("#info-popover").bounding_box()
     vp = page.viewport_size
     check("the popover is inside the viewport",
@@ -123,6 +124,9 @@ def checks_popover(ctx, base: str) -> None:
     page.wait_for_timeout(1200)
     page.locator("[data-info='cohort']").click()
     check("an explanation inside a mode panel opens", popover_state(page)["key"] == "cohort")
+    check("an explanation with code shows the excerpt and names its file",
+          "bridge_rna/cohorts.py" in page.locator("#info-popover").inner_text()
+          and "pooled = members.mean(axis=0)" in page.locator("#info-popover").inner_text())
 
     # Navigate with a popover open: the header and view are replaced.
     page.locator(".app-nav-item:has-text('Map')").click()
@@ -239,6 +243,9 @@ def checks_guide(browser, base: str) -> None:
     check("on the map it still resumes the chapter and step the reader was on",
           s["open"] and s["chapter"] == "retrieve" and s["counter"].startswith("Step 2 of 12"), str(s))
     page.locator("#guide-tab-map").click()
+    # On a chapter tab the arrows move between tabs, as a tablist should,
+    # so step through the slides from the Next button.
+    page.locator("#guide .guide-next").focus()
     for _ in range(7):
         page.keyboard.press("ArrowRight")
     check("the last slide offers Done", page.locator("#guide .guide-next").inner_text().strip() == "Done")

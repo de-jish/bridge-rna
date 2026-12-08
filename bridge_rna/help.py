@@ -54,74 +54,59 @@ ENTRIES: dict[str, Entry] = {
     # --- Retrieve: the query --------------------------------------------------
     "query-source": Entry(
         "Query source",
-        ("Three ways to ask the same question, \"which Earth samples look most "
-         "like this?\": one OSDR sample, a whole experimental group pooled into "
-         "one query, or a counts file you upload.",
-         "All three end in the same scan over the 940,455 ARCHS4 samples, "
-         "so their results share one format."),
+        ("Three ways to ask \"which Earth samples look most like this?\": start "
+         "from one spaceflight sample, from a group of animals searched "
+         "together, or from your own counts file.",
+         "All three are compared with the same 940,455 public Earth samples and "
+         "give results in the same form."),
     ),
     "osdr-study": Entry(
-        "OSDR study",
-        ("The NASA Open Science Data Repository study (OSD-###) to pick a "
-         "sample or cohort from. Sample and Cohort share it, so a study chosen "
-         "once serves both."),
+        "Spaceflight study",
+        ("A NASA spaceflight study from the Open Science Data Repository "
+         "(OSDR), named OSD- and a number. Pick one, then a sample or a group "
+         "from it; Sample and Cohort share this choice."),
     ),
     "osdr-sample": Entry(
-        "OSDR sample",
-        ("The spaceflight sample to search with. Each of the 2,108 searchable "
-         "samples already has its 512-dimensional embedding computed, so a "
-         "search reads it from disk instead of running the model.",
-         "Samples that cannot be searched are listed, disabled, with the "
-         "reason."),
-        (_x("bridge_rna/retrieval.py",
-            "def cached_query_vector(sample_id: str) -> np.ndarray | None:"),),
+        "Spaceflight sample",
+        ("The sample to search with. All 2,108 searchable samples were "
+         "prepared in advance, so a search takes about a second.",
+         "Samples that cannot be searched stay in the list, greyed out, with "
+         "the reason."),
     ),
     "number-of-matches": Entry(
         "Number of matches",
-        ("How many of the 940,455 GEO samples to return, best first, from 3 "
-         "to 1,000. Each match's score says how similar its embedding is to "
-         "your sample's, measured as set under Matching.",
-         "Ranks are positions among all 940,455 samples and never change when "
-         "you filter. An exact tie goes to the lower reference row, so the "
-         "same search always returns the same order."),
-        (_x("bridge_rna/retrieval.py",
-            "x /= (np.linalg.norm(x, axis=1, keepdims=True) + 1e-12)",
-            "if whitening is None:",
-            "block = (x @ Qt).T[:m]                      # (m, rows in block)",
-            "...",
-            "order = np.lexsort((best_idx, -best_score), axis=-1)"),),
+        ("How many of the most similar Earth samples to list, best first, from "
+         "3 to 1,000. Rank 1 is the closest of all 940,455.",
+         "Ranks never change when you filter, so a rank always means the same "
+         "thing, and the same search always gives the same order."),
     ),
     "matching": Entry(
         "Matching",
-        ("How matches are ranked. Plain cosine compares embeddings as they are. "
-         "Whitened first rescales the embedding space so that no single "
-         "direction dominates, which separates tissues that plain cosine "
-         "confuses: across 37 tissues it raised retrieval accuracy from 64% to "
-         "69%, and from 96% to 98% for OSDR samples.",
-         "Whitened scores spread out more and are not comparable with cosine "
-         "values; each match's plain cosine stays in the details panel and the "
-         "CSV."),
-        (_x("bridge_rna/retrieval.py",
-            "x -= whitening.mu",
-            "block = (x @ Qt).T[:m] / whitening.row_norms[start:end]"),),
+        ("How similarity is measured. The model sums up each sample's gene "
+         "activity as a list of numbers. Plain cosine compares those lists "
+         "directly; Whitened first evens out the patterns nearly every sample "
+         "shares, so the differences that tell tissues apart count for more.",
+         "In a test searching with samples of known tissue, the closest matches "
+         "were mostly the right tissue 69% of the time with Whitened, against "
+         "64% with Plain cosine.",
+         "The two give scores on different scales, so compare scores only "
+         "within one setting."),
     ),
     "metadata-options": Entry(
         "Metadata options",
-        ("Optional enrichment from NCBI. Every match already carries its GEO "
-         "series, title, source and tissue from the cached ARCHS4 metadata; "
-         "these settings only add live lookups such as study summaries and "
-         "publications."),
+        ("Optional extra details fetched live from NCBI, such as study "
+         "summaries and publications. Every match already shows its study, "
+         "title, source and tissue without them."),
     ),
     # --- Retrieve: cohorts ----------------------------------------------------
     "group-by": Entry(
         "Group by",
-        ("Which OSDR samples count as one experimental group. A cohort is "
-         "always one study and one organ; Spaceflight arm (flight, ground, "
-         "basal, vivarium) is the one choice.",
-         "Different organs never pool: the average of a liver and a brain "
-         "profile resembles no real sample. Left and right retina, heart and "
-         "right ventricle, and gastrocnemius and quadriceps were measured to "
-         "be interchangeable and pool together."),
+        ("Which spaceflight samples are searched together as one group. A group "
+         "is always one study and one organ; you choose whether to also split "
+         "it by spaceflight arm (flight, ground, basal, vivarium).",
+         "Organs are never mixed, because an average of liver and brain looks "
+         "like no real sample. A few pairs measured to look alike, such as "
+         "left and right retina, count as one organ."),
         (_x("bridge_rna/cohorts.py",
             "SAME_ORGAN: dict[str, str] = {",
             "\"left retina\": \"Retina\",",
@@ -129,31 +114,29 @@ ENTRIES: dict[str, Entry] = {
     ),
     "cohort": Entry(
         "Cohort",
-        ("A group of animals searched as one query. Each member's embedding "
-         "is scaled to length 1 and the group's average direction is the "
-         "query, so every animal gets one equal vote.",
-         "Pooling is what makes results repeatable: two replicates share about "
-         "16% of their top-5 matches, a pooled cohort about 75%."),
+        ("A group of animals searched as one. Each animal counts equally and "
+         "the search uses their average.",
+         "One animal's top matches vary a lot by chance, even between animals "
+         "from the same cage; averaging the group gives much steadier results."),
         (_x("bridge_rna/cohorts.py",
-            "u = _unit_rows(arr)",
-            "m = u.mean(axis=0)",
-            "norm = float(np.linalg.norm(m))"),),
+            "# Every member scaled to length 1, so each animal gets one equal vote.",
+            "members = _unit_rows(arr)",
+            "pooled = members.mean(axis=0)"),),
     ),
     "cohort-members": Entry(
         "Members",
-        ("The samples pooled into this cohort. Untick one to leave it out of "
-         "the next search. Each shows how closely it agrees with the rest "
-         "(its leave-one-out cosine), so an animal unlike its group stands "
-         "out."),
+        ("The samples in this group. Untick one to leave it out of the next "
+         "search.",
+         "The number beside each says how closely that animal agrees with the "
+         "rest of its group; the closer to 1, the more alike, so an unusual "
+         "animal stands out."),
     ),
     "compare-against": Entry(
         "Compare against",
-        ("Runs a second cohort that differs in exactly one thing, the "
-         "spaceflight arm, as its own pooled search, then reports how many "
-         "matches the two share.",
-         "It is two independent searches, never a subtraction: a flight-minus-"
-         "ground vector is not a transcriptome and cannot be ranked against "
-         "real samples."),
+        ("Searches a second group that differs only in spaceflight arm, for "
+         "example ground controls beside flight animals, then shows how many "
+         "matches the two groups share.",
+         "These are two separate searches; nothing is subtracted."),
         (_x("bridge_rna/callbacks.py",
             "shared = set(hits_df[\"gsm\"]) & set(other_hits[\"gsm\"])",
             "union = set(hits_df[\"gsm\"]) | set(other_hits[\"gsm\"])",
@@ -162,13 +145,12 @@ ENTRIES: dict[str, Entry] = {
     # --- Retrieve: upload -----------------------------------------------------
     "upload-counts": Entry(
         "Upload counts",
-        ("Search with a sample the corpus has never seen. Upload mouse RNA-seq "
-         "counts (Ensembl gene IDs in the first column, one sample per "
-         "column); the model embeds the column you choose, then it is scored "
-         "against the same 940,455 samples.",
-         "The genes must line up with the model's exact gene order, checked "
-         "by a fingerprint, or the file is refused rather than embedded "
-         "wrongly."),
+        ("Search with your own mouse RNA-seq sample. Upload a counts table with "
+         "Ensembl gene IDs (ENSMUSG...) in the first column and one sample per "
+         "column, then pick the column; it is compared with the same Earth "
+         "samples.",
+         "If its genes cannot be lined up exactly with the ones the model was "
+         "trained on, the file is refused rather than giving a wrong answer."),
         (_x("precompute/embed_upload.py",
             "digest = sym[\"canonical_gene_order_digest\"](canonical_genes)",
             "expected = sym[\"CANONICAL_GENES_SHA256\"]",
@@ -177,145 +159,131 @@ ENTRIES: dict[str, Entry] = {
     # --- Retrieve: results ----------------------------------------------------
     "matches": Entry(
         "Matches",
-        ("The GEO samples most similar to your query, ranked by the "
-         "similarity of their embeddings (whitened or plain cosine, as set "
-         "under Matching). Similarity here means the model "
-         "places the two expression profiles close together, not that they "
-         "are the same biology.",
-         "Some GEO samples are the same data uploaded twice under two "
-         "accessions; each copy keeps its own row, marked \"Same data as\"."),
-        (_x("bridge_rna/similarity.py",
-            "IDENTICAL_PROFILE_DISTANCE = 1e-6"),),
+        ("Earth samples from GEO, the public gene-expression archive, ranked by "
+         "how similar the model finds their overall gene activity to your "
+         "sample's. Similar activity is a lead, not proof of the same biology.",
+         "Some samples were uploaded to GEO twice under different IDs; each copy "
+         "keeps its row, marked \"Same data as\"."),
     ),
     "filter-series": Entry(
         "Series",
-        ("Show only the matches from the GEO series (GSE) you pick. The count "
-         "beside each series is how many of your matches it holds."),
+        ("Show only matches from the GEO studies you pick (a study is a "
+         "\"series\", named GSE and a number). The number beside each is how "
+         "many of your matches it holds."),
     ),
     "filter-tissue": Entry(
         "Tissue category",
-        ("Each GEO sample's tissue, read from its free-text GEO description "
-         "and sorted into one of 37 categories by ordered keyword rules. The "
-         "same rules sort the OSDR samples, so a liver is \"Liver\" on both "
-         "sides.",
-         "\"Other\" means a tissue was recorded but matched no rule; "
-         "\"Unknown\" means none was recorded."),
-        (_x("manifold/tissue.py",
-            "def canonical_tissue(value: object) -> str:"),),
+        ("The tissue each sample came from, read from what its submitters wrote "
+         "and sorted into broad categories. The same rules sort the spaceflight "
+         "samples, so a liver is \"Liver\" on both sides.",
+         "\"Other\" means a tissue was written but fits no category; "
+         "\"Unknown\" means none was written."),
     ),
     "filter-species": Entry(
         "Species",
-        ("Human or mouse. ARCHS4 holds both; OSDR samples are mouse, and "
-         "mouse genes are mapped to the model's human gene space before "
-         "embedding."),
+        ("Human or mouse. The Earth samples include both; the spaceflight "
+         "samples are all mouse."),
     ),
     "filter-min-score": Entry(
         "Minimum score",
-        ("Hide matches whose score is below this value. The score is whitened "
-         "similarity or plain cosine, whichever ranked the matches, and the "
-         "two scales are not comparable."),
+        ("Hide matches whose similarity score is below this number. Use the "
+         "scores in the table as a guide: a cut-off chosen under Whitened does "
+         "not carry over to Plain cosine."),
     ),
     "filter-text": Entry(
         "Text contains",
-        ("Keep matches whose GSM, series, title or source name contains this "
-         "text, ignoring case. Tissue is filtered by its own control."),
+        ("Keep matches whose sample ID, study ID, title or source contains this "
+         "text, in upper or lower case."),
     ),
     "shared-terms": Entry(
         "Shared terms",
-        ("Words in these matches' GEO titles and source names that are much "
-         "more common here than across the ARCHS4 reference. It is a string "
-         "match over what submitters wrote, not a statement about biology.",
-         "Each word counts once per GEO series, because one series often "
-         "deposits many samples with the same wording. \"8/22\" means matches "
-         "from 8 of their 22 series use it; \"18x\" compares that with the "
-         "share of the reference's series using it. A word needs 2 series and "
-         "3x to be listed. Press a word to add it as the text filter.",
-         "In a comparison each cohort is described separately."),
+        ("Words that appear unusually often in your matches' GEO titles and "
+         "source names, hinting at what the matches have in common. Each word "
+         "counts once per study, since one study often describes all its "
+         "samples the same way.",
+         "\"muscle 8/22 18x\": 8 of the 22 studies among your matches use "
+         "\"muscle\", 18 times as many as 22 studies picked at random from the "
+         "whole collection would. A word is listed only if at least 2 studies "
+         "use it and it is at least 3 times as common as that.",
+         "Press a word to show just the matches that use it."),
         (_x("bridge_rna/digest.py",
-            "expected = m * s / n",
-            "ratio = c / expected",
-            "if ratio < MIN_RATIO:",
-            "continue"),),
+            "expected = matched_series * reference_with_word / reference_series",
+            "ratio = matched_with_word / expected"),),
     ),
     "disease-labels": Entry(
         "Disease labels",
-        ("How many matches come from samples whose GEO records name a disease "
-         "(cancer, neurodegeneration, metabolic, bowel inflammation, fibrosis, "
-         "infection) or a healthy control. Read from what submitters wrote, "
-         "not diagnoses; cell lines are left out.",
-         "\"9/100\" is 9 of the 100 matches. \"expected 2.8\" is what index "
-         "samples of the same tissues and species would give, so muscle is "
-         "compared with muscle. Press a label to show only those matches; "
-         "the Series column then names their studies.",
-         "Hand-checked precision: 0.82 to 1.00 for diseases, 0.74 to 0.86 for "
-         "controls. A label says nothing certain about one sample."),
+        ("How many matches come from samples whose GEO description names a "
+         "disease (such as cancer) or a healthy control. This is what "
+         "submitters wrote, not a diagnosis.",
+         "\"Cancer 59/1000 6 studies expected 34.4\": 59 of your 1,000 matches "
+         "are labelled cancer, from 6 studies, where random samples of the same "
+         "tissues and species would give about 34. Well above expected means "
+         "your matches lean toward that condition.",
+         "In a hand check of 50 labels of each kind, 82 to 100% of disease "
+         "labels and 74 to 86% of control labels were right. Press a label to "
+         "list those matches; the Series column names their studies."),
         (_x("bridge_rna/conditions.py",
-            "tissue, species = str(h.get(\"tissue\") or \"Unknown\"), str(h.get(\"species\") or \"\")",
-            "for c in range(1, len(LABEL_CODES)):",
-            "expected[c] += table.rate(tissue, species, c)"),),
+            "for label in range(1, len(LABEL_CODES)):",
+            "expected[label] += table.rate(tissue, species, label)"),),
     ),
     "filter-retrieved-by": Entry(
         "Retrieved by",
-        ("In a comparison, which cohort found each match: either, both, or "
-         "only one of them."),
+        ("When comparing two groups: show matches found by either group, by "
+         "both, or by only one."),
     ),
     "download-csv": Entry(
         "Download CSV",
-        ("Exports exactly the rows on screen, in the table's order, with the "
-         "query, filters and sort recorded as # comment lines at the top. "
-         "Text from GEO is written as deposited."),
-        (_x("bridge_rna/results.py",
-            "def apply_filters(rows: Sequence[Mapping[str, Any]],"),),
+        ("Saves exactly the rows on screen, in the same order, as a spreadsheet "
+         "file. The search, filters and sort are written at the top, so you can "
+         "tell later how the file was made."),
     ),
     "plot-switch": Entry(
         "Plots",
-        ("One plot of the rows the table shows. Score by rank shows how fast "
-         "similarity falls from rank 1 (on a linear axis to ten times your "
-         "number of matches); Series counts matches per GEO series; Network "
-         "draws the query, its matches and their studies (up to 30)."),
-        (_x("bridge_rna/result_plots.py",
-            "depth = max(SCORE_DEPTH_MIN, SCORE_DEPTH_FACTOR * k)"),),
+        ("One chart of the rows in the table. Score by rank shows how quickly "
+         "similarity drops after the best match; Series shows how many matches "
+         "each GEO study contributed; Network draws your sample, its matches "
+         "and their studies, for up to 30 matches."),
     ),
     # --- Retrieve: the inspector ---------------------------------------------
     "query-details": Entry(
         "Query sample",
-        ("The OSDR sample you searched with: its study, tissue, flight or ground "
-         "arm and the other conditions OSDR recorded for it. The study links to "
-         "its page on the NASA Open Science Data Repository.",),
+        ("The spaceflight sample you searched with: its study, tissue, whether "
+         "it flew or stayed on the ground, and the other conditions NASA "
+         "recorded. The study links to its NASA OSDR page.",),
     ),
     "match-details": Entry(
         "Match details",
-        ("Everything recorded about the selected GEO sample: its series, title, "
-         "source, tissue and species from the ARCHS4 metadata, plus the study "
-         "abstract and publication fetched from NCBI when you open it.",
-         "The GSM and GSE accessions open the sample's and the study's own pages "
-         "on NCBI GEO in a new tab."),
+        ("Everything known about the selected Earth sample: its study, title, "
+         "source, tissue and species, plus the study summary and publication "
+         "fetched from NCBI when you open it.",
+         "The GSM (sample) and GSE (study) IDs open their GEO pages in a new "
+         "tab."),
         (_x("bridge_rna/panels.py",
             "elif re.fullmatch(r\"G(?:SM|SE)\\d+\", accession):",
             "url = f\"https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc={accession}\""),),
     ),
     "study-details": Entry(
         "GEO study",
-        ("One GEO series and the matches it contributed. A series that "
-         "contributes many matches is a study whose samples, as a group, "
-         "resemble your query."),
+        ("One GEO study and the matches it contributed. A study that "
+         "contributes many matches is one whose samples, as a group, resemble "
+         "yours."),
     ),
     "ai-summary": Entry(
         "AI summary",
-        ("A language model reads your query's metadata and the matches in view, "
-         "with their GEO study text, and writes a short interpretation. It sees "
-         "the same rows the table shows, so filtering changes what it reads.",
-         "Check its claims against the records it cites: similar expression does "
-         "not establish a shared mechanism."),
+        ("A language model reads your sample's details and the matches in view, "
+         "with their study descriptions, and writes a short interpretation. "
+         "Filtering the table changes what it reads.",
+         "Check its claims against the records it cites: looking alike does "
+         "not prove a shared cause."),
     ),
     # --- Map ------------------------------------------------------------------
     "projection": Entry(
         "Projection",
-        ("Every sample's 512-dimensional embedding squeezed onto a flat (or "
-         "3-D) map, by one of three methods fit on all 942,563 points: UMAP, "
-         "t-SNE or PCA. Each vector is scaled to length 1 first.",
-         "Nearby points tend to be similar, but distances on the map are not "
-         "the similarity scores used to rank matches."),
+        ("Every sample drawn as one point, placed so that samples the model "
+         "finds similar tend to sit close together. UMAP, t-SNE and PCA are "
+         "three ways of flattening that onto a 2-D or 3-D map.",
+         "Use the map for the big picture: distances on it are approximate and "
+         "are not the scores used to rank matches."),
         (_x("precompute/build_projections.py",
             "reducer = umap.UMAP(",
             "n_components=n_components,",
@@ -326,65 +294,47 @@ ENTRIES: dict[str, Entry] = {
     "dimensions": Entry(
         "Dimensions",
         ("Flat 2-D or rotatable 3-D. 3-D draws fewer background points so it "
-         "stays responsive while you rotate it."),
+         "stays smooth while you turn it."),
     ),
     "color-by": Entry(
         "Color by",
-        ("Color every point by tissue category or species. The bar underneath "
-         "shows how much of the map the field can actually color; a field "
-         "that does not describe a corpus draws it as faint context, never as "
-         "a category."),
-        (_x("manifold/colorby.py",
-            "def covers(self) -> tuple[str, ...]:",
-            "\"\"\"Corpora this field can color on this machine, right now.\"\"\""),),
+        ("Color every point by tissue or by species. The bar underneath shows "
+         "how much of the map that choice can color; points it says nothing "
+         "about are drawn faint rather than given a made-up category."),
     ),
     "layers": Entry(
         "Layers",
-        ("Turn the 940,455 GEO samples (dots) and the 2,108 OSDR spaceflight "
-         "samples (diamonds) on or off."),
+        ("Show or hide the 940,455 Earth samples from GEO (dots) and the 2,108 "
+         "NASA spaceflight samples (diamonds)."),
     ),
     "point-budget": Entry(
         "Number of ARCHS4 points",
-        ("How many GEO points to draw. Fewer points draw faster; the sample "
-         "keeps the human and mouse proportions, and zooming in redraws the "
-         "visible area at full detail."),
-        (_x("manifold/render.py",
-            "mask = sampling.viewport_mask(coords_xy[:n_archs4], viewport)",
-            "return sampling.stratified_archs4_sample(species, budget, seed=7, mask=mask)"),),
+        ("How many Earth points to draw (ARCHS4 is the collection they come "
+         "from). Fewer draw faster. The points drawn keep the same mix of "
+         "human and mouse, and zooming in redraws that area in full."),
     ),
     "find-study": Entry(
         "Find a study",
-        ("Type a GEO series (GSE…) or an OSDR study (OSD-…) to mark its "
-         "samples with an X. Fit study zooms to them. Free text is not "
-         "searched; use Color by for tissues."),
-        (_x("manifold/find.py",
-            "_GSE = re.compile(r\"^GSE(\\d+)$\")",
-            "...",
-            "_OSD = re.compile(r\"^OSD[\\s-]*(\\d+)$\")"),),
+        ("Type a GEO study ID (GSE and a number) or a NASA study ID (OSD- and a "
+         "number) to mark its samples with an X; Fit study zooms to them.",
+         "It finds IDs only. To see where a tissue sits, use Color by."),
     ),
     "your-retrieval": Entry(
         "Your retrieval",
-        ("The last search you ran, drawn on the map: your sample (star) and "
-         "its matches (small teal circles; squares for a second cohort). Fit "
-         "results zooms to them and opens the neighborhood explorer, which "
-         "lists exactly those matches."),
+        ("Your last search, drawn on the map: your sample (star) and its matches "
+         "(small teal circles; squares for a second group). Fit results zooms "
+         "to them and opens a list of exactly those matches."),
     ),
     "neighborhood": Entry(
         "Neighborhood explorer",
-        ("A list of exactly the matches drawn on the map, the same rows as the "
-         "results table. Pick one to see its details and where it sits; in a "
-         "comparison, A and B switch between the two cohorts' matches."),
-        (_x("manifold/callbacks.py",
-            "return neighborhoods.build_payload(pd.DataFrame(list(hits or [])),",
-            "label=str(stored.get(\"label\") or \"\"),"),),
+        ("The matches drawn on the map, the same rows as the results table. "
+         "Pick one to see its details and where it sits. When comparing two "
+         "groups, A and B switch between their matches."),
     ),
     "reset-view": Entry(
         "Reset view",
-        ("Undo any zoom, whether from Fit study, Fit results or your own "
-         "scrolling, and show the whole map again."),
-        (_x("manifold/callbacks.py",
-            "return {\"xaxis\": dict(autorange=True, **pin),",
-            "\"yaxis\": dict(autorange=True, **pin)}"),),
+        ("Zoom back out to the whole map, undoing Fit study, Fit results or "
+         "your own zooming."),
     ),
 }
 

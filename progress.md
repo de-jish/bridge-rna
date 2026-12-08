@@ -9,11 +9,14 @@ The two repositories were merged on 2026-07-22 and it now covers the whole produ
 ## 2026-12-08 (onboarding and disease labels, on a test branch)
 
 Branch `feature/onboarding-clarity`, served on http://127.0.0.1:8050 for Joshua to try; not merged and not shipped.
-A first visit opens a welcome card instead of the 20-slide tour: what the app is for, four ways in, a glossary, and the tour one click away.
-"See an example" runs OSD-714's soleus at 30 matches through the real Search button.
+The 20-slide tour is the first-visit surface again and now reopens at the slide the reader left, per chapter, across reloads and route changes; Done starts that chapter over.
+A welcome card that briefly replaced it was removed the same day, because Joshua found it added nothing.
+"See an example" in the empty results panel runs OSD-714's soleus at 30 matches through the real Search button.
 Header and picker labels are in plain language, and a closed "How to read these results" sits under the summary.
 A Disease labels row under Shared terms counts the audited disease and control labels among the matches against the count expected for their own tissue and species (`precompute/build_conditions.py`, two new parquet files in `cache/`).
-Codex reviewed it; all eight findings were confirmed and fixed (the example's one-shot press, `?k=` rounding, mode switching from the welcome actions, unplaced hits, builder alignment, copy).
+Each label is a button: pressing it filters the table to exactly the matches it counted, and the Series column then names their studies; the CSV gains a `disease_label` column.
+Every "i" explanation was rewritten for a first-time reader: code excerpts kept only where they show the rule, single-letter variables renamed, and every number either says what it means or was dropped.
+Codex reviewed the first round; all eight findings were confirmed and fixed (the example's one-shot press, `?k=` rounding, mode switching, unplaced hits, builder alignment, copy).
 Found on the way: Dash fetches the layout from `/_dash-layout`, so nothing read from the query string at layout time ever arrives; `?k=` is read by a callback instead.
 Shipping it would need the two condition parquets staged beside the code, as with `archs4_terms.parquet`.
 Design: `docs/onboarding-clarity.md`.

@@ -160,9 +160,10 @@ def cohort_query_vector(rows: np.ndarray) -> np.ndarray:
     arr = np.asarray(rows, dtype=np.float32)
     if arr.ndim != 2 or arr.shape[0] == 0:
         raise ValueError("cohort_query_vector needs a (k, d) array with k >= 1.")
-    u = _unit_rows(arr)
-    m = u.mean(axis=0)
-    norm = float(np.linalg.norm(m))
+    # Every member scaled to length 1, so each animal gets one equal vote.
+    members = _unit_rows(arr)
+    pooled = members.mean(axis=0)
+    norm = float(np.linalg.norm(pooled))
     if norm <= 0.0:
         # k vectors that cancel exactly. Physically impossible for real
         # embeddings, whose pairwise cosine within a cohort is 0.9933, but a
@@ -171,7 +172,7 @@ def cohort_query_vector(rows: np.ndarray) -> np.ndarray:
         raise ValueError(
             "The pooled vector is zero: these members cancel out and have no "
             "mean direction.")
-    return (m / norm).astype(np.float32)
+    return (pooled / norm).astype(np.float32)
 
 
 def _unit_rows(arr: np.ndarray) -> np.ndarray:
