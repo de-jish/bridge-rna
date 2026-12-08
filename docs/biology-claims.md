@@ -19,7 +19,14 @@ All commands run from the repository root with the shared venv, and none of them
 /Users/josh/Bridge-RNA/.venv/bin/python experiments/biology-claims/audit.py            # scores both audit rounds
 ```
 
-The scan commands are added here when the scan scripts land.
+```bash
+/Users/josh/Bridge-RNA/.venv/bin/python experiments/biology-claims/scan.py                    # masked scan == app scan, exactly
+/Users/josh/Bridge-RNA/.venv/bin/python experiments/biology-claims/test2_disease.py           # Test 2, about 30 minutes
+/Users/josh/Bridge-RNA/.venv/bin/python experiments/biology-claims/test3_spaceflight.py --plan  # Test 3 permutation blocks
+/Users/josh/Bridge-RNA/.venv/bin/python experiments/biology-claims/test3_spaceflight.py       # Test 3, about an hour
+```
+
+Neighbour and hit lists are cached in `experiments/biology-claims/.cache/` (git-ignored); every number in this document is in `experiments/biology-claims/outputs/`.
 
 ## Test 2: does Bridge RNA separate disease from healthy within a tissue?
 
@@ -178,6 +185,17 @@ Studies of one mission share animals, so a mission's studies are permuted jointl
 A draw that leaves any arm with fewer than two animals is redrawn.
 When the number of distinct labelings is at most 200, all of them are used.
 A study whose animal tokens conflict across arms falls back to a per-study permutation of samples.
+**Correction made before any Test 3 retrieval ran.**
+The rule above (one flight set over the mission's animals, redrawn when an arm falls below two animals) does not keep each study's arm sizes, which contradicts the arm-size guard below.
+Planning the blocks showed it in practice: OSD-168 pools RR-1 and RR-3 animals, which joins 20 pairs into one block of 40 animals, and no random flight set in 400,000 draws matched every study's arm sizes.
+The permutation actually used is a shared-priority permutation.
+Pairs that share any animal form one block (a connected component, which is the precise form of "mission").
+Each draw gives every animal in the block one random priority, and each study takes its own top-n animals as flight, where n is its observed flight count.
+Each study's margin is then exactly a uniform random relabelling with its arm sizes kept, and an animal shared by several studies carries one priority into all of them.
+A single-pair block with at most 200 labellings uses all of them.
+The 78 pairs fall into 33 blocks, listed in `outputs/test3_blocks.csv`.
+OSD-457's nine tissues have no animal identifiers in their sample names, so they are nine separate blocks; if they are the same animals, the combined null for groups containing more than one of them is too narrow, which matters for the bone group (mandible and temporal bone).
+
 The per-pair p-value is (1 + permuted statistics at or above the observed one) / (1 + permutations).
 The combined null draws one permutation per mission independently, 10,000 times.
 
