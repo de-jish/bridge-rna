@@ -277,14 +277,14 @@ A query counts only if at least one of its 10 neighbours is an eligible sample o
 Counted neighbours average 3.2 to 4.6 per query.
 
 **Per stratum, the strength is uneven, and the pooled pass leans on some tissues.**
-Of the reportable strata (at least 20 disease and 20 control queries from at least 5 series each), every one has a positive Δ except two (fibrosis in human blood, -0.017), and the share individually significant at p ≤ 0.001 under both nulls is:
+Of the reportable strata (at least 20 disease and 20 control queries from at least 5 series each), every one has a positive Δ except one (fibrosis in human blood, -0.017), and the share individually significant at p ≤ 0.001 under both nulls is:
 tumor 15 of 20, infection 6 of 11, fibrosis 4 of 7, IBD 1 of 3 (human intestine, Δ 0.345), metabolic 1 of 8 (mouse brain, Δ 0.673), neurodegeneration 1 of 3 (mouse brain, Δ 0.528).
 Human brain neurodegeneration is positive but weak (Δ 0.170, series-null p 0.042), so the neurodegeneration pass rests on mouse models.
 Metabolic disease is positive in all eight strata, but each is small enough that only mouse brain clears the per-stratum bar.
 
 **Sibling series (diagnostic added after the results were read, not pre-registered).**
 SuperSeries members and consecutive deposits from one lab usually carry adjacent GSE numbers, and excluding the query's own series does not remove them.
-Dropping every neighbour whose GSE number is within 50 of the query's removes about 1% of neighbours and changes no family's excess over null 2 by more than 0.04 (`test2_siblings.py`, `outputs/test2_siblings.csv`, null 2 at 200 permutations).
+Dropping every neighbour whose GSE number is within 50 of the query's removes about 1% of neighbours and changes no family's excess over null 2 by more than 0.041 (neurodegeneration, 0.365 to 0.324) (`test2_siblings.py`, `outputs/test2_siblings.csv`, null 2 at 200 permutations).
 That does not rule out related series filed far apart, or shared protocols across labs that study the same disease.
 
 #### Test 2 verdict
