@@ -115,7 +115,7 @@ def build_welcome() -> html.Dialog:
                         "Pick an RNA-seq sample from a NASA space mission. Bridge RNA "
                         "ranks the 940,455 public Earth samples whose gene activity "
                         "looks most like it, so you can see which tissues, studies "
-                        "and conditions on Earth resemble what spaceflight did."
+                        "and conditions on Earth come closest."
                     ),
                 ),
                 html.Div(className="welcome-entries", children=[

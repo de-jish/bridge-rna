@@ -258,15 +258,33 @@ def checks_guide(browser, base: str) -> None:
     page.wait_for_function("""() => document.getElementById('mode-tab-upload')
       ?.getAttribute('aria-selected') === 'true'""", timeout=60_000)
     check("Upload my own counts goes from the map to the Upload tab", not welcome_open(page))
+    # From the Upload tab, "Search a spaceflight sample" must bring Sample back.
+    page.locator(".app-guide-btn").click()
+    page.locator("#welcome-search").click()
+    try:
+        page.wait_for_function("""() => document.getElementById('mode-tab-sample')
+          ?.getAttribute('aria-selected') === 'true' &&
+          document.getElementById('study-dropdown')?.contains(document.activeElement)""",
+                               timeout=30_000)
+        ok = True
+    except Exception:
+        ok = False
+    check("Search a spaceflight sample from Upload returns to Sample and focuses the study picker", ok)
     page.locator(".app-guide-btn").click()
     page.locator("#welcome-map").click()
     page.wait_for_function("() => location.pathname.endsWith('/map')", timeout=30_000)
-    check("Explore the map goes to the map", not welcome_open(page))
+    try:
+        page.wait_for_function("""() => document.activeElement?.matches?.('.app-nav a[href="/map"]')""",
+                               timeout=30_000)
+        ok = True
+    except Exception:
+        ok = False
+    check("Explore the map goes to the map and moves focus there", ok and not welcome_open(page))
     page.locator(".app-guide-btn").click()
     page.locator("#welcome-search").click()
     page.wait_for_function("""() => location.pathname === '/' &&
       document.getElementById('study-dropdown')?.contains(document.activeElement)""", timeout=60_000)
-    check("Search a spaceflight sample focuses the study picker", True)
+    check("Search a spaceflight sample from the map focuses the study picker", True)
     check("no page errors", not errors, "; ".join(errors[:3]))
     ctx.close()
 
@@ -301,6 +319,12 @@ def checks_guide(browser, base: str) -> None:
     lines = page.locator(".results-reading li").count()
     check("How to read these results opens", lines == 4, str(lines))
     check("no page errors on the example", not errors, "; ".join(errors[:3]))
+    # An exact k survives: the slider's own rounding (339 to 340) must not win.
+    page.goto(base + "/?q=OSD-714%7CDRS284033&k=339&example=1", wait_until="load")
+    page.wait_for_function("() => /339 matches/.test(document.getElementById('results-summary')?.textContent || '')",
+                           timeout=60_000)
+    k = page.evaluate("() => document.querySelector('#topk-input input, input#topk-input').value")
+    check("an exact ?k= is searched exactly", k == "339", k)
     ctx.close()
 
     # A cold /map waits for its first figure.

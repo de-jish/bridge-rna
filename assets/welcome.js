@@ -71,28 +71,47 @@
     }, 100);
   }
 
+  // Make a query mode current: Sample, Cohort or Upload.
+  function chooseMode(key, then) {
+    whenMounted("#mode-tab-" + key, function (tab) {
+      if (tab.getAttribute("aria-selected") !== "true") tab.click();
+      if (then) then(tab);
+    });
+  }
+
   function focusStudy() {
+    // The study picker is shared by Sample and Cohort and hidden under
+    // Upload, so it is focused once Sample is current and it is visible.
     whenMounted("#study-dropdown", function (el) {
-      var target = el.querySelector("input, [tabindex], button") || el;
-      target.focus();
-      el.scrollIntoView({ block: "nearest" });
+      var started = Date.now();
+      var timer = window.setInterval(function () {
+        var shown = el.offsetParent !== null;
+        if (shown || Date.now() - started > MOUNT_LIMIT_MS) {
+          window.clearInterval(timer);
+          var target = el.querySelector("input, [tabindex], button") || el;
+          target.focus();
+          el.scrollIntoView({ block: "nearest" });
+        }
+      }, 100);
     });
   }
 
   var actions = {
     search: function () {
       if (onMap()) go("/");
+      chooseMode("sample");
       focusStudy();
     },
     upload: function () {
       if (onMap()) go("/");
-      whenMounted("#mode-tab-upload", function (tab) {
-        if (tab.getAttribute("aria-selected") !== "true") tab.click();
-        tab.focus();
-      });
+      chooseMode("upload", function (tab) { tab.focus(); });
     },
     map: function () {
       if (!onMap()) go("/map");
+      // Somewhere useful on the map, not back on the button that opened us.
+      whenMounted('.app-nav a[href="/map"].is-active', function (link) {
+        link.focus();
+      });
     },
   };
 
@@ -139,6 +158,32 @@
   // --- The guided example -----------------------------------------------------
 
   var exampleRan = false;
+  var PRESS_LIMIT_MS = 20000;
+
+  // The button is disabled while another search runs, so wait for it rather
+  // than spend the example's one attempt on a disabled button. The address
+  // loses `example=1` only once Search has really been pressed.
+  function pressSearchWhenReady(params) {
+    var started = Date.now();
+    var timer = window.setInterval(function () {
+      var button = document.getElementById("search-button");
+      if (button && !button.disabled) {
+        window.clearInterval(timer);
+        button.click();
+        params.delete("example");
+        var rest = params.toString();
+        try {
+          window.history.replaceState(window.history.state, "",
+            window.location.pathname + (rest ? "?" + rest : ""));
+        } catch (e) { /* the address keeps example=1 */ }
+        return;
+      }
+      if (Date.now() - started > PRESS_LIMIT_MS) {
+        window.clearInterval(timer);
+        exampleRan = false;  // a later dropdown update may try again
+      }
+    }, 100);
+  }
 
   window.dash_clientside = Object.assign({}, window.dash_clientside, {
     welcome: {
@@ -147,23 +192,16 @@
         var params = new URLSearchParams(search || "");
         if (exampleRan || params.get("example") !== "1") return noUpdate;
         if (!sample || sample !== params.get("q")) return noUpdate;
-        // The server clamps k; a box that has not caught up yet holds 5.
-        var wanted = params.get("k");
-        if (wanted !== null && Number(k) !== Math.max(3, Math.min(1000, Math.round(Number(wanted))))) {
+        // A whole-number k is set by the server (results_view.requested_k,
+        // the same clamp); until the box holds it, wait. Anything else is
+        // ignored there, so it is ignored here.
+        var wanted = (params.get("k") || "").trim();
+        if (/^[0-9]+$/.test(wanted) &&
+            Number(k) !== Math.max(3, Math.min(1000, parseInt(wanted, 10)))) {
           return noUpdate;
         }
         exampleRan = true;
-        params.delete("example");
-        var rest = params.toString();
-        try {
-          window.history.replaceState(window.history.state, "",
-            window.location.pathname + (rest ? "?" + rest : ""));
-        } catch (e) { /* the address keeps example=1; exampleRan still holds */ }
-        // After this callback returns, so the dropdown's own update has landed.
-        window.setTimeout(function () {
-          var button = document.getElementById("search-button");
-          if (button && !button.disabled) button.click();
-        }, 0);
+        pressSearchWhenReady(params);
         return sample;
       },
     },

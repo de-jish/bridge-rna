@@ -72,7 +72,7 @@ def clamp_match_count(value: Any) -> int:
     """A usable k from whatever the box or a stale caller sent."""
     try:
         k = int(round(float(value)))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):  # "1e309" is inf
         return MATCH_COUNT_DEFAULT
     return max(MATCH_COUNT_MIN, min(MATCH_COUNT_MAX, k))
 
@@ -115,12 +115,12 @@ def requested_k(search: str | None) -> int | None:
     a callback rather than at layout time, because Dash fetches the layout
     from `/_dash-layout`, a request that carries no query string.
     """
-    raw = parse_qs((search or "").lstrip("?")).get("k", [""])[0]
-    try:
-        float(raw)
-    except (TypeError, ValueError):
+    raw = parse_qs((search or "").lstrip("?")).get("k", [""])[0].strip()
+    # Whole numbers only: "30.5" has no exact answer, and Python and the
+    # example runner would round it differently.
+    if not raw.isdigit():
         return None
-    return clamp_match_count(raw)
+    return max(MATCH_COUNT_MIN, min(MATCH_COUNT_MAX, int(raw)))
 
 
 def build_topk_control(k: int = MATCH_COUNT_DEFAULT) -> Any:
@@ -655,11 +655,11 @@ def _condition_row(description: dict, *, side: str = "", name: str = "") -> Any:
             className="condition-label" + (" is-control" if label["kind"] == "control" else ""),
             title=CND.label_title(label, total),
             children=[
-                html.Span(label["name"], className="digest-word"),
-                html.Span(f"{label['count']}/{total}", className="digest-count"),
+                html.Span(label["name"], className="condition-name"),
+                html.Span(f"{label['count']}/{total}", className="condition-count"),
                 html.Span(f"{studies} {'study' if studies == 1 else 'studies'}",
                           className="condition-studies"),
-                html.Span(f"expected {label['expected']:.1f}", className="digest-ratio"),
+                html.Span(f"expected {label['expected']:.1f}", className="condition-expected"),
             ],
         ))
     return html.Div(className="digest-row", children=[
@@ -769,18 +769,20 @@ def register(app) -> None:  # noqa: C901 - one callback per concern, registered 
     filter_states = [State(cid, "value") for cid, _ in FILTER_INPUTS]
 
     @app.callback(
-        Output("topk-slider", "value", allow_duplicate=True),
         Output("topk-input", "value", allow_duplicate=True),
         Input("url", "search"),
         prevent_initial_call=True,
     )
     def match_count_from_query_string(search):
         """Follow a `?k=` link. `dcc.Location` publishes `search` when it
-        mounts, so this answers a cold load as well as live navigation."""
+        mounts, so this answers a cold load as well as live navigation.
+
+        It writes the box only. `sync_match_count` then moves the slider from
+        the box, which keeps an exact k; writing the slider too would let the
+        slider's own rounding (339 to 340) overwrite it.
+        """
         k = requested_k(search)
-        if k is None:
-            return no_update, no_update
-        return _log_k(k), k
+        return no_update if k is None else k
 
     @app.callback(
         Output("topk-slider", "value"),

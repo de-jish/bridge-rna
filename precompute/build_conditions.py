@@ -33,10 +33,25 @@ from manifold import paths  # noqa: E402
 
 
 def species_of(n: int) -> np.ndarray:
-    """The species string a hit carries (retrieval._annotate_from_cache's rule)."""
-    sid = pd.read_parquet(paths.POINTS_META_PARQUET, columns=["species_id"])["species_id"]
-    sid = sid.to_numpy()[:n]
-    return np.where(sid == 0, "Homo sapiens", "Mus musculus")
+    """The species string a hit carries (retrieval._annotate_from_cache's rule).
+
+    Reads the point identity table and refuses one whose first `n` rows are
+    not ARCHS4 rows 0..n-1 in order, or that holds a different number of
+    ARCHS4 rows than the metadata: a positional join onto anything else
+    would give GEO samples the wrong species and every rate a wrong baseline.
+    """
+    pm = pd.read_parquet(paths.POINTS_META_PARQUET, columns=["dataset", "src_index", "species_id"])
+    archs4 = int((pm["dataset"] == 0).sum())
+    if archs4 != n:
+        raise SystemExit(f"[conditions] metadata has {n:,} rows but the index has {archs4:,} "
+                         "ARCHS4 samples; a partial metadata build (--limit) cannot be a "
+                         "baseline. Rerun precompute/fetch_archs4_meta.py without --limit.")
+    head = pm.iloc[:n]
+    if not ((head["dataset"].to_numpy() == 0).all()
+            and np.array_equal(head["src_index"].to_numpy(), np.arange(n))):
+        raise SystemExit("[conditions] the point table's first rows are not ARCHS4 rows "
+                         "0..n-1 in order")
+    return np.where(head["species_id"].to_numpy() == 0, "Homo sapiens", "Mus musculus")
 
 
 def check(codes: np.ndarray, rates: pd.DataFrame, n: int) -> list[str]:

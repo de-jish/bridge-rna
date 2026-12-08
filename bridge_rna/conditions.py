@@ -362,8 +362,11 @@ class ConditionTable:
         self.codes = codes
         self.rates = rates
 
+    def holds(self, row: int) -> bool:
+        return 0 <= row < len(self.codes)
+
     def code(self, row: int) -> int:
-        if 0 <= row < len(self.codes):
+        if self.holds(row):
             return int(self.codes[row])
         return 0
 
@@ -415,23 +418,32 @@ def describe(hits: Sequence[Mapping[str, Any]] | None,
     on the matches' tissue mix is the point: a raw corpus rate would make every
     liver result look rich in liver disease.
 
-    Returns `status` (``ok``, ``unavailable`` or ``empty``), `total`, `labelled`
-    rows (each: code, name, kind, count, series, expected, ratio), and
-    `unlabelled`.
+    Returns `status` (``ok``, ``unavailable``, ``empty`` or ``unplaced``),
+    `total` (the matches that could be looked up), `labels` (each: code, name,
+    kind, count, series, expected, ratio), `unlabelled`, and `unplaced`.
     """
     hits = list(hits or [])
     if table is None:
         return {"status": "unavailable", "total": len(hits), "labels": []}
     if not hits:
         return {"status": "empty", "total": 0, "labels": []}
-    counts: Counter = Counter()
-    series: dict[int, set] = defaultdict(set)
-    expected: Counter = Counter()
+    # A hit is looked up by its index row. One without a row it can trust (the
+    # supplied-table and subprocess paths carry none) is not "unlabelled": its
+    # label is unknown, so it is left out of both the count and the total.
+    placed = []
     for h in hits:
         try:
             row = int(h.get("archs4_index"))
-        except (TypeError, ValueError):
-            row = -1
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if table.holds(row):
+            placed.append((row, h))
+    if not placed:
+        return {"status": "unplaced", "total": 0, "labels": [], "unplaced": len(hits)}
+    counts: Counter = Counter()
+    series: dict[int, set] = defaultdict(set)
+    expected: Counter = Counter()
+    for row, h in placed:
         code = table.code(row)
         counts[code] += 1
         if code:
@@ -451,8 +463,9 @@ def describe(hits: Sequence[Mapping[str, Any]] | None,
             "expected": exp, "ratio": (counts[c] / exp) if exp > 0 else None,
         })
     labels.sort(key=lambda d: (d["kind"] == "control", -d["count"]))
-    return {"status": "ok", "total": len(hits), "labels": labels,
-            "unlabelled": counts[0] + counts[LABEL_CODES.index("culture")]}
+    return {"status": "ok", "total": len(placed), "labels": labels,
+            "unlabelled": counts[0] + counts[LABEL_CODES.index("culture")],
+            "unplaced": len(hits) - len(placed)}
 
 
 def describe_all(payload: Mapping[str, Any] | None,
@@ -487,6 +500,9 @@ def message(description: Mapping[str, Any]) -> str:
         return f"Disease labels are not built on this machine. Run {BUILD_COMMAND}."
     if status == "empty":
         return ""
+    if status == "unplaced":
+        return ("These matches carry no position in the index, so their labels "
+                "cannot be looked up.")
     return "None of these matches carries a disease or control label."
 
 

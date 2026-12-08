@@ -108,8 +108,20 @@ def test_describe_says_when_it_cannot_answer():
     assert C.describe([], _table())["status"] == "empty"
     assert "precompute/build_conditions.py" in C.message({"status": "unavailable"})
     assert C.message({"status": "empty"}) == ""
-    # A row the table does not hold is unlabelled, never an error.
-    d = C.describe([{"archs4_index": 10**7, "tissue": "Liver", "species": "Mus musculus"}], _table())
+    # A hit with no index row, or one the table does not hold, is unknown,
+    # never "unlabelled": the supplied-table and subprocess paths carry none.
+    d = C.describe([{"archs4_index": 10**7, "tissue": "Liver", "species": "Mus musculus"},
+                    {"gsm": "GSM1"}, {"archs4_index": None}, {"archs4_index": "1e309"}],
+                   _table())
+    assert d["status"] == "unplaced" and d["unplaced"] == 4 and d["labels"] == []
+    assert "cannot be looked up" in C.message(d)
+    assert "None of these" not in C.message(d)
+    # Mixed: only the placed hits are counted, and the rest are reported.
+    d = C.describe([{"archs4_index": 0, "gse": "GSE1", "tissue": "Liver", "species": "Mus musculus"},
+                    {"gsm": "GSM2"}], _table())
+    assert d["status"] == "ok" and d["total"] == 1 and d["unplaced"] == 1
+    # A placed hit with no label is unlabelled.
+    d = C.describe([{"archs4_index": 2, "tissue": "Liver", "species": "Mus musculus"}], _table())
     assert d["labels"] == [] and d["unlabelled"] == 1
     assert "None of these matches" in C.message(d)
 
@@ -158,3 +170,33 @@ def test_the_built_artifact_covers_every_index_row_with_a_known_code():
     rates = pd.read_parquet(paths.ARCHS4_CONDITION_RATES_PARQUET)
     total = rates.groupby(["tissue", "species"])["rate"].sum()
     assert (total <= 1 + 1e-9).all()
+
+
+def _builder():
+    spec = importlib.util.spec_from_file_location(
+        "build_conditions", ROOT / "precompute" / "build_conditions.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _points(tmp_path, dataset, src_index, species_id):
+    path = tmp_path / "points_meta.parquet"
+    pd.DataFrame({"dataset": dataset, "src_index": src_index,
+                  "species_id": species_id}).to_parquet(path)
+    return path
+
+
+def test_the_builder_joins_species_only_onto_a_matching_point_table(tmp_path, monkeypatch):
+    build = _builder()
+    good = _points(tmp_path, [0, 0, 0, 1], [0, 1, 2, 0], [0, 1, 0, 1])
+    monkeypatch.setattr(build.paths, "POINTS_META_PARQUET", good)
+    assert list(build.species_of(3)) == ["Homo sapiens", "Mus musculus", "Homo sapiens"]
+    # A partial metadata build (fetch_archs4_meta.py --limit) is refused.
+    with pytest.raises(SystemExit, match="--limit"):
+        build.species_of(2)
+    # Rows out of order are refused rather than paired with the wrong species.
+    bad = _points(tmp_path, [0, 0, 0, 1], [1, 0, 2, 0], [0, 1, 0, 1])
+    monkeypatch.setattr(build.paths, "POINTS_META_PARQUET", bad)
+    with pytest.raises(SystemExit, match="in order"):
+        build.species_of(3)

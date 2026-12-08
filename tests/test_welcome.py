@@ -81,9 +81,22 @@ def test_a_k_in_the_address_sets_the_match_count():
     from bridge_rna.results_view import MATCH_COUNT_MAX, requested_k
 
     assert requested_k("?q=x&k=30&example=1") == 30
+    # Exact, not slider-rounded.
+    assert requested_k("?k=339") == 339
     assert requested_k("?k=999999") == MATCH_COUNT_MAX
-    assert requested_k("?k=abc") is None
+    assert requested_k("?k=" + "9" * 400) == MATCH_COUNT_MAX
+    assert requested_k("?k=1") == 3
+    # Only whole numbers: Python and the browser would round 30.5 differently.
+    for raw in ("abc", "30.5", "1e309", "-5", ""):
+        assert requested_k("?k=" + raw) is None, raw
     assert requested_k("?q=x") is None and requested_k(None) is None
+
+
+def test_a_number_too_large_for_a_float_falls_back_rather_than_raising():
+    from bridge_rna.results_view import MATCH_COUNT_DEFAULT, clamp_match_count
+
+    assert clamp_match_count("1e309") == MATCH_COUNT_DEFAULT
+    assert clamp_match_count(float("inf")) == MATCH_COUNT_DEFAULT
 
 
 def test_the_example_runner_is_wired_to_the_sample_and_the_address():
@@ -99,8 +112,11 @@ def test_the_example_runner_is_wired_to_the_sample_and_the_address():
     assert state == ["url.search"]
     # And `?k=` reaches the box by a callback, since the layout request
     # carries no query string.
-    assert any("topk-input.value" in k and spec_inputs(callbacks[k]) == ["url.search"]
-               for k in callbacks)
+    from_address = [k for k in callbacks if spec_inputs(callbacks[k]) == ["url.search"]
+                    and "topk" in k]
+    # One writer, the box: the slider follows it through sync_match_count,
+    # so its own rounding can never overwrite an exact k.
+    assert len(from_address) == 1 and "topk-slider" not in from_address[0]
     js = (ROOT / "assets" / "welcome.js").read_text()
     assert "runExample" in js and "search-button" in js and "replaceState" in js
 

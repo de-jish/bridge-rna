@@ -1653,9 +1653,12 @@ summary:focus-visible,
   background: var(--control-selected-fill);
   border-color: var(--control-ink);
 }
-.digest-word { font-weight: 600; }
+.digest-word,
+.condition-name { font-weight: 600; }
 .digest-count,
-.digest-ratio {
+.digest-ratio,
+.condition-count,
+.condition-expected {
   font-family: var(--font-mono);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
@@ -1724,7 +1727,7 @@ summary:focus-visible,
   line-height: 1.2;
   cursor: help;
 }
-.condition-label.is-control .digest-word { font-weight: 500; color: var(--text-secondary); }
+.condition-label.is-control .condition-name { font-weight: 500; color: var(--text-secondary); }
 .condition-studies { font-size: 11px; color: var(--text-secondary); }
 /* Three numbers in a row need a separator to read as three. */
 .condition-label > span + span + span::before {
