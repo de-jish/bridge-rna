@@ -131,6 +131,14 @@ The verdict uses whitened scoring.
 "Bridge RNA separates disease from healthy within a tissue" may be said in general only if at least five of the six families pass.
 Otherwise the public sentence names the families that pass and only those.
 
+### Sensitivity added before any Test 2 result was read
+
+"Blood / immune" and "Bone marrow" mix sample types: a disease series of sorted T cells or PBMC can sit beside healthy whole blood from another series in the same bucket.
+Neighbours that match on cell type would look like disease agreement and could beat both nulls, because null 2 permutes labels across series but not across sample types.
+So a second pooled result per family is computed from the same neighbour lists with those two strata left out (solid organs only).
+**The public sentence rests on the solid-organ result**: a family is named only if it passes the rule above on the solid-organ strata as well as on all strata.
+Excluding the query's own series does not exclude sibling series from the same lab or patient cohort (SubSeries and re-deposits that are not bit-identical); any family that passes carries that caveat.
+
 ## Test 3: does spaceflight find known Earth biology, then anything new?
 
 ### Question
@@ -169,6 +177,22 @@ The exact regular expressions are in `experiments/biology-claims/terms.py`, comm
 - **Spaceflight wording.** The primary analysis also excludes every series with a sample whose text mentions spaceflight, space flight, the ISS or International Space Station, Rodent Research, GeneLab, STS, the shuttle, Bion, flight, FLT, or microgravity other than simulated microgravity.
   Matching spaceflight to spaceflight would not be Earth biology.
   The result with those series kept is reported as a secondary analysis.
+
+#### Corrections to the exclusions, made before any Test 3 result was read
+
+The pre-registered 1e-6 rule finds **no** ARCHS4 sample identical to an OSDR sample, and that does not mean OSDR data is absent from GEO.
+219 OSDR samples are in ARCHS4 under their own GSM accessions (OSD-401 in GSE178822, OSD-457 in GSE152382, OSD-599 in GSE223803, OSD-686 in GSE240751), at plain cosine distance 0.0004 to 0.014 from their OSDR vectors, because the two corpora were embedded on different hardware in different precisions.
+A distance rule cannot find them: every OSDR sample's nearest ARCHS4 neighbour lies at a median distance of 0.0016 (range 0.0002 to 0.025), and most of those neighbours are unrelated GEO studies.
+So the OSDR-copy exclusion used is **accession based**: the series of every ARCHS4 sample whose GSM is an OSDR sample name is excluded from every analysis.
+All four of those series are already caught by the spaceflight-wording rule, so the primary analysis is unchanged; the analysis that keeps spaceflight series would otherwise have matched OSDR samples to their own GEO copies.
+OSD-326 and OSD-714 name their samples by SRA run, which ARCHS4 metadata does not carry, so a GEO copy of either could not be excluded this way.
+The result under the pre-registered rule (nothing excluded) is the "keep spaceflight" analysis without this correction and is reported beside it.
+The number of arms left with fewer than 1,000 hits after exclusions is reported.
+
+#### Confounded pairs
+
+OSD-253 and OSD-254 pool C3H/HeJ and C57BL/6J animals in different proportions per arm, OSD-288 and OSD-289 compare C57BL/6J flight against C57BL/6CR ground, and OSD-168 pools RR-1 and RR-3 animals.
+A permutation null cannot tell a strain split from a flight split, so the radiation result is also reported without these five pairs, from the same hits and permutations.
 
 ### Statistic
 
