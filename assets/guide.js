@@ -1,4 +1,4 @@
-/* The guided tour: chapters, slides, and opening once on a first visit.
+/* The guided tour: chapters and slides.
  *
  * `bridge_rna.guide.build_guide` renders one closed native <dialog> on the
  * shell, beside the header and view slots, and no callback ever touches it.
@@ -13,25 +13,16 @@
  *   - each screenshot's `src`, set from `data-src` when its slide is shown.
  *
  * `showModal()` gives the rest for free: the page behind goes inert, focus is
- * held in the dialog, and Esc closes it. Focus returns to the "How it works"
- * button on close - looked up again at that moment, since the header is
- * rebuilt on every route change and the button that opened the guide may be
- * gone.
+ * held in the dialog, and Esc closes it. Focus returns to the header's
+ * "Getting started" button on close - looked up again at that moment, since
+ * the header is rebuilt on every route change.
  *
- * First visit: the guide opens once, for the chapter of the page you landed
- * on, after that page has actually finished drawing - the boot skeleton gone
- * and, on the map, the first figure in place. It gives up quietly if the page
- * is not ready within a bounded wait, or if the reader starts using the page
- * first, and it records the visit only once it has really opened. A blocked
- * localStorage means it never opens by itself, which is the safe failure.
- * Nor does it open by itself in an automated browser (`navigator.webdriver`).
+ * The tour no longer opens by itself. A first visit opens the welcome card
+ * (`assets/welcome.js`), whose "Take the full tour" opens this; the
+ * first-visit rules moved there with it. See docs/onboarding-clarity.md.
  */
 (function () {
   "use strict";
-
-  var SEEN = "bridge-rna-guide-seen";
-  var READY_POLL_MS = 250;
-  var READY_LIMIT_MS = 30000;
 
   var chapter = null;
   var index = 0;
@@ -114,7 +105,9 @@
   }
 
   function restoreFocus() {
-    var opener = document.querySelector("[data-guide-open]");
+    // The tour is opened from the welcome card, which has closed by now, so
+    // focus goes to the header button that opens the card.
+    var opener = document.querySelector("[data-welcome-open]");
     if (opener) opener.focus({ preventScroll: true });
   }
 
@@ -124,7 +117,6 @@
     var target = event.target;
     if (!(target instanceof Element)) return;
     if (target.closest("[data-guide-open]")) {
-      cancelAutoOpen();
       open();
       return;
     }
@@ -167,60 +159,4 @@
     if (event.target === dialog()) restoreFocus();
   }, true);
 
-  // --- First visit ----------------------------------------------------------
-
-  var pending = null;
-
-  function seen() {
-    try { return window.localStorage.getItem(SEEN) !== null; }
-    catch (e) { return true; }
-  }
-
-  function remember() {
-    try { window.localStorage.setItem(SEEN, new Date().toISOString()); }
-    catch (e) { /* nothing to remember with; it will not open by itself */ }
-  }
-
-  function pageReady() {
-    if (!dialog() || document.querySelector("._dash-loading")) return false;
-    if (chapterForPath() !== "map") {
-      return !!document.getElementById("results-panel");
-    }
-    var skeleton = document.getElementById("map-skeleton");
-    if (skeleton) return skeleton.classList.contains("is-done");
-    // No skeleton yet is not "no map": Dash can drop its loading node a beat
-    // before the view mounts. Only the explanation the shell draws when this
-    // machine has no map cache counts as ready without a figure.
-    return !!document.getElementById("map-unavailable");
-  }
-
-  function cancelAutoOpen() {
-    if (pending === null) return;
-    window.clearInterval(pending);
-    pending = null;
-    document.removeEventListener("pointerdown", cancelAutoOpen, true);
-    document.removeEventListener("keydown", cancelAutoOpen, true);
-  }
-
-  function scheduleAutoOpen() {
-    // An automated browser - the test suites, the screenshot scripts - is not
-    // a first-time reader, and a modal opening over it would make the page it
-    // is driving inert.
-    if (seen() || navigator.webdriver) return;
-    var started = Date.now();
-    document.addEventListener("pointerdown", cancelAutoOpen, true);
-    document.addEventListener("keydown", cancelAutoOpen, true);
-    pending = window.setInterval(function () {
-      if (Date.now() - started > READY_LIMIT_MS) { cancelAutoOpen(); return; }
-      if (!pageReady()) return;
-      cancelAutoOpen();
-      if (open()) remember();
-    }, READY_POLL_MS);
-  }
-
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", scheduleAutoOpen);
-  } else {
-    scheduleAutoOpen();
-  }
 })();

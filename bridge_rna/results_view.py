@@ -18,6 +18,7 @@ from typing import Any
 import pandas as pd
 from dash import ALL, ClientsideFunction, Input, Output, State, ctx, dcc, html, no_update
 
+from . import conditions as CND
 from . import digest as DG
 from . import result_plots as P
 from . import help as info_help
@@ -104,8 +105,14 @@ def k_from_slider(position: Any) -> int:
     return clamp_match_count(raw)
 
 
-def build_topk_control() -> Any:
-    """The number of matches: a log slider for range and a box for an exact k."""
+def build_topk_control(k: int = MATCH_COUNT_DEFAULT) -> Any:
+    """The number of matches: a log slider for range and a box for an exact k.
+
+    `k` is where both start; `layout._initial_match_count` passes a `?k=` from
+    the address on a cold load, which is how the welcome card's example opens
+    at 30 matches rather than 5.
+    """
+    k = clamp_match_count(k)
     return html.Div(
         className="control topk-control",
         role="group",
@@ -123,7 +130,7 @@ def build_topk_control() -> Any:
                 # passes what was typed and `sync_match_count` writes back the
                 # clamped value, which the reader then sees.
                 dcc.Input(id="topk-input", type="number", step=1,
-                          value=MATCH_COUNT_DEFAULT,
+                          value=k,
                           debounce=True, className="topk-input",
                           inputMode="numeric"),
             ]),
@@ -131,7 +138,7 @@ def build_topk_control() -> Any:
                 dcc.Slider(
                     id="topk-slider",
                     min=_log_k(MATCH_COUNT_MIN), max=_log_k(MATCH_COUNT_MAX),
-                    step=0.001, value=_log_k(MATCH_COUNT_DEFAULT),
+                    step=0.001, value=_log_k(k),
                     marks={_log_k(k): f"{k:,}" for k in _MATCH_MARKS},
                     allow_direct_input=False,
                     updatemode="drag",
@@ -546,11 +553,14 @@ def _digest_row(description: dict, active_text: str, *, side: str = "",
     return html.Div(className="digest-row", children=[*head, body])
 
 
-def describe_payload(payload: dict | None, table: Any = None) -> dict | None:
+def describe_payload(payload: dict | None, table: Any = None,
+                     conditions_table: Any = None) -> dict | None:
     """The `digest-store` dict for a hits-store payload, or None with no matches.
 
     Computed once per result so a keystroke in the text filter never uploads
     the hits-store again: at k=1,000 that payload is about half a megabyte.
+    It carries both descriptions of the result: the shared words
+    (`bridge_rna/digest.py`) and the disease labels (`bridge_rna/conditions.py`).
     """
     hits_a, _hits_b = DG.hits_of(payload)
     comparison = isinstance(payload, dict) and isinstance(payload.get("comparison"), dict)
@@ -561,7 +571,8 @@ def describe_payload(payload: dict | None, table: Any = None) -> dict | None:
         names = [R._label(payload.get("query")) or "Cohort A",
                  R._label(payload["comparison"].get("query_b")) or "Cohort B"]
     return {"comparison": comparison, "names": names,
-            "descriptions": DG.describe_all(payload, table)}
+            "descriptions": DG.describe_all(payload, table),
+            "conditions": CND.describe_all(payload, conditions_table)}
 
 
 def render_digest(stored: dict | None, active_text: str = "") -> tuple[list[Any], dict]:
@@ -579,8 +590,58 @@ def render_digest(stored: dict | None, active_text: str = "") -> tuple[list[Any]
                 for d, s, n in zip(descriptions, ("a", "b"), names)]
     else:
         rows = [_digest_row(descriptions[0], active_text)]
-    return ([head, html.Div(rows, className="digest-rows", role="group",
-                            **{"aria-labelledby": "digest-label"})], {})
+    block: list[Any] = [head, html.Div(rows, className="digest-rows", role="group",
+                                       **{"aria-labelledby": "digest-label"})]
+    return block + _conditions_block(stored), {}
+
+
+def _condition_row(description: dict, *, side: str = "", name: str = "") -> Any:
+    """One result set's disease labels, or the sentence saying why there are none."""
+    head: list[Any] = []
+    if side:
+        head = [html.Span(className=f"digest-role-dot is-{side}", **{"aria-hidden": "true"}),
+                html.Span(name, className="digest-cohort-name")]
+    labels = description.get("labels") or []
+    total = int(description.get("total") or 0)
+    if not labels:
+        text = CND.message(description)
+        return html.Div(className="digest-row", children=[
+            *head, html.P(text, className="digest-empty")]) if text else html.Div()
+    items = []
+    for label in labels:
+        studies = label["series"]
+        items.append(html.Li(
+            className="condition-label" + (" is-control" if label["kind"] == "control" else ""),
+            title=CND.label_title(label, total),
+            children=[
+                html.Span(label["name"], className="digest-word"),
+                html.Span(f"{label['count']}/{total}", className="digest-count"),
+                html.Span(f"{studies} {'study' if studies == 1 else 'studies'}",
+                          className="condition-studies"),
+                html.Span(f"expected {label['expected']:.1f}", className="digest-ratio"),
+            ],
+        ))
+    return html.Div(className="digest-row", children=[
+        *head, html.Ul(items, className="digest-terms")])
+
+
+def _conditions_block(stored: dict) -> list[Any]:
+    """The Disease labels head and rows, drawn under Shared terms."""
+    descriptions = stored.get("conditions")
+    if not descriptions:
+        return []
+    if stored.get("comparison"):
+        names = stored.get("names") or ["Cohort A", "Cohort B"]
+        rows = [_condition_row(d, side=s, name=n)
+                for d, s, n in zip(descriptions, ("a", "b"), names)]
+    else:
+        rows = [_condition_row(descriptions[0])]
+    head = html.Div(className="digest-head", children=[
+        html.Span("Disease labels", id="conditions-label", className="control-label"),
+        info_help.info("disease-labels"),
+    ])
+    return [head, html.Div(rows, className="digest-rows", role="group",
+                           **{"aria-labelledby": "conditions-label"})]
 
 
 def _option_list(pairs: list[tuple[str, int]]) -> list[dict]:

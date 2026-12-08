@@ -20,8 +20,8 @@ from . import help as info_help
 from .config import DEFAULT_ENTREZ_EMAIL, OSDR_METADATA_PATH
 from .osdr import _eligible_osdr_count, load_osdr_samples
 from .panels import build_gene_list_banner, build_setup_banner
-from .results_view import (build_matching_control, build_plot_panel, build_results_panel,
-                           build_topk_control)
+from .results_view import (MATCH_COUNT_DEFAULT, build_matching_control, build_plot_panel,
+                           build_results_panel, build_topk_control, clamp_match_count)
 from .retrieval import _archs4_sample_count
 from .util import _safe_str
 
@@ -93,6 +93,26 @@ def _initial_study() -> str:
     except Exception:
         pass
     return default_study
+
+
+def _initial_match_count() -> int:
+    """The number of matches to open on, honouring `?k=` on a cold load.
+
+    Read from the request for the reason `_initial_study` is. The welcome
+    card's example uses it so its first result has enough rows for the shared
+    terms and disease labels to describe; anything unparseable is the default.
+    """
+    try:
+        from urllib.parse import parse_qs
+
+        from flask import request
+
+        raw = parse_qs(request.query_string.decode()).get("k", [""])[0]
+        if raw:
+            return clamp_match_count(raw)
+    except Exception:
+        pass
+    return MATCH_COUNT_DEFAULT
 
 
 # --- The query source switch -------------------------------------------------
@@ -335,7 +355,7 @@ def build_view() -> html.Div:
                                         **{"aria-labelledby": "study-dropdown-label"},
                                         children=[
                                             _label_row(
-                                                html.Label("OSDR study", id="study-dropdown-label",
+                                                html.Label("Spaceflight study (OSDR)", id="study-dropdown-label",
                                                            className="control-label"),
                                                 "osdr-study"),
                                             dcc.Dropdown(
@@ -352,7 +372,7 @@ def build_view() -> html.Div:
                                         role="tabpanel",
                                         children=[
                                             _labelled(
-                                                "sample-dropdown-label", "OSDR sample",
+                                                "sample-dropdown-label", "Spaceflight sample (OSDR)",
                                                 dcc.Dropdown(id="sample-dropdown", clearable=False),
                                                 info="osdr-sample",
                                             ),
@@ -399,12 +419,16 @@ def build_view() -> html.Div:
                                         ],
                                     ),
                                     dcc.Store(id="query-mode-store", data=DEFAULT_QUERY_MODE),
+                                    # Written once by the guided example
+                                    # (`assets/welcome.js`), only so its
+                                    # clientside callback has an output.
+                                    dcc.Store(id="example-store"),
                                 ],
                             ),
                             html.Div(
                                 className="control-group",
                                 children=[
-                                    build_topk_control(),
+                                    build_topk_control(_initial_match_count()),
                                     build_matching_control(),
                                 ],
                             ),

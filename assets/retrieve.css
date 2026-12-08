@@ -1679,6 +1679,26 @@ summary:focus-visible,
   font-weight: 600;
   color: var(--text-secondary);
 }
+/* Disease labels sit under Shared terms in the same grammar, but they are
+   descriptions, not filters, so they carry no button affordance.
+   bridge_rna/conditions.py. */
+/* Both heads share one width so their rows start on one line. */
+.results-digest > .digest-head { min-width: 120px; }
+.condition-label {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-height: 28px;
+  padding: 4px 9px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-panel);
+  font-size: var(--text-sm);
+  line-height: 1.2;
+  cursor: help;
+}
+.condition-label.is-control .digest-word { font-weight: 500; color: var(--text-secondary); }
+.condition-studies { font-size: 11px; color: var(--text-secondary); }
 @media (prefers-reduced-motion: reduce) {
   .digest-term { transition: none; }
   .digest-term:active { transform: none; }

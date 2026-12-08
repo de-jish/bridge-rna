@@ -237,6 +237,22 @@ ENTRIES: dict[str, Entry] = {
             "if ratio < MIN_RATIO:",
             "continue"),),
     ),
+    "disease-labels": Entry(
+        "Disease labels",
+        ("How many matches come from samples whose GEO records name a disease "
+         "(cancer, neurodegeneration, metabolic, bowel inflammation, fibrosis, "
+         "infection) or a healthy control. Read from what submitters wrote, "
+         "not diagnoses; cell lines are left out.",
+         "\"9/100\" is 9 of the 100 matches. \"expected 2.8\" is what index "
+         "samples of the same tissues and species would give, so muscle is "
+         "compared with muscle.",
+         "Hand-checked precision: 0.82 to 1.00 for diseases, 0.74 to 0.86 for "
+         "controls. A label says nothing certain about one sample."),
+        (_x("bridge_rna/conditions.py",
+            "tissue, species = str(h.get(\"tissue\") or \"Unknown\"), str(h.get(\"species\") or \"\")",
+            "for c in range(1, len(LABEL_CODES)):",
+            "expected[c] += table.rate(tissue, species, c)"),),
+    ),
     "filter-retrieved-by": Entry(
         "Retrieved by",
         ("In a comparison, which cohort found each match: either, both, or "

@@ -93,12 +93,15 @@ def test_the_guide_and_the_explanations_live_on_the_shell_outside_both_slots():
     assert ids.index("app-header-slot") < ids.index("guide")
 
 
-def test_the_header_opens_the_guide_on_both_routes():
+def test_the_header_opens_the_welcome_card_on_both_routes():
+    """The header's button opens the welcome card, which opens the tour; the
+    tour has no opener of its own in the header any more."""
     import app as shell
 
     for route in shell.ROUTES:
         header = str(shell.header(route["key"]).to_plotly_json())
-        assert "data-guide-open" in header and "How it works" in header
+        assert "data-welcome-open" in header and "Getting started" in header
+        assert "data-guide-open" not in header
 
 
 def test_the_deploy_allowlist_carries_exactly_the_screenshots():
@@ -117,9 +120,15 @@ def test_the_deploy_allowlist_carries_exactly_the_screenshots():
 def test_the_scripts_own_what_changes_and_stop_moving_under_reduced_motion():
     css = (ROOT / "assets" / "03-help.css").read_text()
     reduced = css[css.index("@media (prefers-reduced-motion: reduce)"):]
-    for selector in (".info-popover", ".guide[open]", ".guide-slide"):
+    for selector in (".info-popover", ".guide[open]", ".guide-slide",
+                     ".welcome[open]", ".welcome-entry"):
         assert selector in reduced
     js = (ROOT / "assets" / "guide.js").read_text()
-    assert "showModal" in js and "localStorage" in js and "try" in js
+    assert "showModal" in js
+    # The first-visit rule moved to the welcome card with the auto-open.
+    assert "localStorage" not in js
+    welcome = (ROOT / "assets" / "welcome.js").read_text()
+    assert "showModal" in welcome and "localStorage" in welcome and "try" in welcome
+    assert "navigator.webdriver" in welcome
     pop = (ROOT / "assets" / "info-popover.js").read_text()
     assert "document.body.appendChild" in pop and "innerHTML" not in pop

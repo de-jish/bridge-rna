@@ -232,16 +232,3 @@ def build_guide() -> html.Dialog:
             ]),
         ],
     )
-
-
-def guide_button() -> html.Button:
-    """The header's "How it works". Opened by `assets/guide.js` through event
-    delegation, because the header is rebuilt on every route change."""
-    return html.Button(
-        type="button", className="app-guide-btn",
-        **{"data-guide-open": "", "aria-haspopup": "dialog"},
-        children=[
-            html.Span("?", className="app-guide-icon", **{"aria-hidden": "true"}),
-            html.Span("How it works", className="app-guide-text"),
-        ],
-    )

@@ -27,6 +27,7 @@ from bridge_rna import callbacks as rna_callbacks
 from bridge_rna import guide as rna_guide
 from bridge_rna import help as rna_help
 from bridge_rna import layout as rna_layout
+from bridge_rna import welcome as rna_welcome
 from bridge_rna.config import ROOT
 from bridge_rna.util import _format_count
 
@@ -85,7 +86,7 @@ def header(active: str) -> html.Header:
                         className="app-brand-text",
                         children=[
                             html.H1("Bridge RNA", className="app-title"),
-                            html.P("Compare mouse OSDR RNA-seq with ARCHS4",
+                            html.P("Find Earth experiments that resemble spaceflight samples",
                                    className="app-subtitle"),
                         ],
                     ),
@@ -106,26 +107,26 @@ def header(active: str) -> html.Header:
                 children=[
                     html.Div(
                         className="header-stat",
-                        title="Earth-based samples in the ARCHS4 embedding index",
+                        title="Public RNA-seq samples from GEO (via ARCHS4) that every search ranks",
                         children=[
                             html.Span(_format_count(rna_layout.ARCHS4_SAMPLE_COUNT),
                                       className="header-stat-value"),
-                            html.Span("ARCHS4 samples", className="header-stat-label"),
+                            html.Span("Earth samples (GEO)", className="header-stat-label"),
                         ],
                     ),
                     html.Div(className="header-stat-divider"),
                     html.Div(
                         className="header-stat",
-                        title="NASA OSDR samples the app can retrieve; they are also the OSDR points drawn on the map",
+                        title="NASA OSDR spaceflight samples you can search from; they are also the OSDR points drawn on the map",
                         children=[
                             html.Span(_format_count(rna_layout.ELIGIBLE_OSDR_COUNT),
                                       className="header-stat-value header-stat-value--accent"),
-                            html.Span("Retrievable OSDR samples", className="header-stat-label"),
+                            html.Span("Spaceflight samples (OSDR)", className="header-stat-label"),
                         ],
                     ),
                 ],
             ),
-            rna_guide.guide_button(),
+            rna_welcome.welcome_button(),
         ],
     )
 
@@ -225,6 +226,7 @@ def build_app() -> Dash:
                 # `assets/guide.js` own everything about them that changes.
                 rna_help.library(),
                 rna_guide.build_guide(),
+                rna_welcome.build_welcome(),
             ],
         )
 
