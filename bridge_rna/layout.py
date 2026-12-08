@@ -73,12 +73,15 @@ ELIGIBLE_OSDR_COUNT = _eligible_osdr_count(samples_df)
 
 
 def _initial_study() -> str:
-    """The study to open on, honouring a `/?q=<sample_id>` link on cold load.
+    """The study to open on, honouring `?q=<sample_id>` when the request has one.
 
-    Reads the request directly so a pasted or bookmarked deep link lands on the
-    right study without waiting for a callback. `flask.request` is absent when
-    Dash builds the layout outside a request (once, at startup, to validate the
-    callback graph), so the default study is the fallback.
+    In a browser it never does: Dash fetches the layout from `/_dash-layout`,
+    whose request carries no query string (measured 2026-12-08), so a deep
+    link opens on the default study and `callbacks.study_from_query_string`
+    moves it once `dcc.Location` publishes `search` on mount. This still
+    answers a layout built directly for a URL, as the tests do. `flask.request`
+    is absent when Dash builds the layout outside a request (once, at startup,
+    to validate the callback graph), so the default study is the fallback.
     """
     try:
         from urllib.parse import parse_qs

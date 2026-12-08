@@ -403,9 +403,10 @@ def register(app) -> None:
         analogs" link changes `url.search` without a page load, and this switches
         the study to match. It carries `prevent_initial_call` because firing on
         the initial load fought the study dropdown's own initialization and left
-        both dropdowns empty. The *cold-load* case - a pasted or bookmarked
-        `/?q=` - is handled instead by `layout._initial_study`, which reads the
-        request and picks the right study before any callback runs.
+        both dropdowns empty. It answers a *cold load* too - a pasted or
+        bookmarked `/?q=` - because `dcc.Location` publishes `search` once it
+        mounts, which `prevent_initial_call` does not suppress; the layout
+        itself never sees the query string (`layout._initial_study`).
         """
         sample_id = _requested_sample(search)
         if not sample_id:
