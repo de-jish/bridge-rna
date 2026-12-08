@@ -390,7 +390,7 @@ File: `outputs/test3_step2_words.csv` (top 25 per group).
   Traced after the fact (`outputs/test3_trace_words.csv`), 9 of its 12 flight-only series come from one pair, OSD-515 thymus, 2 from OSD-421 thymus and 1 from OSD-457 thymus; none comes from the strain-confounded OSD-289.
   "medullary" is the same signal (13 of 15 from OSD-515).
   Both OSD-515 and OSD-421 are among the thymus pairs whose arms overlap least (0.35), so this hypothesis carries the same caveat as OSD-714: it may be arm-specific processing as much as thymic biology.
-  "hsd", "sve" and "when" are each one series from four to six unrelated pairs, which is what a vocabulary-wide test produces by chance in common tokens.
+  "hsd", "sve" and "when" are each one series apiece from four or five unrelated pairs, which is what a vocabulary-wide test produces by chance in common tokens.
 
 Every word above is a hypothesis for a follow-up study, not a finding of this one.
 
