@@ -201,7 +201,7 @@ ENTRIES: dict[str, Entry] = {
          "source names, hinting at what the matches have in common. Each word "
          "counts once per study, since one study often describes all its "
          "samples the same way.",
-         "\"muscle 8/22 18x\": 8 of the 22 studies among your matches use "
+         "For example, \"muscle 8/22 18x\" means 8 of the 22 studies among your matches use "
          "\"muscle\", 18 times as many as 22 studies picked at random from the "
          "whole collection would. A word is listed only if at least 2 studies "
          "use it and it is at least 3 times as common as that.",
