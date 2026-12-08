@@ -1,0 +1,9 @@
+side,series,disuse_hits,example_title
+flight_only,GSE201133,23,6-2
+flight_only,GSE217576,3,RNA-seq denervation gastrocnemius 2 [DENV2]
+flight_only,GSE232348,6,PAX4 KO denervated 1
+flight_only,GSE233328,4,"Gastrocnemius muscle, myonectin-KO 2"
+flight_only,GSE137606,3,SN9
+flight_only,GSE111573,5,RNA-Muscle-Denerv-WT-rep1
+flight_only,GSE136627,3,WT_VEH_DEN_BC-29-EH99
+flight_only,GSE220152,3,"WT,muscle,den1"
