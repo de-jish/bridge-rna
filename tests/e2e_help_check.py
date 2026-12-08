@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
-"""Browser checks for the "i" explanations and the guided tour.
+"""Browser checks for the "i" explanations, the welcome card and the guided tour.
 
     /Users/josh/Bridge-RNA/.venv/bin/python tests/e2e_help_check.py [--port 8075] [--headed]
 
 Starts its own server. Each check prints PASS or FAIL and the script exits
 non-zero if any failed, like the other e2e suites. What it covers, and why a
 unit test cannot: the popover's focus and dismissal rules, a route change
-while one is open, the guide opening by itself only once a page has drawn
-(the map waits for its first figure), blocked storage, keyboard-only use,
+while one is open, the welcome card opening by itself only once a page has
+drawn (the map waits for its first figure), its four ways in and its guided
+example, the tour reached from it, blocked storage, keyboard-only use,
 reduced motion, and the phone header.
 
-The guide skips auto-open under automation (`navigator.webdriver`), so the
-first-visit checks pretend not to be automated.
+The welcome card skips auto-open under automation (`navigator.webdriver`),
+so the first-visit checks pretend not to be automated.
 Design: docs/help-and-guide.md.
 """
 from __future__ import annotations
@@ -29,7 +30,7 @@ sys.path.insert(0, str(REPO / "tests"))
 from guide_screenshots import start_server  # noqa: E402
 
 NOT_AUTOMATED = "Object.defineProperty(navigator, 'webdriver', {get: () => false});"
-SEEN = "try { localStorage.setItem('bridge-rna-guide-seen', 'x') } catch (e) {}"
+SEEN = "try { localStorage.setItem('bridge-rna-welcome-seen', 'x') } catch (e) {}"
 BLOCKED_STORAGE = """Object.defineProperty(window, 'localStorage', {
   get() { throw new DOMException('blocked', 'SecurityError'); } });"""
 
@@ -152,8 +153,20 @@ def checks_popover(ctx, base: str) -> None:
     page.close()
 
 
+def welcome_open(page) -> bool:
+    return page.evaluate("() => !!document.getElementById('welcome')?.open")
+
+
+def open_tour(page) -> None:
+    """The tour is reached through the welcome card, as a reader reaches it."""
+    page.locator(".app-guide-btn").click()
+    page.wait_for_function("() => document.getElementById('welcome')?.open", timeout=10_000)
+    page.locator("#welcome .welcome-tour").click()
+    page.wait_for_timeout(400)
+
+
 def checks_guide(browser, base: str) -> None:
-    print("\n== the guided tour ==", flush=True)
+    print("\n== the welcome card and the guided tour ==", flush=True)
 
     def context(*scripts, **kw):
         ctx = browser.new_context(viewport=kw.pop("viewport", {"width": 1440, "height": 900}), **kw)
@@ -167,28 +180,42 @@ def checks_guide(browser, base: str) -> None:
     page.goto(base + "/", wait_until="load")
     page.wait_for_selector("#results-panel", timeout=60_000)
     page.wait_for_timeout(2500)
-    check("an automated browser is not shown the tour", not guide_state(page)["open"])
+    check("an automated browser is not shown the welcome card or the tour",
+          not welcome_open(page) and not guide_state(page)["open"])
     ctx.close()
 
-    # First visit to the retrieval view.
+    # First visit to the retrieval view: the welcome card, not the tour.
     ctx = context(NOT_AUTOMATED)
     page = ctx.new_page()
     errors: list[str] = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.goto(base + "/", wait_until="load")
-    page.wait_for_function("() => document.getElementById('guide')?.open", timeout=40_000)
-    s = guide_state(page)
-    check("a first visit opens the tour at the chapter for the page",
-          s["chapter"] == "retrieve" and s["counter"].startswith("Step 1 of 12"), str(s))
-    loaded = page.evaluate("() => [...document.querySelectorAll('#guide img')].filter(i => i.getAttribute('src')).length")
-    check("only the current and next screenshots are fetched", loaded == 2, str(loaded))
-    focus = page.evaluate("() => document.activeElement.className")
-    check("focus starts on Next", "guide-next" in focus, focus)
+    page.wait_for_function("() => document.getElementById('welcome')?.open", timeout=40_000)
+    check("a first visit opens the welcome card, not the tour", not guide_state(page)["open"])
+    focus = page.evaluate("() => document.activeElement.id")
+    check("focus starts on the example", focus == "welcome-example", focus)
     inert = page.evaluate("""() => { const b = document.querySelector('#search-button');
       const r = b.getBoundingClientRect();
       const top = document.elementFromPoint(r.left + 5, r.top + 5);
       return !b.contains(top); }""")
     check("the page behind is covered", inert)
+    for _ in range(8):
+        page.keyboard.press("Tab")
+    inside = page.evaluate("() => document.getElementById('welcome').contains(document.activeElement)")
+    check("focus stays inside the welcome card", inside)
+    page.locator(".welcome-glossary summary").click()
+    terms = page.locator("#welcome .welcome-terms dt").count()
+    check("the glossary opens and lists its words", terms >= 6, str(terms))
+    page.locator("#welcome .welcome-tour").click()
+    page.wait_for_timeout(400)
+    s = guide_state(page)
+    check("Take the full tour opens the tour at the chapter for the page and closes the card",
+          s["open"] and not welcome_open(page) and s["chapter"] == "retrieve"
+          and s["counter"].startswith("Step 1 of 12"), str(s))
+    loaded = page.evaluate("() => [...document.querySelectorAll('#guide img')].filter(i => i.getAttribute('src')).length")
+    check("only the current and next screenshots are fetched", loaded == 2, str(loaded))
+    focus = page.evaluate("() => document.activeElement.className")
+    check("focus starts on Next", "guide-next" in focus, focus)
     page.keyboard.press("ArrowRight")
     check("ArrowRight moves on", guide_state(page)["counter"].startswith("Step 2 of 12"))
     page.keyboard.press("Tab")
@@ -205,27 +232,75 @@ def checks_guide(browser, base: str) -> None:
     page.wait_for_timeout(300)
     s = guide_state(page)
     focus = page.evaluate("() => document.activeElement.className")
-    check("Esc closes it and focus returns to How it works",
+    check("Esc closes it and focus returns to Getting started",
           not s["open"] and "app-guide-btn" in focus, focus)
     page.reload(wait_until="load")
     page.wait_for_selector("#results-panel", timeout=60_000)
     page.wait_for_timeout(3000)
-    check("it opens by itself only once", not guide_state(page)["open"])
+    check("the welcome card opens by itself only once", not welcome_open(page))
 
-    # The header button opens it from the map too, across a route change.
+    # The header button opens the card from the map too, across a route change.
     page.locator(".app-nav-item:has-text('Map')").click()
     page.wait_for_selector("#retrieval-group, [data-info='color-by']", timeout=120_000)
-    page.locator(".app-guide-btn").click()
-    page.wait_for_timeout(400)
+    open_tour(page)
     s = guide_state(page)
-    check("How it works opens the map chapter on the map", s["open"] and s["chapter"] == "map", str(s))
+    check("on the map the tour opens at the map chapter", s["open"] and s["chapter"] == "map", str(s))
     for _ in range(7):
         page.keyboard.press("ArrowRight")
     check("the last slide offers Done", page.locator("#guide .guide-next").inner_text().strip() == "Done")
     page.locator("#guide .guide-next").click()
     page.wait_for_timeout(300)
     check("Done closes it", not guide_state(page)["open"])
+
+    # The four ways in.
+    page.locator(".app-guide-btn").click()
+    page.locator("#welcome-upload").click()
+    page.wait_for_function("""() => document.getElementById('mode-tab-upload')
+      ?.getAttribute('aria-selected') === 'true'""", timeout=60_000)
+    check("Upload my own counts goes from the map to the Upload tab", not welcome_open(page))
+    page.locator(".app-guide-btn").click()
+    page.locator("#welcome-map").click()
+    page.wait_for_function("() => location.pathname.endsWith('/map')", timeout=30_000)
+    check("Explore the map goes to the map", not welcome_open(page))
+    page.locator(".app-guide-btn").click()
+    page.locator("#welcome-search").click()
+    page.wait_for_function("""() => location.pathname === '/' &&
+      document.getElementById('study-dropdown')?.contains(document.activeElement)""", timeout=60_000)
+    check("Search a spaceflight sample focuses the study picker", True)
     check("no page errors", not errors, "; ".join(errors[:3]))
+    ctx.close()
+
+    # The guided example runs a real search at 30 matches.
+    ctx = context(NOT_AUTOMATED)
+    page = ctx.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(base + "/", wait_until="load")
+    page.wait_for_function("() => document.getElementById('welcome')?.open", timeout=40_000)
+    page.locator("#welcome-example").click()
+    page.wait_for_function("() => document.querySelectorAll('#results-table-wrap tr.result-row').length >= 30",
+                           timeout=60_000)
+    # The digest is derived from the stored result after the table, so wait
+    # for it rather than reading it the moment the rows arrive.
+    try:
+        page.wait_for_function("() => document.querySelectorAll('#results-digest .digest-head').length === 2",
+                               timeout=20_000)
+    except Exception:
+        pass
+    state = page.evaluate("""() => ({ url: location.search, welcome: document.getElementById('welcome').open,
+      k: document.querySelector('#topk-input input, input#topk-input').value,
+      heads: [...document.querySelectorAll('#results-digest .digest-head .control-label')].map(n => n.textContent),
+      summary: document.getElementById('results-summary').textContent })""")
+    check("the example searches at 30 matches and leaves the card closed",
+          state["k"] == "30" and not state["welcome"] and "30 matches" in state["summary"], str(state))
+    check("the example drops example=1 from the address, so a reload does not search again",
+          "example" not in state["url"] and "q=" in state["url"], state["url"])
+    check("its result is described by shared terms and disease labels",
+          state["heads"] == ["Shared terms", "Disease labels"], str(state["heads"]))
+    page.locator(".results-reading summary").click()
+    lines = page.locator(".results-reading li").count()
+    check("How to read these results opens", lines == 4, str(lines))
+    check("no page errors on the example", not errors, "; ".join(errors[:3]))
     ctx.close()
 
     # A cold /map waits for its first figure.
@@ -233,10 +308,9 @@ def checks_guide(browser, base: str) -> None:
     page = ctx.new_page()
     page.goto(base + "/map", wait_until="load")
     t0 = time.time()
-    page.wait_for_function("() => document.getElementById('guide')?.open", timeout=60_000)
+    page.wait_for_function("() => document.getElementById('welcome')?.open", timeout=60_000)
     ready = page.evaluate("() => document.getElementById('map-skeleton').classList.contains('is-done')")
     check("on a cold /map it waits for the first figure", ready, f"{time.time() - t0:.1f}s")
-    check("and opens at the map chapter", guide_state(page)["chapter"] == "map")
     ctx.close()
 
     # Interacting first cancels it.
@@ -248,7 +322,7 @@ def checks_guide(browser, base: str) -> None:
     page.wait_for_function("() => document.getElementById('map-skeleton')?.classList.contains('is-done')",
                            timeout=120_000)
     page.wait_for_timeout(1500)
-    check("a reader who starts clicking first is not interrupted", not guide_state(page)["open"])
+    check("a reader who starts clicking first is not interrupted", not welcome_open(page))
     ctx.close()
 
     # Blocked storage: never opens by itself, still opens by hand, no errors.
@@ -259,10 +333,10 @@ def checks_guide(browser, base: str) -> None:
     page.goto(base + "/", wait_until="load")
     page.wait_for_selector("#results-panel", timeout=60_000)
     page.wait_for_timeout(3000)
-    check("with storage blocked it does not open by itself", not guide_state(page)["open"])
+    check("with storage blocked it does not open by itself", not welcome_open(page))
     page.locator(".app-guide-btn").click()
     page.wait_for_timeout(300)
-    check("with storage blocked it still opens by hand", guide_state(page)["open"])
+    check("with storage blocked it still opens by hand", welcome_open(page))
     check("with storage blocked there are no page errors", not errors, "; ".join(errors[:3]))
     ctx.close()
 
@@ -272,9 +346,12 @@ def checks_guide(browser, base: str) -> None:
     page.goto(base + "/", wait_until="load")
     page.wait_for_selector("#results-panel", timeout=60_000)
     page.locator(".app-guide-btn").click()
+    card = page.evaluate("() => getComputedStyle(document.getElementById('welcome')).animationName")
+    page.locator("#welcome .welcome-tour").click()
     anim = page.evaluate("""() => [getComputedStyle(document.getElementById('guide')).animationName,
       getComputedStyle(document.querySelector('#guide .guide-slide[data-current]')).animationName]""")
-    check("under reduced motion nothing animates", anim == ["none", "none"], str(anim))
+    check("under reduced motion nothing animates", anim == ["none", "none"] and card == "none",
+          f"{anim} {card}")
     ctx.close()
 
     # A very short window: the words scroll rather than being cut off.
@@ -282,7 +359,7 @@ def checks_guide(browser, base: str) -> None:
     page = ctx.new_page()
     page.goto(base + "/", wait_until="load")
     page.wait_for_selector("#results-panel", timeout=60_000)
-    page.locator(".app-guide-btn").click()
+    open_tour(page)
     for _ in range(7):
         page.keyboard.press("ArrowRight")
     page.wait_for_timeout(400)
@@ -305,6 +382,13 @@ def checks_guide(browser, base: str) -> None:
     check("on a phone the title stays on one line and nothing scrolls sideways",
           header["h"] < 30 and header["sw"] <= 375, str(header))
     page.locator(".app-guide-btn").tap()
+    page.wait_for_timeout(500)
+    box = page.locator("#welcome").bounding_box()
+    cols = page.evaluate("() => getComputedStyle(document.querySelector('.welcome-entries')).gridTemplateColumns.split(' ').length")
+    check("on a phone the welcome card fits the screen in one column",
+          welcome_open(page) and box["width"] <= 375 and box["height"] <= 812 and cols == 1,
+          f"{box} cols={cols}")
+    page.locator("#welcome .welcome-tour").tap()
     page.wait_for_timeout(500)
     box = page.locator("#guide").bounding_box()
     check("on a phone the tour fits the screen",

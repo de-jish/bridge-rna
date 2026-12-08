@@ -46,20 +46,21 @@ CHAPTERS: tuple[Chapter, ...] = (
     Chapter("retrieve", "Sample to map", "/", (
         Slide("retrieve-01-sample",
               "Pick a spaceflight sample",
-              "Choose an OSDR study, then one of its samples. All 2,108 "
-              "searchable samples have their embeddings computed in advance, "
-              "so a search takes about a second.",
+              "Choose a spaceflight study from NASA's Open Science Data "
+              "Repository (OSDR), then one of its samples. All 2,108 searchable "
+              "samples are prepared in advance, so a search takes about a second.",
               "The search panel with an OSDR study and sample chosen."),
         Slide("retrieve-02-search",
               "Choose how many matches, then search",
-              "Ask for anywhere from 3 to 1,000 of the closest GEO samples. "
-              "Search compares your sample against all 940,455 of them, ranked "
-              "by whitened similarity unless you pick Plain cosine.",
+              "Ask for 3 to 1,000 of the closest Earth samples. Search compares "
+              "your sample's overall gene activity with all 940,455 public "
+              "samples in GEO and ranks them by similarity.",
               "The number-of-matches control and the Search button."),
         Slide("retrieve-03-table",
               "Read the ranked matches",
-              "Each row is a GEO sample, ranked by how similar its embedding is "
-              "to yours. Rank 1 is the closest of all 940,455.",
+              "Each row is a public GEO sample whose gene activity resembles "
+              "yours; rank 1 is the closest of all 940,455. Shared terms and "
+              "Disease labels above the table say what the matches have in common.",
               "The matches table with rank, score, GSM, series and tissue "
               "columns."),
         Slide("retrieve-04-filter",
