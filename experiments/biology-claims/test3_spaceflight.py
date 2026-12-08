@@ -251,13 +251,18 @@ def hits(scoring: str, Q: np.ndarray, vecs, rescan: bool) -> np.ndarray:
 
 # --- Statistic ---------------------------------------------------------------------------
 
-def arm_shares(hit_rows: np.ndarray, ann: dict, excl: str) -> tuple[np.ndarray, dict]:
-    """shares[k_i, term_j] and the kept rows for one arm."""
+def _kept(hit_rows: np.ndarray, ann: dict, excl: str) -> np.ndarray:
+    """Hit rows in rank order after the series exclusions."""
     sc = ann["series_code"][hit_rows]
     bad = ann["osdr_series"][sc]
     if excl == "primary":
         bad = bad | ann["sf_series"][sc]
-    kept = hit_rows[~bad]
+    return hit_rows[~bad]
+
+
+def arm_shares(hit_rows: np.ndarray, ann: dict, excl: str) -> tuple[np.ndarray, dict]:
+    """shares[k_i, term_j] and the kept rows for one arm."""
+    kept = _kept(hit_rows, ann, excl)
     out = np.full((len(KS), len(TERM_NAMES)), np.nan)
     short = len(kept) < max(KS)
     for i, k in enumerate(KS):
@@ -322,11 +327,24 @@ def main() -> int:
                                rule=b["rule"], permutations=len(b["draws"])))
     pd.DataFrame(block_rows).to_csv(C.OUT / "test3_blocks.csv", index=False)
 
-    pair_rows, comb_rows, guard_rows = [], [], []
+    pair_rows, comb_rows, guard_rows, overlap_rows = [], [], [], []
     obs_shares = {}
     for scoring in SCORINGS:
         C.check_disk()
         H = hits(scoring, Q, vecs, args.rescan)
+        for p in pairs:                                            # descriptive overlap
+            sel = (index.pair == p["pair"]) & (index.draw == "obs")
+            fq = index.index[sel & (index.arm == "flight")][0]
+            gq = index.index[sel & (index.arm == "ground")][0]
+            row = dict(scoring=scoring, pair=p["pair"], groups=";".join(p["groups"]),
+                       flight_n=len(p["flight"]), ground_n=len(p["ground"]))
+            for excl in EXCLUSIONS:
+                kf = _kept(H[fq], ann, excl)
+                kg = _kept(H[gq], ann, excl)
+                for k in KS:
+                    a_, b_ = set(kf[:k].tolist()), set(kg[:k].tolist())
+                    row[f"jaccard_{excl}_k{k}"] = len(a_ & b_) / len(a_ | b_)
+            overlap_rows.append(row)
         for excl in EXCLUSIONS:
             sh = shares_table(index, H, ann, excl)                 # (nq, k, term)
             obs_shares[(scoring, excl)] = sh
@@ -408,6 +426,7 @@ def main() -> int:
     P.to_csv(C.OUT / "test3_pairs.csv", index=False, float_format="%.4f")
     CB.to_csv(C.OUT / "test3_combined.csv", index=False, float_format="%.4f")
     pd.DataFrame(guard_rows).to_csv(C.OUT / "test3_guards.csv", index=False, float_format="%.4f")
+    pd.DataFrame(overlap_rows).to_csv(C.OUT / "test3_overlap.csv", index=False, float_format="%.4f")
 
     passed = bool(((CB.holm_p < 0.05) & (CB.stat > 0) & prim).any())
     spec = specificity(pairs, index, obs_shares, ann, scoring=S.WHITENED)
@@ -429,7 +448,7 @@ def coverage(ann: dict) -> dict:
     """Mouse ARCHS4 series in the muscle and bone tissue buckets matching each term set."""
     lab = C.corpus_labels()
     out = {}
-    for bucket in ("Skeletal muscle", "Bone", "Bone marrow"):
+    for bucket in ("Skeletal muscle", "Bone / cartilage", "Bone marrow"):
         rows = np.flatnonzero((lab.tissue.to_numpy() == bucket) & (lab.species.to_numpy() == "mouse"))
         if not len(rows):
             out[bucket] = "no such bucket"
