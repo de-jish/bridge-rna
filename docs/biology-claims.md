@@ -5,7 +5,7 @@ The setting is mouse OSDR spaceflight queries and ARCHS4 samples, scored against
 Each claim is measured against a null.
 The BRIDGE benchmarks make related claims about the model on GTEx and TCGA; those numbers do not transfer here, which is why this was measured (`docs/benchmark-integration.md`).
 
-Status: **Test 2 run; Test 3 running.**
+Status: **both tests run (2026-12-08).**
 Everything above the results section was written and committed before the result it governs was read, except where a paragraph says otherwise.
 The label rules were changed once, before any scan, on the evidence of a first audit.
 Both versions and both audits are reported below.
@@ -24,6 +24,7 @@ All commands run from the repository root with the shared venv, and none of them
 /Users/josh/Bridge-RNA/.venv/bin/python experiments/biology-claims/test2_disease.py           # Test 2, about 30 minutes
 /Users/josh/Bridge-RNA/.venv/bin/python experiments/biology-claims/test3_spaceflight.py --plan  # Test 3 permutation blocks
 /Users/josh/Bridge-RNA/.venv/bin/python experiments/biology-claims/test3_spaceflight.py       # Test 3, about an hour
+/Users/josh/Bridge-RNA/.venv/bin/python experiments/biology-claims/test3_step2.py             # Test 3 step 2 and leave-one-block-out, about 20 minutes
 ```
 
 Neighbour and hit lists are cached in `experiments/biology-claims/.cache/` (git-ignored); every number in this document is in `experiments/biology-claims/outputs/`.
@@ -301,4 +302,105 @@ It is a statement about the embedding's neighbourhoods in this index, not a diag
 
 ### Test 3 results
 
-Running.
+Run on 2026-12-08: 78 pairs in 33 permutation blocks, 200 re-pooled and re-retrieved permutations per block (all labellings where there were fewer), 29,376 pooled queries, combined nulls from 10,000 Monte Carlo draws.
+No arm was left with fewer than 1,000 hits after exclusions in any analysis.
+The spaceflight-wording rule excluded 25 GEO series; the accession rule found 219 OSDR samples in 4 GEO series, all four already among those 25.
+Files: `outputs/test3_combined.csv`, `outputs/test3_pairs.csv`, `outputs/test3_blocks.csv`, `outputs/test3_guards.csv`, `outputs/test3_specificity.csv`, `outputs/test3_overlap.csv`, `outputs/test3_summary.json`.
+
+**Coverage, counted before testing.**
+Of 864 mouse skeletal-muscle series in ARCHS4, 23 carry disuse wording, 7 atrophy wording and 71 aging wording.
+Of 279 bone and cartilage series, **1** carries bone-loss wording, and of 1,943 bone marrow series, 5 do.
+So the bone test was nearly empty before it ran: a null there says the index has almost no bone-loss studies to find, not that flight bone fails to find them.
+
+#### Step 1, the ten primary tests
+
+Whitened scoring, spaceflight-wording series excluded.
+The statistic is the flight-minus-ground hit-series share, combined as the mean over blocks of the mean over pairs.
+
+| Group | Term set | k | Pairs (blocks) | Statistic | Null mean | Null 95th percentile | p | Holm p | Pairs positive |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| muscle | disuse | 100 | 13 (5) | -0.0012 | -0.0001 | 0.0059 | 0.61 | 1 | 3 |
+| muscle | disuse | 1,000 | 13 (5) | **+0.0135** | 0.0001 | 0.0055 | **0.0003** | **0.003** | 7 |
+| muscle | atrophy | 100 | 13 (5) | +0.0047 | 0.0001 | 0.0050 | 0.064 | 0.58 | 1 |
+| muscle | atrophy | 1,000 | 13 (5) | -0.0017 | 0.0000 | 0.0026 | 0.87 | 1 | 4 |
+| muscle | aging | 100 | 13 (5) | +0.0085 | 0.0001 | 0.0132 | 0.13 | 1 | 5 |
+| muscle | aging | 1,000 | 13 (5) | -0.0006 | -0.0003 | 0.0099 | 0.52 | 1 | 5 |
+| bone | bone | 100 | 3 (3) | 0 | 0 | 0 | 1 | 1 | 0 |
+| bone | bone | 1,000 | 3 (3) | 0 | -0.0001 | 0.0015 | 0.53 | 1 | 0 |
+| all | radiation | 100 | 78 (33) | -0.0001 | 0.0000 | 0.0023 | 0.53 | 1 | 4 |
+| all | radiation | 1,000 | 78 (33) | -0.0006 | 0.0000 | 0.0005 | 0.97 | 1 | 12 |
+
+One of ten primary tests passes: muscle disuse at k = 1,000.
+By the pre-registered rule, step 1 passes and step 2 runs.
+The effect is small in absolute terms: about 1.4 percentage points more of a flight arm's distinct hit series contain a disuse-worded sample than of the ground arm's.
+
+**What carries the one pass.**
+Per pair (k = 1,000, whitened), the largest effect is OSD-714 soleus (+0.058, flight 8.2% of hit series against ground 2.4%, p 0.005), then OSD-666 quadriceps (+0.018, p 0.03), OSD-576 tibialis anterior (+0.014, p 0.06), OSD-104 soleus (+0.011, p 0.005), OSD-665 EDL (+0.011, p 0.12) and OSD-401 (+0.009, p 0.13); OSD-770 soleus is the most negative (-0.020), and four RR-1 pairs are negative.
+Leaving one block out at a time (post hoc, added after step 1 was read; `test3_step2.py`, `outputs/test3_lobo.csv`):
+
+| Block left out | Blocks | Statistic | p |
+| --- | --- | --- | --- |
+| none | 5 | 0.0135 | 0.0002 |
+| RR-1 (OSD-99, 101, 103, 104, 105, 419) | 4 | 0.0182 | 0.0001 |
+| OSD-326 | 4 | 0.0169 | 0.0001 |
+| OSD-401 | 4 | 0.0146 | 0.0007 |
+| RR-23 (OSD-576, 665, 666, 770) | 4 | 0.0155 | 0.0008 |
+| **OSD-714 soleus** | 4 | **0.0024** | **0.18** |
+
+**The pass rests on one study.**
+Without OSD-714 the combined statistic falls from 0.0135 to 0.0024 and is no longer significant.
+OSD-714's flight arm reaches nine denervation or sciatic-transection series that its ground arm does not, and none the other way; the matched hit samples are mostly not those studies' controls (82 samples without control wording against 3 control-like samples in the flight arm's disuse-matching hits).
+Soleus is the muscle that atrophies most in unloading, so this is the biologically expected place for a signal to appear, but one study is one study.
+
+**Robustness checks** (cannot rescue or sink the primary result, reported for completeness):
+
+- **Plain cosine:** nothing passes; muscle disuse at k = 1,000 is -0.0016 (p 0.75), and the best primary-family p is 0.15 (muscle disuse at k = 100).
+  The one signal exists only under the whitened scoring the app uses by default.
+- **k = 100:** muscle disuse is -0.0012 (p 0.61); the effect appears only in the deeper top 1,000.
+- **Spaceflight series kept:** muscle disuse at k = 1,000 is unchanged (+0.0135, p 0.0001); radiation stays null (p 0.53 and 0.98).
+- **Pre-registered exclusion only (1e-6 rule, which excludes nothing):** muscle disuse is unchanged (p 0.0002), and radiation at k = 100 becomes positive (+0.0021, p 0.022; 0.0075 without the confounded pairs).
+  With the accession-based correction that excludes OSDR's own GEO copies, the same analysis gives p 0.53, so the k = 100 radiation signal under the pre-registered rule is most plausibly flight arms matching their own or sibling OSDR deposits in GEO, which carry radiation wording; it is not counted as evidence.
+- **Confounded pairs:** radiation without OSD-288 and OSD-289 is +0.0017 (p 0.14) at k = 100 and -0.0005 (p 0.96) at k = 1,000.
+
+**Guards.**
+
+- **Specificity.** Among 30 random words whose hit-series coverage is within 25% of the disuse set's, the disuse set's combined statistic at k = 1,000 ranks at the 100th percentile (none of the 30 is higher).
+  Only 30 words met the coverage band, so this bounds the specificity coarsely: it says disuse is the top of a small comparison set, not that it is the top 1%.
+- **Transcriptome concentration.** Across the 13 muscle pairs, the flight-minus-ground difference in mean raw member norm correlates with the disuse statistic at Spearman -0.39 (k = 1,000), so a flight arm's higher concentration does not explain a higher disuse share.
+  For radiation over 78 pairs the correlations are 0.18 and -0.06.
+- **Arm size.** The size difference correlates at 0.31 with the k = 1,000 disuse statistic and -0.77 with the k = 100 one, over 13 pairs; the permutation keeps arm sizes, so this is a description of the pairs, not a bias in the null.
+- **The two arms mostly retrieve the same samples.** The median Jaccard overlap between a pair's flight and ground hits is 0.80 at k = 1,000 and 0.63 at k = 100 under whitening (0.74 and 0.50 under plain cosine).
+  The flight-ground difference this test can see lives in the remaining fifth of each list.
+
+#### Step 2, flight-only against ground-only words (hypotheses)
+
+For each group, every GEO word (the app's digest tokenizer over title, source name and characteristics) present in at least 5 flight-only or ground-only hit series was scored by the flight-only share minus the ground-only share, combined over pairs as in step 1, with a p-value from the same 200 re-retrievals per block (20,000 Monte Carlo draws) and Benjamini-Hochberg q within each group.
+Whitened scoring, primary exclusions, k = 1,000.
+File: `outputs/test3_step2_words.csv` (top 25 per group).
+
+- **Muscle (98 words tested):** no word reaches q < 0.9.
+  The top words by p are "none", "edl", "mdx", "mtm1", "fvb" and "denervation" (6 flight-only series, 0 ground-only, p 0.13); they are muscle-disease and genotype words with no multiple-testing support.
+- **Bone (19 words tested):** "marrow" has the lowest p (25 flight-only series against 5, p 0.008, q 0.15); nothing reaches q < 0.05.
+- **All pairs (778 words tested):** four words reach q < 0.05: "when" (q 0.019), "mtec" (12 flight-only series, 0 ground-only, q 0.019), "hsd" (q 0.039) and "sve" (q 0.049); "medullary" follows at 15 against 0 (q 0.36).
+  Two of the four are not biology ("when" is a function word; "hsd" and "sve" are most likely strain or vendor tokens, such as Hsd for Envigo stocks).
+  The one with a biological reading is **mTEC (medullary thymic epithelial cells)**: flight arms reach mTEC series that ground arms never do.
+  Which pairs contribute it was not traced; the thymus pairs (OSD-244, 289, 421, 457, 515) are the obvious candidates, and the thymus is known to involute in spaceflight.
+
+Every word above is a hypothesis for a follow-up study, not a finding of this one.
+
+#### Test 3 verdict
+
+Step 1 passed by its pre-registered rule, on a single test out of ten, and that pass does not survive leaving out one study.
+The sentence the evidence allows is narrow:
+
+> In one soleus spaceflight study, Bridge RNA's whitened matches for the flight animals reach Earth hindlimb-unloading and denervation studies that the ground animals' matches do not, consistent with known spaceflight muscle disuse; across 13 muscle pairs the effect is small (1.4 percentage points of hit series) and disappears without that study, and bone and radiation show nothing.
+
+The general sentence, "spaceflight queries find the Earth biology spaceflight is known to cause", **cannot be said**, for four reasons:
+
+- Only one of ten primary tests passed, it is carried by OSD-714, and it vanishes under plain cosine and at k = 100.
+- Radiation, which reaches every tissue and has 78 pairs, is flat (p 0.53 and 0.97).
+- Bone could not be tested: ARCHS4 holds one bone-loss-worded bone series, so the null is uninformative rather than negative.
+- A flight arm and its ground arm share about 80% of their top 1,000 matches, so the index sees mostly tissue and study, and only a thin margin of flight-specific signal.
+
+The term sets match how GEO studies describe themselves, not what their samples are; a disuse study's controls carry the same wording as its unloaded animals.
+For OSD-714 the matched samples were mostly not labelled as controls, which is the stronger reading, but this was checked by hand for one study and not built into the statistic.
