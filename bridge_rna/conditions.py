@@ -332,6 +332,10 @@ AUDITED_PRECISION = {"tumor": 0.96, "neurodegeneration": 0.92, "metabolic": 0.98
                      "control": "0.74 to 0.86"}
 
 
+# Every stored code that is a label; code 0 means no label.
+LABELS = range(1, len(LABEL_CODES))
+
+
 def code_for(family: str | None, state: str | None) -> int:
     """The stored code for one (family, state) label."""
     if family == "culture":
@@ -366,9 +370,12 @@ class ConditionTable:
         return 0 <= row < len(self.codes)
 
     def code(self, row: int) -> int:
-        if self.holds(row):
-            return int(self.codes[row])
-        return 0
+        """The stored code, or 0 for a row not held or a code this build does
+        not know (a foreign or newer artifact must not take the table down)."""
+        if not self.holds(row):
+            return 0
+        code = int(self.codes[row])
+        return code if 0 < code < len(LABEL_CODES) else 0
 
     def rate(self, tissue: str, species: str, code: int) -> float:
         return float(self.rates.get((tissue, species), {}).get(code, 0.0))
@@ -432,11 +439,8 @@ def describe(hits: Sequence[Mapping[str, Any]] | None,
     # label is unknown, so it is left out of both the count and the total.
     placed = []
     for h in hits:
-        try:
-            row = int(h.get("archs4_index"))
-        except (TypeError, ValueError, OverflowError):
-            continue
-        if table.holds(row):
+        row = _row_of(table, h.get("archs4_index"))
+        if row is not None:
             placed.append((row, h))
     if not placed:
         return {"status": "unplaced", "total": 0, "labels": [], "unplaced": len(hits)}
@@ -451,10 +455,10 @@ def describe(hits: Sequence[Mapping[str, Any]] | None,
         tissue, species = str(h.get("tissue") or "Unknown"), str(h.get("species") or "")
         # Each match adds how often each label occurs among all index
         # samples of its own tissue and species.
-        for label in range(1, len(LABEL_CODES)):
+        for label in LABELS:
             expected[label] += table.rate(tissue, species, label)
     labels = []
-    for c in range(1, len(LABEL_CODES)):
+    for c in LABELS:
         if LABEL_CODES[c] == "culture" or not counts[c]:
             continue
         exp = expected[c]
@@ -473,16 +477,32 @@ def describe(hits: Sequence[Mapping[str, Any]] | None,
 def describe_all(payload: Mapping[str, Any] | None,
                  table: ConditionTable | None = None,
                  *, load: bool = True) -> list[dict[str, Any]]:
-    """One description per result set in a hits-store payload."""
-    from .digest import hits_of
+    """The description of the rows the match table shows, as a one-item list.
+
+    It counts `results.build_results`' own rows, so a comparison is counted
+    once over its merged table (a shared match once) and every label's count
+    is exactly what the Disease label filter keeps when it is pressed. Counting
+    each cohort apart would print numbers no filter can reproduce, because the
+    table has no "retrieved by A, shared included" filter.
+    """
+    from . import results as R
 
     if table is None and load:
         table = load_table()
-    hits_a, hits_b = hits_of(payload)
-    out = [describe(hits_a, table)]
-    if isinstance(payload, Mapping) and isinstance(payload.get("comparison"), Mapping):
-        out.append(describe(hits_b, table))
-    return out
+    built = R.build_results(payload, reference_count=0) if isinstance(payload, Mapping) else None
+    return [describe((built or {}).get("rows") or [], table)]
+
+
+def _row_of(table: ConditionTable, archs4_index: Any) -> int | None:
+    """The index row a match is looked up by, or None when it has none the
+    table holds. One rule for counting and for filtering: a bool is not a row."""
+    if archs4_index is None or isinstance(archs4_index, bool):
+        return None
+    try:
+        row = int(archs4_index)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return row if table.holds(row) else None
 
 
 def row_label(table: ConditionTable | None, archs4_index: Any) -> str:
@@ -494,11 +514,8 @@ def row_label(table: ConditionTable | None, archs4_index: Any) -> str:
     """
     if table is None:
         return ""
-    try:
-        row = int(archs4_index)
-    except (TypeError, ValueError, OverflowError):
-        return ""
-    if isinstance(archs4_index, bool) or not table.holds(row):
+    row = _row_of(table, archs4_index)
+    if row is None:
         return ""
     code = table.code(row)
     if not code or LABEL_CODES[code] == "culture":
@@ -509,11 +526,12 @@ def row_label(table: ConditionTable | None, archs4_index: Any) -> str:
 def label_title(label: Mapping[str, Any], total: int) -> str:
     """The hover text for one label: every number behind it, in plain words."""
     noun = "study" if label["series"] == 1 else "studies"
-    return (f"{label['count']} of your {total} matches come from samples whose GEO "
-            f"description says \"{label['name']}\", from {label['series']} {noun}. "
-            f"Random samples of the same tissues and species would give about "
-            f"{label['expected']:.1f}. This is what submitters wrote, not a diagnosis. "
-            "Press to show these matches; the Series column names their studies.")
+    return (f"{label['count']} of your {total} matches, from {label['series']} {noun}, "
+            f"have GEO descriptions that our keyword rules file under "
+            f"\"{label['name']}\". Random samples of the same tissues and species "
+            f"would give about {label['expected']:.1f}. It describes what submitters "
+            "wrote, not a diagnosis. Press to show only these matches; the Series "
+            "column names their studies.")
 
 
 def message(description: Mapping[str, Any]) -> str:

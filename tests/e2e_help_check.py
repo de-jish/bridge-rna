@@ -307,6 +307,54 @@ def checks_guide(browser, base: str) -> None:
     check("with storage blocked there are no page errors", not errors, "; ".join(errors[:3]))
     ctx.close()
 
+    # A tour opened by hand before the page finished drawing counts as seen:
+    # the click used to cancel the timer that was the only thing recording it.
+    ctx = context(NOT_AUTOMATED)
+    page = ctx.new_page()
+    page.goto(base + "/map", wait_until="load")
+    page.wait_for_selector(".app-guide-btn", timeout=60_000)
+    page.locator(".app-guide-btn").click()
+    page.wait_for_timeout(300)
+    check("on a first visit the tour opens by hand before the map has drawn",
+          guide_state(page)["open"])
+    page.keyboard.press("Escape")
+    page.wait_for_function("() => document.getElementById('map-skeleton')?.classList.contains('is-done')",
+                           timeout=120_000)
+    page.reload(wait_until="load")
+    page.wait_for_function("() => document.getElementById('map-skeleton')?.classList.contains('is-done')",
+                           timeout=120_000)
+    page.wait_for_timeout(1500)
+    check("and after a reload it does not open again by itself", not guide_state(page)["open"])
+
+    # A second tab resumes from the newest place, not the one it loaded with.
+    other = ctx.new_page()
+    other.goto(base + "/", wait_until="load")
+    other.wait_for_selector("#results-panel", timeout=60_000)
+    page.locator(".app-guide-btn").click()
+    page.wait_for_timeout(300)
+    page.locator("#guide .guide-next").focus()
+    for _ in range(3):
+        page.keyboard.press("ArrowRight")
+    moved_to = guide_state(page)["counter"]
+    page.keyboard.press("Escape")
+    other.locator(".app-guide-btn").click()
+    other.wait_for_timeout(300)
+    check("a tab opened earlier resumes where another tab left the tour",
+          guide_state(other)["counter"] == moved_to, f"{guide_state(other)['counter']} vs {moved_to}")
+    ctx.close()
+
+    # A shared example link is a request to see a result: the tour does not
+    # cover it, even on a first visit.
+    ctx = context(NOT_AUTOMATED)
+    page = ctx.new_page()
+    page.goto(base + "/?q=OSD-714%7CDRS284033&k=30&example=1", wait_until="load")
+    page.wait_for_function("() => document.querySelectorAll('#results-table-wrap tr.result-row').length >= 30",
+                           timeout=60_000)
+    page.wait_for_timeout(1500)
+    check("a first visit by an example link runs it without opening the tour",
+          not guide_state(page)["open"])
+    ctx.close()
+
     # The guided example under the empty table runs a real search at 30 matches.
     ctx = context(SEEN)
     page = ctx.new_page()

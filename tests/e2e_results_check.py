@@ -312,6 +312,19 @@ def run_checks(page, c: Checks, base: str, console_errors: list[str]) -> None:
         page.locator("#filter-clear").click()
         settle(page)
         c.ok(summary(page).startswith("1,000 matches for"), "Clear filters clears a label too")
+    if labels.count() >= 2:
+        # A second press replaces the first, so the table again holds exactly
+        # what the pressed button counted.
+        first, second = labels.nth(0), labels.nth(1)
+        expect = int(second.locator(".condition-count").inner_text().split("/")[0])
+        first.click()
+        settle(page)
+        digest.locator(".condition-label").nth(1).click()
+        settle(page)
+        c.ok(summary(page).startswith(f"{expect:,} of 1,000"),
+             f"pressing a second label shows only its {expect} matches ({summary(page)!r})")
+        page.locator("#filter-clear").click()
+        settle(page)
 
     print("\n[paging and sorting]")
     page.locator("#results-next").click()
@@ -581,6 +594,22 @@ def run_checks(page, c: Checks, base: str, console_errors: list[str]) -> None:
     both_b = ranks(page, headers.index("Rank B"))
     c.ok(len(both_a) == len(both_b) > 0, "Both keeps rows ranked by both cohorts")
     shot(page, "05-comparison-both")
+    page.locator("#filter-retrieved-by").get_by_text("Either", exact=True).click()
+    settle(page)
+    # A comparison's labels are counted once over its merged table, so a
+    # label's count is what its button shows, shared matches included.
+    merged = page.locator("#results-digest .condition-label")
+    c.ok(page.locator("#results-digest .digest-rows").last.locator(".digest-row").count() == 1,
+         "a comparison draws one row of disease labels, for the merged table")
+    if merged.count():
+        count, total = merged.first.locator(".condition-count").inner_text().split("/")
+        merged.first.click()
+        settle(page)
+        c.ok(summary(page).startswith(f"{int(count):,} of {int(total):,}"),
+             f"a comparison's label shows exactly the {count} matches it counted "
+             f"({summary(page)!r})")
+        page.locator("#filter-clear").click()
+        settle(page)
     # The retrieved-by options carry cohort names, which pushed the page
     # sideways at narrow widths until they were allowed to wrap.
     for width in (900, 390, 320):

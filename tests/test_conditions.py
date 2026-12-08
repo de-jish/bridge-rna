@@ -126,12 +126,34 @@ def test_describe_says_when_it_cannot_answer():
     assert "None of these matches" in C.message(d)
 
 
-def test_describe_all_covers_both_arms_of_a_comparison():
-    hit = {"archs4_index": 0, "gse": "GSE1", "tissue": "Liver", "species": "Mus musculus"}
-    payload = {"hits": [hit], "comparison": {"hits_b": [hit, hit]}}
+def test_a_comparison_is_counted_once_over_its_merged_table():
+    """Each cohort counted apart printed numbers no filter can reproduce: with
+    a shared match, either arm said 2 and its button showed 3 rows."""
+    from bridge_rna import results as R
+
+    def hit(i):
+        return {"gsm": f"GSM{i}", "archs4_index": i, "gse": f"GSE{i}",
+                "tissue": "Liver", "species": "Mus musculus"}
+    # Rows 0 and 1 are tumor in _table(); 0 is shared, 1 only in B, 2 only in A.
+    payload = {"hits": [hit(0), hit(2)], "comparison": {"hits_b": [hit(0), hit(1)]}}
     out = C.describe_all(payload, _table(), load=False)
-    assert [d["total"] for d in out] == [1, 2]
-    assert len(C.describe_all({"hits": [hit]}, _table(), load=False)) == 1
+    assert len(out) == 1
+    assert out[0]["total"] == 3
+    cancer = next(d for d in out[0]["labels"] if d["name"] == "Cancer")
+    built = R.build_results(payload, reference_count=0)
+    for row in built["rows"]:
+        row["condition"] = C.row_label(_table(), row["archs4_index"])
+    shown = R.apply_filters(built["rows"], {"condition": ["Cancer"]})
+    assert cancer["count"] == len(shown) == 2
+
+
+def test_a_malformed_row_or_code_is_unknown_on_both_sides():
+    table = _table()
+    table.codes[3] = 99  # a code this build does not know
+    hits = [{"gsm": "GSMx", "archs4_index": True}, {"gsm": "GSMy", "archs4_index": 3}]
+    described = C.describe(hits, table)
+    assert described["labels"] == []
+    assert C.row_label(table, True) == "" and C.row_label(table, 3) == ""
 
 
 def test_the_hover_says_it_describes_wording_not_a_diagnosis():
@@ -291,8 +313,11 @@ def test_a_label_is_a_button_that_toggles_the_filter():
     assert found["Cancer"].to_plotly_json()["props"]["aria-pressed"] == "true"
     assert "is-active" in found["Cancer"].className
     assert found["Healthy or control"].to_plotly_json()["props"]["aria-pressed"] == "false"
-    assert "Press to show these matches" in found["Cancer"].title
+    assert "Press to show only these matches" in found["Cancer"].title
+    # A press shows exactly that label's matches, so it replaces the choice;
+    # pressing the label that is the whole filter clears it.
     assert V.toggle_condition([], "Cancer") == ["Cancer"]
-    assert V.toggle_condition(["Cancer", "Infection"], "Cancer") == ["Infection"]
-    assert V.toggle_condition("Infection", "Cancer") == ["Infection", "Cancer"]
+    assert V.toggle_condition(["Cancer"], "Cancer") == []
+    assert V.toggle_condition(["Cancer", "Infection"], "Cancer") == ["Cancer"]
+    assert V.toggle_condition("Infection", "Cancer") == ["Cancer"]
     assert V.toggle_condition(None, "") is no_update

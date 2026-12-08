@@ -47,18 +47,24 @@
   // Where the reader is in each chapter, and the chapter they were last on.
   var place = { chapter: null, slides: {} };
 
+  // Read on every open, not once per page: another tab may have moved on
+  // since this one loaded, and resuming from a stale copy would save it over
+  // the newer place. Only a store that cannot be read keeps the memory copy.
   function readPlace() {
+    var fresh = { chapter: null, slides: {} };
     try {
       var saved = JSON.parse(window.localStorage.getItem(POSITION) || "null");
-      if (!saved || typeof saved !== "object") return;
-      if (typeof saved.chapter === "string") place.chapter = saved.chapter;
-      if (saved.slides && typeof saved.slides === "object") {
-        for (var key in saved.slides) {
-          var n = saved.slides[key];
-          if (typeof n === "number" && n >= 0 && n % 1 === 0) place.slides[key] = n;
+      if (saved && typeof saved === "object") {
+        if (typeof saved.chapter === "string") fresh.chapter = saved.chapter;
+        if (saved.slides && typeof saved.slides === "object") {
+          for (var key in saved.slides) {
+            var n = saved.slides[key];
+            if (typeof n === "number" && n >= 0 && n % 1 === 0) fresh.slides[key] = n;
+          }
         }
       }
-    } catch (e) { /* nothing saved, or nothing readable: start at the top */ }
+    } catch (e) { return; /* blocked or unreadable: keep what this page holds */ }
+    place = fresh;
   }
 
   function savePlace() {
@@ -150,10 +156,14 @@
   function open(key) {
     var d = dialog();
     if (!d || d.open) return false;
+    readPlace();
     var resume = place.chapter && hasChapter(place.chapter) ? place.chapter : null;
     selectChapter(key || resume || chapterForPath(), false);
     try { d.showModal(); } catch (e) { return false; }
     d.querySelector(".guide-next").focus();
+    // However it was opened, the reader has now seen it: a first visit that
+    // opened it by hand must not have it open again by itself next time.
+    remember();
     return true;
   }
 
@@ -266,6 +276,9 @@
     // a first-time reader, and a modal opening over it would make the page it
     // is driving inert.
     if (seen() || navigator.webdriver) return;
+    // A shared example link (?example=1) asked to see a result, not the tour;
+    // assets/example.js runs it, and the tour waits for a later visit.
+    if (/[?&]example=1(&|$)/.test(window.location.search)) return;
     var started = Date.now();
     document.addEventListener("pointerdown", cancelAutoOpen, true);
     document.addEventListener("keydown", cancelAutoOpen, true);
@@ -273,11 +286,9 @@
       if (Date.now() - started > READY_LIMIT_MS) { cancelAutoOpen(); return; }
       if (!pageReady()) return;
       cancelAutoOpen();
-      if (open()) remember();
+      open();
     }, READY_POLL_MS);
   }
-
-  readPlace();
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", scheduleAutoOpen);

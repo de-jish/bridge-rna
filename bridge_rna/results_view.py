@@ -699,11 +699,17 @@ def _condition_row(description: dict, active: list[str], *, side: str = "",
 
 
 def toggle_condition(current: Any, label: str) -> Any:
-    """The Disease label filter after pressing `label`: added, or removed if present."""
+    """The Disease label filter after pressing `label`.
+
+    A press shows exactly that label's matches, so it replaces whatever was
+    chosen; pressing the label that is already the whole filter clears it.
+    Adding to the selection would show more rows than the pressed button says.
+    Several labels can still be chosen together from the filter dropdown.
+    """
     if not label:
         return no_update
     chosen = R.normalize_filters({"condition": current})["condition"]
-    return [c for c in chosen if c != label] if label in chosen else chosen + [label]
+    return [] if chosen == [label] else [label]
 
 
 def _conditions_block(stored: dict, active: list[str] | None = None) -> list[Any]:
@@ -711,13 +717,9 @@ def _conditions_block(stored: dict, active: list[str] | None = None) -> list[Any
     descriptions = stored.get("conditions")
     if not descriptions:
         return []
-    active = active or []
-    if stored.get("comparison"):
-        names = stored.get("names") or ["Cohort A", "Cohort B"]
-        rows = [_condition_row(d, active, side=s, name=n)
-                for d, s, n in zip(descriptions, ("a", "b"), names)]
-    else:
-        rows = [_condition_row(descriptions[0], active)]
+    # One row even in a comparison: the labels are counted over the merged
+    # table, so each count is what its button's filter shows.
+    rows = [_condition_row(descriptions[0], active or [])]
     head = html.Div(className="digest-head", children=[
         html.Span("Disease labels", id="conditions-label", className="control-label"),
         info_help.info("disease-labels"),

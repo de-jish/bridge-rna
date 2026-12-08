@@ -157,11 +157,12 @@ def cohort_query_vector(rows: np.ndarray) -> np.ndarray:
     a vMF mean direction, and because it stays correct if a cohort ever spans
     tissues, where the 3.9x spread is real.
     """
-    arr = np.asarray(rows, dtype=np.float32)
-    if arr.ndim != 2 or arr.shape[0] == 0:
+    embeddings = np.asarray(rows, dtype=np.float32)
+    if embeddings.ndim != 2 or embeddings.shape[0] == 0:
         raise ValueError("cohort_query_vector needs a (k, d) array with k >= 1.")
     # Every member scaled to length 1, so each animal gets one equal vote.
-    members = _unit_rows(arr)
+    members = _unit_rows(embeddings)
+    # The group's average, taken across its members.
     pooled = members.mean(axis=0)
     norm = float(np.linalg.norm(pooled))
     if norm <= 0.0:

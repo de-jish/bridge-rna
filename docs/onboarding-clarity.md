@@ -37,17 +37,23 @@ It is a test branch: nothing here ships until Joshua has tried it on localhost.
    Without the artifact the row says which command builds it, like every optional artifact.
 6. **Pressing a disease label filters the table to the matches it counted.**
    Joshua asked to see which studies are the diseased ones; a label said "6 studies" and gave no way to find them.
-   A label is now a button like a Shared terms word, and pressing it adds the label to a new **Disease label** filter (shown only when some match carries a label), so the filter is visible, Clear filters undoes it, and the CSV records it.
+   A label is now a button like a Shared terms word, and pressing it sets a new **Disease label** filter to that label alone (shown only when some match carries a label), so the filter is visible, Clear filters undoes it, and the CSV records it.
    The Series column and the Series plot then name the studies; the CSV gains a `disease_label` column.
    Each row's label comes from `conditions.row_label`, the same rule `describe` counts by (no index row means no label, culture is set aside), so a filtered table holds exactly the matches the count counted, which `tests/test_conditions.py` and `tests/e2e_results_check.py` both check.
+   `describe_all` counts the rows `results.build_results` builds for the table, not the raw hit lists, so the two cannot drift: a boolean or out-of-range index and an unknown stored code are "no label" on both sides.
+   **A comparison is counted once, over its merged table.** It was counted per cohort until Codex's review showed the cost: with one shared match, either cohort's button said 2 and its filter showed 3, because the table has no "retrieved by A, shared included" filter for the button to set.
+   **A press replaces the selection** rather than adding to it, for the same reason: adding a second label showed more rows than the pressed button said. The dropdown still takes several labels at once.
 7. **The "i" explanations were rewritten for a first-time reader**, no longer than before.
-   Every number is either explained by what it means or removed: Matching's "64% to 69%" now says what was tested (searching with samples of known tissue, how often the closest matches were mostly the right tissue), disease-label precision says it is the share of hand-checked labels that were right, and the cohort entry's replicate-overlap figures were dropped because explaining a Jaccard overlap would cost more than it gives.
+   Every number is either explained by what it means or removed: Matching's "64% to 69%" now says what was tested (each known-tissue sample's 10 closest matches from other studies vote on its tissue, averaged over tissues), disease-label precision says it is the share of hand-checked labels that were right, and the cohort entry's replicate-overlap figures were dropped because explaining a Jaccard overlap would cost more than it gives.
    Code excerpts are kept only where a newcomer can read them.
    Where the quoted code used one-letter variables, the source was renamed rather than the excerpt dropped: `bridge_rna/digest.py` (`matched_series`, `matched_with_word`, `reference_with_word`, `reference_series`), `conditions.describe` (`label`) and `cohorts.cohort_query_vector` (`members`, `pooled`), with a comment where a line needed one.
-   Excerpts that could not be made readable (the memmap scan, the whitening operator, a bare function signature, regular expressions) were removed.
+   Excerpts that could not be made readable (the memmap scan, the whitening operator, a bare function signature, regular expressions, the comparison overlap, the upload gene check and the UMAP call) were removed, and the overlap is now said in words.
+   Codex checked every remaining number against the code; its corrections were applied (the Shared terms example's ratio, the Network cap per group, what CSV, zoom and the map's explorer actually cover).
    The hover text on Shared terms words and disease labels was rewritten in the same plain words.
 
 ## Decisions and tradeoffs
+
+- **The tour is the first-visit surface again, and remembers where you were.** It reads its saved place on every open, not once per page, so a tab opened earlier does not save an older place over a newer one; any open marks it seen, so opening it by hand before the page has drawn does not leave it to open again; and a first visit by an example link (`?example=1`) does not open it over the result the link asked for.
 
 - **The example presses the real Search button.** A clientside callback (`example.runExample`) waits until the sample dropdown holds the `?q=` sample and the match count holds the `?k=` value, then clicks `#search-button`, so the example exercises exactly the path the reader will use.
   It then removes `example=1` from the address with `history.replaceState`, so a reload shows the result without searching again.
@@ -71,6 +77,6 @@ It is a test branch: nothing here ships until Joshua has tried it on localhost.
 
 ## Verification
 
-- `pytest tests/ -q`: 1,179 passed, 1 skipped (the artifact check, which needs the real cache rather than pytest's fixture corpus; run by hand on the real cache: 940,455 rows, codes 0 to 8, every tissue and species rate sum at most 1).
-- `tests/e2e_help_check.py`: the original tour checks, plus the place kept per chapter, across a reload and a route change and with storage blocked, Done starting over, and the example at 30 matches and at an exact `?k=339`.
-- `tests/e2e_results_check.py`: pressing a disease label shows exactly the matches it counted, their Series column names exactly its number of studies, and pressing again or Clear filters brings every match back.
+- `pytest tests/ -q`: 1,177 passed, 1 skipped (the artifact check, which needs the real cache rather than pytest's fixture corpus; run by hand on the real cache: 940,455 rows, codes 0 to 8, every tissue and species rate sum at most 1).
+- `tests/e2e_help_check.py`: the original tour checks, plus the place kept per chapter, across a reload and a route change and with storage blocked, Done starting over, the example at 30 matches and at an exact `?k=339`, a first visit by an example link not covered by the tour, a tour opened by hand before the map drew not reopening by itself, and a second tab resuming from the newest place.
+- `tests/e2e_results_check.py`: pressing a disease label shows exactly the matches it counted, their Series column names exactly its number of studies, pressing a second label shows only its matches, pressing again or Clear filters brings every match back, and in a comparison one row of labels whose count is what its button shows.

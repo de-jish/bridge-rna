@@ -69,7 +69,7 @@ ENTRIES: dict[str, Entry] = {
     "osdr-sample": Entry(
         "Spaceflight sample",
         ("The sample to search with. All 2,108 searchable samples were "
-         "prepared in advance, so a search takes about a second.",
+         "prepared in advance, so a search takes under a second.",
          "Samples that cannot be searched stay in the list, greyed out, with "
          "the reason."),
     ),
@@ -86,9 +86,9 @@ ENTRIES: dict[str, Entry] = {
          "activity as a list of numbers. Plain cosine compares those lists "
          "directly; Whitened first evens out the patterns nearly every sample "
          "shares, so the differences that tell tissues apart count for more.",
-         "In a test searching with samples of known tissue, the closest matches "
-         "were mostly the right tissue 69% of the time with Whitened, against "
-         "64% with Plain cosine.",
+         "In a test, each sample of known tissue let its 10 closest matches from "
+         "other studies vote on its tissue. Averaged over tissues, the vote was "
+         "right 69% of the time with Whitened and 64% with Plain cosine.",
          "The two give scores on different scales, so compare scores only "
          "within one setting."),
     ),
@@ -120,7 +120,8 @@ ENTRIES: dict[str, Entry] = {
          "from the same cage; averaging the group gives much steadier results."),
         (_x("bridge_rna/cohorts.py",
             "# Every member scaled to length 1, so each animal gets one equal vote.",
-            "members = _unit_rows(arr)",
+            "members = _unit_rows(embeddings)",
+            "# The group's average, taken across its members.",
             "pooled = members.mean(axis=0)"),),
     ),
     "cohort-members": Entry(
@@ -136,11 +137,9 @@ ENTRIES: dict[str, Entry] = {
         ("Searches a second group that differs only in spaceflight arm, for "
          "example ground controls beside flight animals, then shows how many "
          "matches the two groups share.",
-         "These are two separate searches; nothing is subtracted."),
-        (_x("bridge_rna/callbacks.py",
-            "shared = set(hits_df[\"gsm\"]) & set(other_hits[\"gsm\"])",
-            "union = set(hits_df[\"gsm\"]) | set(other_hits[\"gsm\"])",
-            "overlap = len(shared) / len(union) if union else 0.0"),),
+         "These are two separate searches; nothing is subtracted. The overlap "
+         "is the matches both groups found, divided by the matches either "
+         "group found."),
     ),
     # --- Retrieve: upload -----------------------------------------------------
     "upload-counts": Entry(
@@ -149,12 +148,9 @@ ENTRIES: dict[str, Entry] = {
          "Ensembl gene IDs (ENSMUSG...) in the first column and one sample per "
          "column, then pick the column; it is compared with the same Earth "
          "samples.",
-         "If its genes cannot be lined up exactly with the ones the model was "
-         "trained on, the file is refused rather than giving a wrong answer."),
-        (_x("precompute/embed_upload.py",
-            "digest = sym[\"canonical_gene_order_digest\"](canonical_genes)",
-            "expected = sym[\"CANONICAL_GENES_SHA256\"]",
-            "if digest != expected:"),),
+         "Your genes are put in the order the model was trained on, and any "
+         "it does not list count as zero. A file in which no gene is "
+         "recognized is refused rather than given a meaningless answer."),
     ),
     # --- Retrieve: results ----------------------------------------------------
     "matches": Entry(
@@ -201,29 +197,30 @@ ENTRIES: dict[str, Entry] = {
          "source names, hinting at what the matches have in common. Each word "
          "counts once per study, since one study often describes all its "
          "samples the same way.",
-         "For example, \"muscle 8/22 18x\" means 8 of the 22 studies among your matches use "
-         "\"muscle\", 18 times as many as 22 studies picked at random from the "
-         "whole collection would. A word is listed only if at least 2 studies "
-         "use it and it is at least 3 times as common as that.",
-         "Press a word to show just the matches that use it."),
+         "For example, \"muscle 8/22 25x\" means 8 of the 22 studies among "
+         "your matches use \"muscle\": 25 times as many as 22 studies picked "
+         "at random from the whole collection would. A word is listed only if "
+         "at least 2 studies use it and it is at least 3 times as common as that.",
+         "Press a word to filter the table to matches containing it."),
         (_x("bridge_rna/digest.py",
             "expected = matched_series * reference_with_word / reference_series",
             "ratio = matched_with_word / expected"),),
     ),
     "disease-labels": Entry(
         "Disease labels",
-        ("How many matches come from samples whose GEO description names a "
-         "disease (such as cancer) or a healthy control. This is what "
-         "submitters wrote, not a diagnosis.",
-         "\"Cancer 59/1000 6 studies expected 34.4\": 59 of your 1,000 matches "
-         "are labelled cancer, from 6 studies, where random samples of the same "
-         "tissues and species would give about 34. Well above expected means "
-         "your matches lean toward that condition.",
-         "In a hand check of 50 labels of each kind, 82 to 100% of disease "
+        ("How many matches have a GEO description that our keyword rules file "
+         "under a disease (such as cancer) or a healthy control. It describes "
+         "what submitters wrote, not a diagnosis.",
+         "For example, \"Cancer 59/1000 6 studies expected 34.4\" means 59 of "
+         "1,000 matches, from 6 studies, are filed under cancer, where random "
+         "samples of the same tissues and species would give about 34. Well "
+         "above expected means that wording is more common among your matches "
+         "than their tissues alone explain.",
+         "We hand-checked 50 samples for each label: 82 to 100% of disease "
          "labels and 74 to 86% of control labels were right. Press a label to "
-         "list those matches; the Series column names their studies."),
+         "show only those matches."),
         (_x("bridge_rna/conditions.py",
-            "for label in range(1, len(LABEL_CODES)):",
+            "for label in LABELS:",
             "expected[label] += table.rate(tissue, species, label)"),),
     ),
     "filter-retrieved-by": Entry(
@@ -233,16 +230,17 @@ ENTRIES: dict[str, Entry] = {
     ),
     "download-csv": Entry(
         "Download CSV",
-        ("Saves exactly the rows on screen, in the same order, as a spreadsheet "
-         "file. The search, filters and sort are written at the top, so you can "
-         "tell later how the file was made."),
+        ("Saves every row that passes your filters, on every page, in the "
+         "table's order, as a spreadsheet file. The search, filters and sort "
+         "are written at the top, so you can tell later how the file was made."),
     ),
     "plot-switch": Entry(
         "Plots",
         ("One chart of the rows in the table. Score by rank shows how quickly "
          "similarity drops after the best match; Series shows how many matches "
          "each GEO study contributed; Network draws your sample, its matches "
-         "and their studies, for up to 30 matches."),
+         "and their studies, for up to 30 matches (30 per group when "
+         "comparing)."),
     ),
     # --- Retrieve: the inspector ---------------------------------------------
     "query-details": Entry(
@@ -284,12 +282,6 @@ ENTRIES: dict[str, Entry] = {
          "three ways of flattening that onto a 2-D or 3-D map.",
          "Use the map for the big picture: distances on it are approximate and "
          "are not the scores used to rank matches."),
-        (_x("precompute/build_projections.py",
-            "reducer = umap.UMAP(",
-            "n_components=n_components,",
-            "n_neighbors=n_neighbors,",
-            "min_dist=0.1,",
-            "metric=\"cosine\","),),
     ),
     "dimensions": Entry(
         "Dimensions",
@@ -311,7 +303,8 @@ ENTRIES: dict[str, Entry] = {
         "Number of ARCHS4 points",
         ("How many Earth points to draw (ARCHS4 is the collection they come "
          "from). Fewer draw faster. The points drawn keep the same mix of "
-         "human and mouse, and zooming in redraws that area in full."),
+         "human and mouse. Zooming in spends the same number on the smaller "
+         "area, so you see more of what is there."),
     ),
     "find-study": Entry(
         "Find a study",
@@ -323,11 +316,13 @@ ENTRIES: dict[str, Entry] = {
         "Your retrieval",
         ("Your last search, drawn on the map: your sample (star) and its matches "
          "(small teal circles; squares for a second group). Fit results zooms "
-         "to them and opens a list of exactly those matches."),
+         "to them and opens a list of exactly those matches; in 3-D, View "
+         "results opens the list without moving the view."),
     ),
     "neighborhood": Entry(
         "Neighborhood explorer",
-        ("The matches drawn on the map, the same rows as the results table. "
+        ("Every match your search returned, as drawn on the map; the results "
+         "table's filters do not apply here. "
          "Pick one to see its details and where it sits. When comparing two "
          "groups, A and B switch between their matches."),
     ),
