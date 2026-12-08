@@ -191,8 +191,9 @@ The number of arms left with fewer than 1,000 hits after exclusions is reported.
 
 #### Confounded pairs
 
-OSD-253 and OSD-254 pool C3H/HeJ and C57BL/6J animals in different proportions per arm, OSD-288 and OSD-289 compare C57BL/6J flight against C57BL/6CR ground, and OSD-168 pools RR-1 and RR-3 animals.
-A permutation null cannot tell a strain split from a flight split, so the radiation result is also reported without these five pairs, from the same hits and permutations.
+OSD-288 (spleen) and OSD-289 (thymus) compare C57BL/6J flight animals against C57BL/6CR ground animals, and OSD-289's ground arm comes from only one of its two missions.
+A permutation null cannot tell a strain split from a flight split, so the radiation result is also reported without these two pairs, from the same hits and permutations.
+OSD-253, OSD-254 and OSD-168 were suspected too and checked: each arm holds the same strains and missions in the same numbers (5, 5, 5 and 5 or 4 per strain and duration; 10 RR-1 and 4 RR-3 animals per arm), so they are not confounded and stay in.
 
 ### Statistic
 
