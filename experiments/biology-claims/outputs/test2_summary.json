@@ -1,0 +1,40 @@
+{
+  "queries": 37218,
+  "distinct_query_samples": 24328,
+  "permutations": 1000,
+  "label_rules_version": 2,
+  "passes": {
+    "whitened / same tissue": {
+      "tumor": true,
+      "neurodegeneration": true,
+      "metabolic": true,
+      "ibd": true,
+      "fibrosis": true,
+      "infection": true
+    },
+    "whitened / same tissue, solid organs": {
+      "tumor": true,
+      "neurodegeneration": true,
+      "metabolic": true,
+      "ibd": true,
+      "fibrosis": true,
+      "infection": true
+    },
+    "cosine / same tissue": {
+      "tumor": true,
+      "neurodegeneration": true,
+      "metabolic": true,
+      "ibd": false,
+      "fibrosis": true,
+      "infection": true
+    },
+    "cosine / same tissue, solid organs": {
+      "tumor": true,
+      "neurodegeneration": true,
+      "metabolic": true,
+      "ibd": false,
+      "fibrosis": true,
+      "infection": true
+    }
+  }
+}

@@ -34,6 +34,11 @@ PASS_MIN_Q, PASS_MIN_SERIES = 50, 10
 PASS_EXCESS = 0.10
 PASS_P = 0.001
 SCORINGS = (S.WHITENED, S.COSINE)
+# Buckets that mix sample types (sorted cells, PBMC, whole blood); left out of
+# the solid-organ result, which the public sentence rests on.
+MIXED_TYPE_BUCKETS = ("Blood / immune", "Bone marrow")
+VARIANTS = (("same tissue", True, False), ("same tissue, solid organs", True, True),
+            ("any tissue", False, False))
 
 
 # --- Queries ---------------------------------------------------------------------
@@ -100,7 +105,7 @@ class Family:
     """Everything one family's statistic and its nulls need, as integer arrays."""
 
     def __init__(self, fam: str, lab: pd.DataFrame, q: pd.DataFrame, nbr_of_row: dict,
-                 within_tissue: bool):
+                 within_tissue: bool, solid_only: bool = False):
         dis, ctl = C.L.eligible(lab.family, lab.state, fam)
         organ = (~lab.tissue.isin(C.NON_ORGAN)).to_numpy()
         elig = np.flatnonzero((dis | ctl) & organ)
@@ -137,6 +142,8 @@ class Family:
         self.npos = np.where(ok, npos, -1)
         self.counted = ok.sum(1)
         self.has = self.counted > 0
+        if solid_only:
+            self.has &= ~qq.tissue.isin(MIXED_TYPE_BUCKETS).to_numpy()
         self.nstrata = len(self.strata)
 
     def stat(self, y: np.ndarray, rows: np.ndarray | None = None):
@@ -179,8 +186,9 @@ class Family:
         return (rng.random(len(self.y)) < f2[self.unit]).astype(np.int8)
 
 
-def analyse(fam: str, lab, q, nbr_of_row, within: bool, rng) -> tuple[dict, pd.DataFrame]:
-    F = Family(fam, lab, q, nbr_of_row, within)
+def analyse(fam: str, lab, q, nbr_of_row, variant: str, within: bool, solid: bool,
+            rng) -> tuple[dict, pd.DataFrame]:
+    F = Family(fam, lab, q, nbr_of_row, within, solid)
     obs, d, pdd, phd, nD, nC = F.stat(F.y)
     null1 = np.empty(B)
     null2 = np.empty(B)
@@ -203,7 +211,7 @@ def analyse(fam: str, lab, q, nbr_of_row, within: bool, rng) -> tuple[dict, pd.D
     p1 = (1 + (null1 >= obs).sum()) / (1 + B)
     p2 = (1 + (null2 >= obs).sum()) / (1 + B)
     pooled = dict(
-        family=fam, neighbours="same tissue" if within else "any tissue",
+        family=fam, neighbours=variant,
         delta=obs, balanced_agreement=0.5 + obs / 2,
         null1_mean=float(null1.mean()), null1_p999=float(np.quantile(null1, 0.999)), p_null1=p1,
         null2_mean=float(null2.mean()), null2_p999=float(np.quantile(null2, 0.999)), p_null2=p2,
@@ -274,9 +282,9 @@ def main() -> int:
         nbr_of_row = dict(zip(qrows.tolist(), nbrs))
         rng = np.random.default_rng(SEED_NULL)
         for fam in C.L.FAMILIES:
-            for within in (True, False):
+            for variant, within, solid in VARIANTS:
                 t0 = time.time()
-                pooled, strata = analyse(fam, lab, q, nbr_of_row, within, rng)
+                pooled, strata = analyse(fam, lab, q, nbr_of_row, variant, within, solid, rng)
                 pooled["scoring"] = scoring
                 strata["scoring"] = scoring
                 pooled_rows.append(pooled)
@@ -292,10 +300,9 @@ def main() -> int:
     summary = dict(
         queries=int(len(q)), distinct_query_samples=int(len(qrows)), permutations=B,
         label_rules_version=C.L.VERSION,
-        passes_whitened=P[(P.scoring == S.WHITENED) & (P.neighbours == "same tissue")]
-        .set_index("family").passes.to_dict(),
-        passes_cosine=P[(P.scoring == S.COSINE) & (P.neighbours == "same tissue")]
-        .set_index("family").passes.to_dict(),
+        passes={f"{sc} / {v}": P[(P.scoring == sc) & (P.neighbours == v)]
+                .set_index("family").passes.to_dict()
+                for sc in SCORINGS for v, w, _ in VARIANTS if w},
     )
     (C.OUT / "test2_summary.json").write_text(json.dumps(summary, indent=2, default=str) + "\n")
     print(json.dumps(summary, indent=2, default=str))

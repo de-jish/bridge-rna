@@ -1,0 +1,757 @@
+family,neighbours,tissue,species,disease_queries,control_queries,disease_series,control_series,P_DD,P_HD,delta,null1_mean,null2_mean,p_null1,p_null2,reportable,scoring
+tumor,same tissue,Bone marrow,human,133,116,51,40,0.8914,0.2699,0.6215,-0.0023,-0.0073,0.0010,0.0010,True,whitened
+tumor,same tissue,Pancreas,human,102,37,37,14,0.9479,0.3950,0.5529,-0.0059,-0.0232,0.0010,0.0010,True,whitened
+tumor,same tissue,Skin,human,27,94,11,49,0.6296,0.0426,0.5871,-0.0032,-0.0168,0.0010,0.0010,True,whitened
+tumor,same tissue,Blood / immune,human,138,131,71,90,0.7384,0.1522,0.5861,0.0012,-0.0130,0.0010,0.0010,True,whitened
+tumor,same tissue,Esophagus,human,48,71,16,21,0.9007,0.0772,0.8235,-0.0051,-0.0231,0.0010,0.0010,True,whitened
+tumor,same tissue,Prostate,human,112,42,33,11,0.8393,0.8021,0.0372,-0.0011,-0.0222,0.1668,0.2158,True,whitened
+tumor,same tissue,Thyroid,human,66,40,16,9,0.8913,0.2843,0.6070,-0.0028,-0.0485,0.0010,0.0010,True,whitened
+tumor,same tissue,Intestine,human,130,133,59,58,0.8796,0.2213,0.6583,-0.0004,-0.0124,0.0010,0.0010,True,whitened
+tumor,same tissue,Liver,human,163,149,53,55,0.8694,0.3357,0.5337,-0.0013,-0.0142,0.0010,0.0010,True,whitened
+tumor,same tissue,Adipose,human,8,30,3,10,0.1250,0.2833,-0.1583,-0.0115,-0.0655,0.8911,0.5764,False,whitened
+tumor,same tissue,Breast / mammary,human,149,34,58,14,0.9432,0.6127,0.3305,-0.0021,-0.0136,0.0010,0.0050,True,whitened
+tumor,same tissue,Vasculature,human,2,15,1,5,1.0000,0.0667,0.9333,-0.0459,-0.1694,0.0020,0.0110,False,whitened
+tumor,same tissue,Stomach,human,117,59,32,20,0.8771,0.2034,0.6737,-0.0006,-0.0307,0.0010,0.0010,True,whitened
+tumor,same tissue,Nerve / spinal cord,human,2,3,2,2,1.0000,0.0000,1.0000,-0.0546,-0.1461,0.0050,0.0669,False,whitened
+tumor,same tissue,Brain / CNS,human,90,103,37,50,0.9191,0.0607,0.8584,0.0013,-0.0123,0.0010,0.0010,True,whitened
+tumor,same tissue,Lung,human,117,117,44,44,0.7909,0.2387,0.5523,0.0000,-0.0118,0.0010,0.0010,True,whitened
+tumor,same tissue,Lymph node,human,26,9,13,3,0.8423,0.4444,0.3979,-0.0139,-0.0824,0.0220,0.0420,False,whitened
+tumor,same tissue,Uterus,human,14,46,7,18,0.5714,0.0730,0.4984,-0.0069,-0.0481,0.0010,0.0030,False,whitened
+tumor,same tissue,Kidney,human,86,81,28,26,0.8803,0.1294,0.7508,-0.0039,-0.0350,0.0010,0.0010,True,whitened
+tumor,same tissue,Bladder,human,122,27,37,9,0.8855,0.3929,0.4926,-0.0008,-0.0259,0.0010,0.0020,True,whitened
+tumor,same tissue,Breast / mammary,mouse,147,9,84,5,0.9915,0.5556,0.4359,0.0001,-0.0064,0.0020,0.0020,False,whitened
+tumor,same tissue,Lung,mouse,117,41,64,20,0.9872,0.2961,0.6911,-0.0008,-0.0051,0.0010,0.0010,True,whitened
+tumor,same tissue,Blood / immune,mouse,98,21,60,9,0.9677,0.4762,0.4915,-0.0012,-0.0086,0.0010,0.0040,True,whitened
+tumor,same tissue,Intestine,mouse,123,18,49,9,0.9898,0.5093,0.4805,-0.0017,-0.0133,0.0010,0.0010,False,whitened
+tumor,same tissue,Bone marrow,mouse,78,28,33,11,0.9487,0.4345,0.5142,-0.0057,-0.0168,0.0010,0.0030,True,whitened
+tumor,same tissue,Brain / CNS,mouse,93,44,38,28,0.9785,0.0455,0.9330,-0.0031,-0.0162,0.0010,0.0010,True,whitened
+tumor,same tissue,Kidney,mouse,2,27,2,12,0.5000,0.0000,0.5000,-0.0204,-0.0749,0.0090,0.0400,False,whitened
+tumor,same tissue,Spleen,mouse,62,19,26,8,0.8757,0.3684,0.5073,-0.0052,-0.0267,0.0010,0.0120,False,whitened
+tumor,same tissue,Liver,mouse,114,47,54,32,0.9390,0.2979,0.6411,-0.0004,-0.0121,0.0010,0.0010,True,whitened
+tumor,same tissue,Thymus,mouse,29,10,7,3,0.7586,0.3000,0.4586,-0.0064,-0.1391,0.0010,0.0210,False,whitened
+tumor,same tissue,Skeletal muscle,mouse,38,10,12,6,0.9737,0.5000,0.4737,0.0021,-0.0548,0.0010,0.0130,False,whitened
+tumor,same tissue,Placenta,human,3,21,1,8,1.0000,0.0000,1.0000,-0.0331,-0.0711,0.0010,0.0140,False,whitened
+tumor,same tissue,Ovary,human,120,16,41,6,0.9905,0.7500,0.2405,-0.0018,-0.0267,0.0030,0.0220,False,whitened
+tumor,same tissue,Bone / cartilage,human,3,13,2,5,0.6667,0.0000,0.6667,-0.0454,-0.1659,0.0050,0.0310,False,whitened
+tumor,same tissue,Prostate,mouse,115,12,30,5,0.9944,0.6403,0.3541,-0.0004,-0.0302,0.0040,0.0100,False,whitened
+tumor,same tissue,Stomach,mouse,8,5,2,3,1.0000,0.0000,1.0000,-0.0404,-0.2244,0.0020,0.0549,False,whitened
+tumor,same tissue,Skin,mouse,34,7,15,3,1.0000,0.0000,1.0000,-0.0168,-0.0662,0.0010,0.0010,False,whitened
+tumor,same tissue,Uterus,mouse,14,3,4,2,1.0000,0.0000,1.0000,-0.0408,-0.2440,0.0010,0.0100,False,whitened
+tumor,same tissue,Bladder,mouse,27,1,7,1,0.9823,1.0000,-0.0177,-0.0116,-0.1155,0.3297,0.2967,False,whitened
+tumor,same tissue,Eye,human,19,38,6,10,0.7368,0.0684,0.6684,-0.0087,-0.0832,0.0010,0.0060,False,whitened
+tumor,same tissue,Vasculature,mouse,16,8,4,2,0.6866,1.0000,-0.3134,-0.0301,-0.2569,0.9950,0.5225,False,whitened
+tumor,same tissue,Nerve / spinal cord,mouse,1,5,1,2,1.0000,0.0000,1.0000,-0.1324,-0.3950,0.0020,0.0819,False,whitened
+tumor,same tissue,Thyroid,mouse,1,2,1,1,0.0000,0.0000,0.0000,-0.1081,-0.3388,0.2507,0.2707,False,whitened
+tumor,same tissue,Adipose,mouse,14,8,5,2,0.7143,0.4250,0.2893,-0.0102,-0.1839,0.0310,0.0869,False,whitened
+tumor,same tissue,Ovary,mouse,10,1,4,1,1.0000,1.0000,0.0000,-0.0239,-0.2123,0.4016,0.3077,False,whitened
+tumor,same tissue,Pituitary,human,23,18,6,7,0.5536,0.2172,0.3364,-0.0179,-0.1065,0.0160,0.0410,False,whitened
+tumor,"same tissue, solid organs",Pancreas,human,102,37,37,14,0.9479,0.3950,0.5529,-0.0005,-0.0213,0.0010,0.0010,True,whitened
+tumor,"same tissue, solid organs",Skin,human,27,94,11,49,0.6296,0.0426,0.5871,-0.0054,-0.0144,0.0010,0.0010,True,whitened
+tumor,"same tissue, solid organs",Esophagus,human,48,71,16,21,0.9007,0.0772,0.8235,-0.0053,-0.0305,0.0010,0.0010,True,whitened
+tumor,"same tissue, solid organs",Prostate,human,112,42,33,11,0.8393,0.8021,0.0372,0.0001,-0.0187,0.2048,0.2298,True,whitened
+tumor,"same tissue, solid organs",Thyroid,human,66,40,16,9,0.8913,0.2843,0.6070,-0.0040,-0.0381,0.0010,0.0010,True,whitened
+tumor,"same tissue, solid organs",Intestine,human,130,133,59,58,0.8796,0.2213,0.6583,-0.0003,-0.0090,0.0010,0.0010,True,whitened
+tumor,"same tissue, solid organs",Liver,human,163,149,53,55,0.8694,0.3357,0.5337,0.0001,-0.0102,0.0010,0.0010,True,whitened
+tumor,"same tissue, solid organs",Adipose,human,8,30,3,10,0.1250,0.2833,-0.1583,-0.0101,-0.0733,0.8981,0.5914,False,whitened
+tumor,"same tissue, solid organs",Breast / mammary,human,149,34,58,14,0.9432,0.6127,0.3305,0.0013,-0.0132,0.0010,0.0040,True,whitened
+tumor,"same tissue, solid organs",Vasculature,human,2,15,1,5,1.0000,0.0667,0.9333,-0.0468,-0.1894,0.0020,0.0080,False,whitened
+tumor,"same tissue, solid organs",Stomach,human,117,59,32,20,0.8771,0.2034,0.6737,-0.0014,-0.0285,0.0010,0.0010,True,whitened
+tumor,"same tissue, solid organs",Nerve / spinal cord,human,2,3,2,2,1.0000,0.0000,1.0000,-0.0113,-0.1334,0.0120,0.0719,False,whitened
+tumor,"same tissue, solid organs",Brain / CNS,human,90,103,37,50,0.9191,0.0607,0.8584,-0.0010,-0.0128,0.0010,0.0010,True,whitened
+tumor,"same tissue, solid organs",Lung,human,117,117,44,44,0.7909,0.2387,0.5523,-0.0032,-0.0175,0.0010,0.0010,True,whitened
+tumor,"same tissue, solid organs",Lymph node,human,26,9,13,3,0.8423,0.4444,0.3979,-0.0158,-0.0728,0.0130,0.0400,False,whitened
+tumor,"same tissue, solid organs",Uterus,human,14,46,7,18,0.5714,0.0730,0.4984,-0.0030,-0.0469,0.0010,0.0020,False,whitened
+tumor,"same tissue, solid organs",Kidney,human,86,81,28,26,0.8803,0.1294,0.7508,-0.0013,-0.0273,0.0010,0.0010,True,whitened
+tumor,"same tissue, solid organs",Bladder,human,122,27,37,9,0.8855,0.3929,0.4926,-0.0002,-0.0249,0.0010,0.0020,True,whitened
+tumor,"same tissue, solid organs",Breast / mammary,mouse,147,9,84,5,0.9915,0.5556,0.4359,0.0009,0.0001,0.0040,0.0080,False,whitened
+tumor,"same tissue, solid organs",Lung,mouse,117,41,64,20,0.9872,0.2961,0.6911,-0.0024,-0.0085,0.0010,0.0010,True,whitened
+tumor,"same tissue, solid organs",Intestine,mouse,123,18,49,9,0.9898,0.5093,0.4805,-0.0014,-0.0199,0.0010,0.0010,False,whitened
+tumor,"same tissue, solid organs",Brain / CNS,mouse,93,44,38,28,0.9785,0.0455,0.9330,-0.0062,-0.0143,0.0010,0.0010,True,whitened
+tumor,"same tissue, solid organs",Kidney,mouse,2,27,2,12,0.5000,0.0000,0.5000,-0.0253,-0.0596,0.0120,0.0460,False,whitened
+tumor,"same tissue, solid organs",Spleen,mouse,62,19,26,8,0.8757,0.3684,0.5073,-0.0089,-0.0361,0.0010,0.0060,False,whitened
+tumor,"same tissue, solid organs",Liver,mouse,114,47,54,32,0.9390,0.2979,0.6411,-0.0013,-0.0080,0.0010,0.0010,True,whitened
+tumor,"same tissue, solid organs",Thymus,mouse,29,10,7,3,0.7586,0.3000,0.4586,-0.0095,-0.1472,0.0010,0.0220,False,whitened
+tumor,"same tissue, solid organs",Skeletal muscle,mouse,38,10,12,6,0.9737,0.5000,0.4737,-0.0022,-0.0628,0.0010,0.0140,False,whitened
+tumor,"same tissue, solid organs",Placenta,human,3,21,1,8,1.0000,0.0000,1.0000,-0.0245,-0.0939,0.0030,0.0100,False,whitened
+tumor,"same tissue, solid organs",Ovary,human,120,16,41,6,0.9905,0.7500,0.2405,0.0004,-0.0265,0.0050,0.0250,False,whitened
+tumor,"same tissue, solid organs",Bone / cartilage,human,3,13,2,5,0.6667,0.0000,0.6667,-0.0302,-0.1726,0.0050,0.0280,False,whitened
+tumor,"same tissue, solid organs",Prostate,mouse,115,12,30,5,0.9944,0.6403,0.3541,-0.0029,-0.0276,0.0040,0.0080,False,whitened
+tumor,"same tissue, solid organs",Stomach,mouse,8,5,2,3,1.0000,0.0000,1.0000,-0.0393,-0.2783,0.0030,0.0549,False,whitened
+tumor,"same tissue, solid organs",Skin,mouse,34,7,15,3,1.0000,0.0000,1.0000,-0.0123,-0.0614,0.0010,0.0010,False,whitened
+tumor,"same tissue, solid organs",Uterus,mouse,14,3,4,2,1.0000,0.0000,1.0000,-0.0448,-0.2337,0.0010,0.0130,False,whitened
+tumor,"same tissue, solid organs",Bladder,mouse,27,1,7,1,0.9823,1.0000,-0.0177,-0.0116,-0.1138,0.3067,0.2827,False,whitened
+tumor,"same tissue, solid organs",Eye,human,19,38,6,10,0.7368,0.0684,0.6684,-0.0046,-0.0754,0.0010,0.0100,False,whitened
+tumor,"same tissue, solid organs",Vasculature,mouse,16,8,4,2,0.6866,1.0000,-0.3134,-0.0295,-0.2238,0.9920,0.5365,False,whitened
+tumor,"same tissue, solid organs",Nerve / spinal cord,mouse,1,5,1,2,1.0000,0.0000,1.0000,-0.1341,-0.4522,0.0010,0.0699,False,whitened
+tumor,"same tissue, solid organs",Thyroid,mouse,1,2,1,1,0.0000,0.0000,0.0000,-0.1043,-0.3436,0.2867,0.2687,False,whitened
+tumor,"same tissue, solid organs",Adipose,mouse,14,8,5,2,0.7143,0.4250,0.2893,-0.0182,-0.1683,0.0270,0.0989,False,whitened
+tumor,"same tissue, solid organs",Ovary,mouse,10,1,4,1,1.0000,1.0000,0.0000,-0.0413,-0.2184,0.3986,0.3057,False,whitened
+tumor,"same tissue, solid organs",Pituitary,human,23,18,6,7,0.5536,0.2172,0.3364,-0.0138,-0.0857,0.0210,0.0360,False,whitened
+tumor,any tissue,Bone marrow,human,175,138,62,46,0.9050,0.3010,0.6041,0.0010,-0.0014,0.0010,0.0010,True,whitened
+tumor,any tissue,Pancreas,human,129,49,42,15,0.8989,0.4586,0.4403,-0.0025,-0.0152,0.0010,0.0010,True,whitened
+tumor,any tissue,Skin,human,50,113,20,60,0.7067,0.1103,0.5963,-0.0029,-0.0129,0.0010,0.0010,True,whitened
+tumor,any tissue,Blood / immune,human,157,140,81,96,0.7417,0.1730,0.5688,0.0007,-0.0088,0.0010,0.0010,True,whitened
+tumor,any tissue,Esophagus,human,69,79,23,23,0.9083,0.1359,0.7725,-0.0036,-0.0186,0.0010,0.0010,True,whitened
+tumor,any tissue,Prostate,human,131,45,37,11,0.8428,0.7827,0.0600,-0.0002,-0.0228,0.0759,0.2507,True,whitened
+tumor,any tissue,Thyroid,human,73,46,18,10,0.8596,0.3087,0.5508,-0.0012,-0.0469,0.0010,0.0040,True,whitened
+tumor,any tissue,Intestine,human,146,152,67,64,0.8690,0.2688,0.6002,0.0001,-0.0103,0.0010,0.0010,True,whitened
+tumor,any tissue,Liver,human,178,166,58,62,0.8655,0.3680,0.4975,-0.0007,-0.0086,0.0010,0.0010,True,whitened
+tumor,any tissue,Adipose,human,13,50,4,15,0.4872,0.3893,0.0978,-0.0031,-0.0371,0.1528,0.2557,False,whitened
+tumor,any tissue,Breast / mammary,human,162,45,65,14,0.8933,0.5000,0.3934,-0.0003,-0.0134,0.0010,0.0010,True,whitened
+tumor,any tissue,Vasculature,human,15,52,3,15,0.9071,0.4455,0.4616,-0.0042,-0.0202,0.0010,0.0070,False,whitened
+tumor,any tissue,Stomach,human,154,71,42,21,0.8809,0.2440,0.6369,0.0002,-0.0181,0.0010,0.0010,True,whitened
+tumor,any tissue,Nerve / spinal cord,human,8,11,4,5,1.0000,0.1364,0.8636,0.0034,-0.0259,0.0010,0.0010,False,whitened
+tumor,any tissue,Brain / CNS,human,114,106,44,51,0.9003,0.0684,0.8319,0.0018,-0.0089,0.0010,0.0010,True,whitened
+tumor,any tissue,Lung,human,156,125,56,46,0.8187,0.2595,0.5593,-0.0010,-0.0140,0.0010,0.0010,True,whitened
+tumor,any tissue,Spleen,human,9,1,2,1,0.8222,1.0000,-0.1778,0.0043,-0.0314,0.8551,0.4196,False,whitened
+tumor,any tissue,Lymph node,human,77,16,24,8,0.9025,0.5625,0.3400,-0.0018,-0.0140,0.0010,0.0030,False,whitened
+tumor,any tissue,Adrenal gland,human,6,2,3,1,0.1889,0.9000,-0.7111,-0.0168,-0.0918,0.9850,0.8252,False,whitened
+tumor,any tissue,Uterus,human,44,64,15,22,0.8856,0.3368,0.5488,-0.0035,-0.0135,0.0010,0.0010,True,whitened
+tumor,any tissue,Kidney,human,111,88,33,28,0.8565,0.1891,0.6674,-0.0018,-0.0203,0.0010,0.0010,True,whitened
+tumor,any tissue,Bladder,human,163,36,42,11,0.9349,0.4341,0.5008,0.0003,-0.0167,0.0010,0.0010,True,whitened
+tumor,any tissue,Skeletal muscle,human,13,46,3,19,0.8956,0.0543,0.8413,-0.0065,-0.0340,0.0010,0.0010,False,whitened
+tumor,any tissue,Breast / mammary,mouse,156,14,89,7,0.9920,0.3571,0.6348,-0.0012,-0.0038,0.0010,0.0010,False,whitened
+tumor,any tissue,Lung,mouse,144,47,78,23,0.9896,0.3647,0.6249,-0.0010,-0.0054,0.0010,0.0010,True,whitened
+tumor,any tissue,Blood / immune,mouse,135,28,77,12,0.9754,0.4643,0.5111,-0.0003,-0.0071,0.0010,0.0010,True,whitened
+tumor,any tissue,Intestine,mouse,149,20,59,11,0.9916,0.5583,0.4333,-0.0003,-0.0132,0.0010,0.0010,True,whitened
+tumor,any tissue,Bone marrow,mouse,125,30,54,13,0.9570,0.4389,0.5181,0.0001,-0.0076,0.0010,0.0010,True,whitened
+tumor,any tissue,Brain / CNS,mouse,119,44,46,28,0.9664,0.0455,0.9209,0.0001,-0.0111,0.0010,0.0010,True,whitened
+tumor,any tissue,Pancreas,mouse,151,2,57,1,1.0000,1.0000,0.0000,-0.0001,-0.0147,0.4685,0.4046,False,whitened
+tumor,any tissue,Kidney,mouse,6,27,4,12,0.8333,0.0000,0.8333,-0.0270,-0.0545,0.0010,0.0080,False,whitened
+tumor,any tissue,Spleen,mouse,94,23,34,10,0.9362,0.4348,0.5015,-0.0045,-0.0180,0.0010,0.0010,True,whitened
+tumor,any tissue,Liver,mouse,137,48,66,32,0.9419,0.3125,0.6294,-0.0012,-0.0116,0.0010,0.0010,True,whitened
+tumor,any tissue,Thymus,mouse,30,11,8,4,0.7667,0.3636,0.4030,-0.0094,-0.1061,0.0030,0.0190,False,whitened
+tumor,any tissue,Skeletal muscle,mouse,41,14,14,7,0.9756,0.3571,0.6185,-0.0027,-0.0383,0.0010,0.0130,False,whitened
+tumor,any tissue,Placenta,human,3,29,1,12,1.0000,0.1466,0.8534,-0.0129,-0.0510,0.0010,0.0030,False,whitened
+tumor,any tissue,Ovary,human,165,19,54,8,0.9472,0.7105,0.2366,0.0027,-0.0101,0.0010,0.0050,False,whitened
+tumor,any tissue,Bone / cartilage,human,15,23,5,8,0.8444,0.2043,0.6401,-0.0099,-0.0400,0.0010,0.0010,False,whitened
+tumor,any tissue,Prostate,mouse,137,13,37,6,0.9807,0.6679,0.3127,-0.0001,-0.0215,0.0010,0.0100,False,whitened
+tumor,any tissue,Stomach,mouse,26,5,9,3,1.0000,0.0000,1.0000,-0.0084,-0.0232,0.0010,0.0010,False,whitened
+tumor,any tissue,Skin,mouse,37,7,16,3,1.0000,0.0000,1.0000,-0.0124,-0.0416,0.0010,0.0010,False,whitened
+tumor,any tissue,Uterus,mouse,18,3,7,2,1.0000,0.0000,1.0000,-0.0205,-0.1465,0.0010,0.0010,False,whitened
+tumor,any tissue,Salivary gland,human,8,11,2,3,0.5750,0.0909,0.4841,-0.0216,-0.0903,0.0020,0.1259,False,whitened
+tumor,any tissue,Bladder,mouse,32,1,8,1,0.9851,1.0000,-0.0149,-0.0045,-0.0920,0.4995,0.2837,False,whitened
+tumor,any tissue,Eye,human,21,50,7,14,0.7381,0.1547,0.5834,-0.0068,-0.0417,0.0010,0.0060,True,whitened
+tumor,any tissue,Testis,human,1,3,1,1,1.0000,0.0000,1.0000,-0.0292,0.0015,0.0010,0.1049,False,whitened
+tumor,any tissue,Vasculature,mouse,25,8,6,2,0.7194,1.0000,-0.2806,-0.0148,-0.1256,0.9960,0.6164,False,whitened
+tumor,any tissue,Nerve / spinal cord,mouse,5,6,3,3,1.0000,0.1667,0.8333,-0.0521,-0.0901,0.0030,0.0659,False,whitened
+tumor,any tissue,Thyroid,mouse,6,2,2,1,0.9500,0.0000,0.9500,-0.0065,0.0079,0.0010,0.0120,False,whitened
+tumor,any tissue,Bone / cartilage,mouse,4,2,1,2,0.6250,0.5000,0.1250,0.0082,-0.0585,0.2008,0.1888,False,whitened
+tumor,any tissue,Adipose,mouse,25,14,9,3,0.8000,0.6000,0.2000,0.0020,-0.0459,0.0739,0.1459,False,whitened
+tumor,any tissue,Ovary,mouse,15,2,4,2,1.0000,0.5000,0.5000,-0.0109,-0.0970,0.0130,0.0490,False,whitened
+tumor,any tissue,Pituitary,human,27,18,7,7,0.5710,0.1917,0.3793,-0.0135,-0.0756,0.0010,0.0220,False,whitened
+neurodegeneration,same tissue,Blood / immune,human,42,114,14,89,0.0734,0.0022,0.0712,0.0006,-0.0013,0.0350,0.0470,True,whitened
+neurodegeneration,same tissue,Nerve / spinal cord,human,3,9,1,2,0.0000,0.8549,-0.8549,-0.0287,-0.3523,0.9301,0.5455,False,whitened
+neurodegeneration,same tissue,Brain / CNS,human,136,124,35,53,0.5666,0.3965,0.1701,-0.0003,-0.0154,0.0010,0.0420,True,whitened
+neurodegeneration,same tissue,Brain / CNS,mouse,87,75,55,41,0.9588,0.4311,0.5277,-0.0043,-0.0146,0.0010,0.0010,True,whitened
+neurodegeneration,same tissue,Liver,mouse,3,36,1,18,0.6667,0.1944,0.4722,-0.0128,-0.0481,0.0100,0.0050,False,whitened
+neurodegeneration,same tissue,Skeletal muscle,human,14,41,3,14,0.5111,0.1707,0.3403,-0.0147,-0.0409,0.0080,0.0549,False,whitened
+neurodegeneration,same tissue,Adipose,mouse,7,3,2,3,0.9524,1.0000,-0.0476,-0.0472,-0.3685,0.4675,0.3886,False,whitened
+neurodegeneration,same tissue,Skeletal muscle,mouse,4,8,2,5,1.0000,0.1250,0.8750,-0.0500,-0.1349,0.0020,0.0789,False,whitened
+neurodegeneration,same tissue,Heart,mouse,11,14,4,7,1.0000,0.2143,0.7857,-0.0355,-0.1019,0.0010,0.0160,False,whitened
+neurodegeneration,same tissue,Blood / immune,mouse,10,11,2,4,1.0000,0.0000,1.0000,-0.0305,-0.2048,0.0010,0.0569,False,whitened
+neurodegeneration,same tissue,Nerve / spinal cord,mouse,22,3,8,3,1.0000,0.3333,0.6667,-0.0125,-0.1363,0.0030,0.0070,False,whitened
+neurodegeneration,"same tissue, solid organs",Nerve / spinal cord,human,3,9,1,2,0.0000,0.8549,-0.8549,-0.0253,-0.3504,0.9241,0.5784,False,whitened
+neurodegeneration,"same tissue, solid organs",Brain / CNS,human,136,124,35,53,0.5666,0.3965,0.1701,-0.0023,-0.0180,0.0010,0.0480,True,whitened
+neurodegeneration,"same tissue, solid organs",Brain / CNS,mouse,87,75,55,41,0.9588,0.4311,0.5277,-0.0013,-0.0106,0.0010,0.0010,True,whitened
+neurodegeneration,"same tissue, solid organs",Liver,mouse,3,36,1,18,0.6667,0.1944,0.4722,-0.0204,-0.0388,0.0040,0.0080,False,whitened
+neurodegeneration,"same tissue, solid organs",Skeletal muscle,human,14,41,3,14,0.5111,0.1707,0.3403,-0.0083,-0.0420,0.0130,0.0529,False,whitened
+neurodegeneration,"same tissue, solid organs",Adipose,mouse,7,3,2,3,0.9524,1.0000,-0.0476,-0.0474,-0.3656,0.4625,0.3896,False,whitened
+neurodegeneration,"same tissue, solid organs",Skeletal muscle,mouse,4,8,2,5,1.0000,0.1250,0.8750,-0.0473,-0.1534,0.0030,0.0689,False,whitened
+neurodegeneration,"same tissue, solid organs",Heart,mouse,11,14,4,7,1.0000,0.2143,0.7857,-0.0311,-0.0842,0.0010,0.0200,False,whitened
+neurodegeneration,"same tissue, solid organs",Nerve / spinal cord,mouse,22,3,8,3,1.0000,0.3333,0.6667,-0.0307,-0.1019,0.0040,0.0100,False,whitened
+neurodegeneration,any tissue,Blood / immune,human,42,115,14,90,0.0734,0.0022,0.0712,-0.0011,-0.0018,0.1129,0.1229,True,whitened
+neurodegeneration,any tissue,Nerve / spinal cord,human,5,14,1,3,0.4400,0.7315,-0.2915,0.0059,-0.1757,0.9341,0.1279,False,whitened
+neurodegeneration,any tissue,Brain / CNS,human,139,125,36,53,0.5702,0.3996,0.1707,-0.0005,-0.0103,0.0010,0.0380,True,whitened
+neurodegeneration,any tissue,Brain / CNS,mouse,91,76,57,42,0.9606,0.4386,0.5220,0.0007,-0.0136,0.0010,0.0010,True,whitened
+neurodegeneration,any tissue,Liver,mouse,3,36,1,18,0.6667,0.1944,0.4722,-0.0254,-0.0449,0.0010,0.0190,False,whitened
+neurodegeneration,any tissue,Intestine,mouse,1,5,1,3,1.0000,0.0000,1.0000,-0.0410,-0.0626,0.0010,0.0110,False,whitened
+neurodegeneration,any tissue,Skeletal muscle,human,14,43,3,15,0.5111,0.1628,0.3483,-0.0112,-0.0492,0.0070,0.0110,False,whitened
+neurodegeneration,any tissue,Adipose,mouse,7,4,2,4,0.9524,0.7500,0.2024,-0.0383,-0.2534,0.1878,0.1189,False,whitened
+neurodegeneration,any tissue,Skeletal muscle,mouse,4,12,2,6,1.0000,0.0833,0.9167,-0.0295,-0.1504,0.0010,0.0410,False,whitened
+neurodegeneration,any tissue,Heart,mouse,11,14,4,7,1.0000,0.2143,0.7857,-0.0400,-0.1069,0.0010,0.0050,False,whitened
+neurodegeneration,any tissue,Blood / immune,mouse,14,14,3,4,1.0000,0.0000,1.0000,-0.0145,-0.1409,0.0010,0.0050,False,whitened
+neurodegeneration,any tissue,Nerve / spinal cord,mouse,28,6,9,6,1.0000,0.7333,0.2667,-0.0070,-0.0459,0.0250,0.1289,False,whitened
+metabolic,same tissue,Pancreas,human,31,54,12,15,0.4213,0.2412,0.1801,-0.0060,-0.0446,0.0070,0.1469,True,whitened
+metabolic,same tissue,Skin,human,8,85,4,43,0.0000,0.0251,-0.0251,-0.0027,-0.0096,0.4555,0.3716,False,whitened
+metabolic,same tissue,Blood / immune,human,111,118,37,90,0.1680,0.0652,0.1028,0.0002,-0.0058,0.0230,0.0879,True,whitened
+metabolic,same tissue,Adipose,human,87,123,22,32,0.7064,0.4257,0.2807,0.0014,-0.0205,0.0010,0.0040,True,whitened
+metabolic,same tissue,Vasculature,human,3,15,1,6,0.0000,0.4108,-0.4108,-0.0099,-0.1642,0.9910,0.6553,False,whitened
+metabolic,same tissue,Brain / CNS,human,23,88,5,45,0.2942,0.0114,0.2828,0.0000,-0.0239,0.0190,0.0340,True,whitened
+metabolic,same tissue,Kidney,human,12,30,5,14,0.3333,0.0433,0.2900,-0.0054,-0.0530,0.0300,0.0729,False,whitened
+metabolic,same tissue,Liver,mouse,140,91,94,42,0.9553,0.7453,0.2100,0.0003,-0.0092,0.0010,0.0130,True,whitened
+metabolic,same tissue,Intestine,mouse,27,6,14,4,0.7407,0.1667,0.5741,-0.0149,-0.0503,0.0010,0.0110,False,whitened
+metabolic,same tissue,Lung,mouse,5,25,4,10,0.6000,0.0200,0.5800,-0.0117,-0.0722,0.0030,0.0549,False,whitened
+metabolic,same tissue,Bone marrow,mouse,1,12,1,6,1.0000,0.0000,1.0000,-0.0149,-0.0335,0.0010,0.0190,False,whitened
+metabolic,same tissue,Eye,mouse,10,7,4,4,0.3250,0.5714,-0.2464,-0.0207,-0.0586,0.8821,0.6244,False,whitened
+metabolic,same tissue,Pancreas,mouse,114,9,38,4,0.9693,1.0000,-0.0307,-0.0018,-0.0290,0.6513,0.3676,False,whitened
+metabolic,same tissue,Blood / immune,mouse,40,15,13,7,0.8250,0.2667,0.5583,-0.0136,-0.0646,0.0010,0.0370,False,whitened
+metabolic,same tissue,Brain / CNS,mouse,36,58,17,39,0.7847,0.1121,0.6727,-0.0030,-0.0167,0.0010,0.0010,True,whitened
+metabolic,same tissue,Skeletal muscle,human,7,51,3,19,0.0000,0.1726,-0.1726,-0.0005,-0.0437,0.9710,0.8132,False,whitened
+metabolic,same tissue,Intestine,human,1,100,1,40,0.0000,0.0683,-0.0683,-0.0045,-0.0162,0.7882,0.7852,False,whitened
+metabolic,same tissue,Skeletal muscle,mouse,33,15,16,9,0.8141,0.6333,0.1808,-0.0017,-0.0179,0.0939,0.1848,False,whitened
+metabolic,same tissue,Heart,mouse,51,18,20,10,0.9248,0.3889,0.5359,-0.0103,-0.0314,0.0010,0.0050,False,whitened
+metabolic,same tissue,Adipose,mouse,144,9,69,5,0.9396,1.0000,-0.0604,-0.0016,-0.0140,0.8891,0.7782,False,whitened
+metabolic,same tissue,Liver,human,65,108,19,37,0.5768,0.3746,0.2022,0.0015,-0.0194,0.0010,0.0629,True,whitened
+metabolic,same tissue,Placenta,human,3,29,1,12,0.0000,0.0828,-0.0828,-0.0232,-0.0576,0.5345,0.3916,False,whitened
+metabolic,same tissue,Kidney,mouse,159,82,42,26,0.8209,0.5072,0.3137,-0.0020,-0.0196,0.0010,0.0060,True,whitened
+metabolic,same tissue,Skin,mouse,23,17,7,7,0.7833,0.5882,0.1951,-0.0175,-0.1057,0.0589,0.1588,False,whitened
+metabolic,same tissue,Nerve / spinal cord,mouse,18,6,4,3,0.9889,0.6667,0.3222,-0.0109,-0.2054,0.0040,0.0290,False,whitened
+metabolic,same tissue,Vasculature,mouse,26,1,11,1,0.9615,1.0000,-0.0385,-0.0307,-0.0817,0.4026,0.2777,False,whitened
+metabolic,same tissue,Thyroid,mouse,2,3,1,2,0.0000,0.0000,0.0000,-0.0447,-0.4507,0.1259,0.3227,False,whitened
+metabolic,"same tissue, solid organs",Pancreas,human,31,54,12,15,0.4213,0.2412,0.1801,-0.0008,-0.0496,0.0070,0.1309,True,whitened
+metabolic,"same tissue, solid organs",Skin,human,8,85,4,43,0.0000,0.0251,-0.0251,-0.0022,-0.0198,0.4585,0.3487,False,whitened
+metabolic,"same tissue, solid organs",Adipose,human,87,123,22,32,0.7064,0.4257,0.2807,-0.0010,-0.0198,0.0010,0.0070,True,whitened
+metabolic,"same tissue, solid organs",Vasculature,human,3,15,1,6,0.0000,0.4108,-0.4108,-0.0199,-0.1633,0.9910,0.6503,False,whitened
+metabolic,"same tissue, solid organs",Brain / CNS,human,23,88,5,45,0.2942,0.0114,0.2828,-0.0076,-0.0155,0.0080,0.0440,True,whitened
+metabolic,"same tissue, solid organs",Kidney,human,12,30,5,14,0.3333,0.0433,0.2900,-0.0141,-0.0529,0.0260,0.1019,False,whitened
+metabolic,"same tissue, solid organs",Liver,mouse,140,91,94,42,0.9553,0.7453,0.2100,0.0010,-0.0059,0.0020,0.0080,True,whitened
+metabolic,"same tissue, solid organs",Intestine,mouse,27,6,14,4,0.7407,0.1667,0.5741,-0.0214,-0.0570,0.0010,0.0180,False,whitened
+metabolic,"same tissue, solid organs",Lung,mouse,5,25,4,10,0.6000,0.0200,0.5800,-0.0274,-0.0480,0.0020,0.0599,False,whitened
+metabolic,"same tissue, solid organs",Eye,mouse,10,7,4,4,0.3250,0.5714,-0.2464,-0.0151,-0.0636,0.8741,0.6054,False,whitened
+metabolic,"same tissue, solid organs",Pancreas,mouse,114,9,38,4,0.9693,1.0000,-0.0307,-0.0040,-0.0180,0.6374,0.3826,False,whitened
+metabolic,"same tissue, solid organs",Brain / CNS,mouse,36,58,17,39,0.7847,0.1121,0.6727,-0.0035,-0.0125,0.0010,0.0010,True,whitened
+metabolic,"same tissue, solid organs",Skeletal muscle,human,7,51,3,19,0.0000,0.1726,-0.1726,-0.0065,-0.0505,0.9620,0.8222,False,whitened
+metabolic,"same tissue, solid organs",Intestine,human,1,100,1,40,0.0000,0.0683,-0.0683,0.0001,-0.0172,0.8202,0.7552,False,whitened
+metabolic,"same tissue, solid organs",Skeletal muscle,mouse,33,15,16,9,0.8141,0.6333,0.1808,-0.0058,-0.0173,0.0789,0.1708,False,whitened
+metabolic,"same tissue, solid organs",Heart,mouse,51,18,20,10,0.9248,0.3889,0.5359,-0.0113,-0.0440,0.0010,0.0020,False,whitened
+metabolic,"same tissue, solid organs",Adipose,mouse,144,9,69,5,0.9396,1.0000,-0.0604,-0.0011,-0.0125,0.9121,0.8222,False,whitened
+metabolic,"same tissue, solid organs",Liver,human,65,108,19,37,0.5768,0.3746,0.2022,0.0013,-0.0220,0.0010,0.0609,True,whitened
+metabolic,"same tissue, solid organs",Placenta,human,3,29,1,12,0.0000,0.0828,-0.0828,-0.0243,-0.0555,0.5385,0.3856,False,whitened
+metabolic,"same tissue, solid organs",Kidney,mouse,159,82,42,26,0.8209,0.5072,0.3137,-0.0021,-0.0211,0.0010,0.0050,True,whitened
+metabolic,"same tissue, solid organs",Skin,mouse,23,17,7,7,0.7833,0.5882,0.1951,-0.0087,-0.1016,0.0649,0.1778,False,whitened
+metabolic,"same tissue, solid organs",Nerve / spinal cord,mouse,18,6,4,3,0.9889,0.6667,0.3222,-0.0090,-0.1770,0.0100,0.0300,False,whitened
+metabolic,"same tissue, solid organs",Vasculature,mouse,26,1,11,1,0.9615,1.0000,-0.0385,-0.0103,-0.0673,0.4336,0.2777,False,whitened
+metabolic,"same tissue, solid organs",Thyroid,mouse,2,3,1,2,0.0000,0.0000,0.0000,-0.0550,-0.4693,0.1269,0.3187,False,whitened
+metabolic,any tissue,Bone marrow,human,4,104,1,37,0.0000,0.0091,-0.0091,-0.0034,-0.0199,0.5035,0.2468,False,whitened
+metabolic,any tissue,Pancreas,human,31,57,12,16,0.4213,0.2285,0.1928,-0.0025,-0.0357,0.0040,0.0579,True,whitened
+metabolic,any tissue,Skin,human,9,96,5,49,0.0000,0.0196,-0.0196,0.0007,-0.0151,0.5874,0.3237,False,whitened
+metabolic,any tissue,Blood / immune,human,116,120,37,92,0.1938,0.0641,0.1297,-0.0003,-0.0008,0.0060,0.0659,True,whitened
+metabolic,any tissue,Adipose,human,94,135,22,34,0.6188,0.3504,0.2684,-0.0030,-0.0233,0.0010,0.0180,True,whitened
+metabolic,any tissue,Vasculature,human,4,38,2,12,0.1667,0.1622,0.0045,-0.0089,-0.0324,0.4136,0.1099,False,whitened
+metabolic,any tissue,Brain / CNS,human,23,90,5,46,0.2942,0.0222,0.2720,-0.0047,-0.0177,0.0020,0.0410,True,whitened
+metabolic,any tissue,Kidney,human,13,32,6,15,0.3077,0.1292,0.1785,0.0001,-0.0426,0.0939,0.0589,False,whitened
+metabolic,any tissue,Liver,mouse,143,91,94,42,0.9434,0.7453,0.1981,-0.0008,-0.0071,0.0010,0.0070,True,whitened
+metabolic,any tissue,Intestine,mouse,32,7,15,5,0.7812,0.1429,0.6384,-0.0120,-0.0476,0.0010,0.0030,False,whitened
+metabolic,any tissue,Lung,mouse,10,28,6,12,0.7000,0.1071,0.5929,-0.0152,-0.0501,0.0010,0.0320,False,whitened
+metabolic,any tissue,Bone marrow,mouse,1,13,1,7,1.0000,0.0769,0.9231,-0.0176,-0.0422,0.0020,0.0080,False,whitened
+metabolic,any tissue,Eye,mouse,10,7,4,4,0.3250,0.5714,-0.2464,-0.0241,-0.0406,0.8841,0.5794,False,whitened
+metabolic,any tissue,Pancreas,mouse,123,9,41,4,0.9715,1.0000,-0.0285,-0.0016,-0.0259,0.6653,0.5065,False,whitened
+metabolic,any tissue,Blood / immune,mouse,76,27,23,10,0.8816,0.4444,0.4371,-0.0019,-0.0158,0.0010,0.0150,True,whitened
+metabolic,any tissue,Brain / CNS,mouse,36,58,17,39,0.7847,0.1121,0.6727,-0.0079,-0.0059,0.0010,0.0010,True,whitened
+metabolic,any tissue,Skeletal muscle,human,8,55,3,22,0.0000,0.1661,-0.1661,-0.0096,-0.0421,0.9570,0.8062,False,whitened
+metabolic,any tissue,Intestine,human,1,112,1,44,0.0000,0.0714,-0.0714,-0.0037,-0.0166,0.8022,0.6733,False,whitened
+metabolic,any tissue,Skeletal muscle,mouse,33,19,16,10,0.8141,0.5000,0.3141,-0.0079,-0.0278,0.0140,0.0589,False,whitened
+metabolic,any tissue,Heart,mouse,57,18,22,10,0.9327,0.3889,0.5439,-0.0096,-0.0204,0.0010,0.0050,False,whitened
+metabolic,any tissue,Adipose,mouse,150,12,71,6,0.9420,0.7917,0.1503,-0.0019,-0.0097,0.0070,0.0270,False,whitened
+metabolic,any tissue,Liver,human,65,116,19,42,0.5768,0.3661,0.2108,-0.0015,-0.0189,0.0010,0.0519,True,whitened
+metabolic,any tissue,Placenta,human,3,33,1,14,0.0000,0.1030,-0.1030,-0.0182,-0.0603,0.7293,0.5015,False,whitened
+metabolic,any tissue,Kidney,mouse,159,82,42,26,0.8209,0.5072,0.3137,-0.0032,-0.0207,0.0010,0.0100,True,whitened
+metabolic,any tissue,Skin,mouse,26,17,7,7,0.8083,0.5882,0.2201,-0.0122,-0.0947,0.0390,0.1349,False,whitened
+metabolic,any tissue,Spleen,mouse,7,13,2,5,0.8571,0.0000,0.8571,-0.0065,-0.0633,0.0020,0.0170,False,whitened
+metabolic,any tissue,Nerve / spinal cord,mouse,18,6,4,3,0.9889,0.6667,0.3222,-0.0122,-0.1718,0.0090,0.0270,False,whitened
+metabolic,any tissue,Prostate,mouse,5,1,1,1,1.0000,0.0000,1.0000,0.0167,0.0229,0.0040,0.0480,False,whitened
+metabolic,any tissue,Vasculature,mouse,41,2,16,2,0.9268,1.0000,-0.0732,-0.0020,-0.0369,0.6813,0.5305,False,whitened
+metabolic,any tissue,Thyroid,mouse,2,3,1,2,0.0000,0.0000,0.0000,-0.0529,-0.3971,0.2747,0.2108,False,whitened
+ibd,same tissue,Blood / immune,human,52,99,17,71,0.2747,0.0519,0.2228,0.0001,-0.0038,0.0010,0.0260,True,whitened
+ibd,same tissue,Adipose,human,3,23,1,9,0.0000,0.0000,0.0000,-0.0135,-0.0411,0.1928,0.1459,False,whitened
+ibd,same tissue,Vasculature,human,1,8,1,3,0.0000,0.0000,0.0000,-0.0910,-0.3349,0.1578,0.0869,False,whitened
+ibd,same tissue,Intestine,human,157,152,46,51,0.8529,0.5078,0.3451,-0.0007,-0.0141,0.0010,0.0010,True,whitened
+ibd,same tissue,Intestine,mouse,125,23,53,9,0.9324,0.8261,0.1063,-0.0006,-0.0199,0.0460,0.1349,True,whitened
+ibd,same tissue,Liver,mouse,2,30,1,16,0.0000,0.0333,-0.0333,-0.0227,-0.0491,0.3816,0.1698,False,whitened
+ibd,same tissue,Blood / immune,mouse,1,16,1,7,0.0000,0.3125,-0.3125,-0.0396,-0.1147,0.9351,0.5804,False,whitened
+ibd,"same tissue, solid organs",Adipose,human,3,23,1,9,0.0000,0.0000,0.0000,-0.0168,-0.0436,0.1698,0.1558,False,whitened
+ibd,"same tissue, solid organs",Vasculature,human,1,8,1,3,0.0000,0.0000,0.0000,-0.0904,-0.3117,0.1708,0.1059,False,whitened
+ibd,"same tissue, solid organs",Intestine,human,157,152,46,51,0.8529,0.5078,0.3451,0.0015,-0.0168,0.0010,0.0010,True,whitened
+ibd,"same tissue, solid organs",Intestine,mouse,125,23,53,9,0.9324,0.8261,0.1063,-0.0042,-0.0162,0.0450,0.1239,True,whitened
+ibd,"same tissue, solid organs",Liver,mouse,2,30,1,16,0.0000,0.0333,-0.0333,-0.0239,-0.0576,0.3936,0.1648,False,whitened
+ibd,any tissue,Blood / immune,human,53,101,18,73,0.2695,0.0508,0.2187,-0.0011,-0.0068,0.0030,0.0350,True,whitened
+ibd,any tissue,Adipose,human,4,35,1,12,0.0000,0.0000,0.0000,-0.0151,-0.0399,0.4456,0.1309,False,whitened
+ibd,any tissue,Vasculature,human,1,28,1,9,0.0000,0.0357,-0.0357,-0.0060,-0.0327,0.5355,0.2178,False,whitened
+ibd,any tissue,Intestine,human,159,157,46,54,0.8422,0.4827,0.3595,0.0008,-0.0131,0.0010,0.0090,True,whitened
+ibd,any tissue,Intestine,mouse,125,23,53,9,0.9324,0.8261,0.1063,-0.0031,-0.0169,0.0250,0.1279,True,whitened
+ibd,any tissue,Liver,mouse,2,34,1,17,0.0000,0.1471,-0.1471,-0.0183,-0.0343,0.7932,0.6064,False,whitened
+ibd,any tissue,Blood / immune,mouse,1,19,1,7,0.0000,0.2632,-0.2632,-0.0200,-0.1258,0.9331,0.5914,False,whitened
+fibrosis,same tissue,Skin,human,29,96,10,55,0.4371,0.1557,0.2813,-0.0032,-0.0187,0.0020,0.0260,True,whitened
+fibrosis,same tissue,Blood / immune,human,43,111,11,85,0.0116,0.0283,-0.0167,-0.0010,-0.0044,0.4226,0.5315,True,whitened
+fibrosis,same tissue,Brain / CNS,human,19,89,5,46,0.1733,0.0225,0.1508,0.0000,-0.0172,0.0320,0.0430,False,whitened
+fibrosis,same tissue,Lung,human,91,88,27,37,0.7409,0.1917,0.5492,-0.0034,-0.0176,0.0010,0.0010,True,whitened
+fibrosis,same tissue,Liver,mouse,129,45,44,22,0.9550,0.3667,0.5883,-0.0025,-0.0166,0.0010,0.0010,True,whitened
+fibrosis,same tissue,Lung,mouse,61,30,20,13,0.9781,0.1667,0.8115,-0.0077,-0.0297,0.0010,0.0010,True,whitened
+fibrosis,same tissue,Kidney,mouse,64,33,18,15,0.9812,0.1667,0.8146,-0.0063,-0.0391,0.0010,0.0010,True,whitened
+fibrosis,same tissue,Skeletal muscle,human,4,34,1,14,0.0000,0.0294,-0.0294,-0.0030,-0.0683,0.4266,0.2308,False,whitened
+fibrosis,same tissue,Liver,human,27,103,7,35,0.4403,0.1355,0.3047,-0.0035,-0.0298,0.0010,0.0450,True,whitened
+fibrosis,same tissue,Blood / immune,mouse,15,12,4,5,0.7333,0.0833,0.6500,-0.0218,-0.1143,0.0010,0.0480,False,whitened
+fibrosis,same tissue,Skin,mouse,20,10,6,5,0.9083,0.3500,0.5583,-0.0272,-0.1135,0.0010,0.0649,False,whitened
+fibrosis,"same tissue, solid organs",Skin,human,29,96,10,55,0.4371,0.1557,0.2813,-0.0037,-0.0153,0.0020,0.0290,True,whitened
+fibrosis,"same tissue, solid organs",Brain / CNS,human,19,89,5,46,0.1733,0.0225,0.1508,-0.0033,-0.0150,0.0260,0.0529,False,whitened
+fibrosis,"same tissue, solid organs",Lung,human,91,88,27,37,0.7409,0.1917,0.5492,-0.0015,-0.0229,0.0010,0.0010,True,whitened
+fibrosis,"same tissue, solid organs",Liver,mouse,129,45,44,22,0.9550,0.3667,0.5883,-0.0021,-0.0113,0.0010,0.0010,True,whitened
+fibrosis,"same tissue, solid organs",Lung,mouse,61,30,20,13,0.9781,0.1667,0.8115,-0.0062,-0.0435,0.0010,0.0010,True,whitened
+fibrosis,"same tissue, solid organs",Kidney,mouse,64,33,18,15,0.9812,0.1667,0.8146,-0.0102,-0.0417,0.0010,0.0010,True,whitened
+fibrosis,"same tissue, solid organs",Skeletal muscle,human,4,34,1,14,0.0000,0.0294,-0.0294,-0.0091,-0.0688,0.4446,0.2328,False,whitened
+fibrosis,"same tissue, solid organs",Liver,human,27,103,7,35,0.4403,0.1355,0.3047,-0.0032,-0.0298,0.0010,0.0410,True,whitened
+fibrosis,"same tissue, solid organs",Skin,mouse,20,10,6,5,0.9083,0.3500,0.5583,-0.0317,-0.1069,0.0020,0.0699,False,whitened
+fibrosis,any tissue,Skin,human,34,101,11,58,0.3728,0.1388,0.2340,0.0006,-0.0087,0.0120,0.0370,True,whitened
+fibrosis,any tissue,Blood / immune,human,44,115,11,88,0.0114,0.0273,-0.0160,-0.0004,-0.0048,0.5055,0.3107,True,whitened
+fibrosis,any tissue,Brain / CNS,human,21,89,5,46,0.1568,0.0225,0.1343,-0.0007,-0.0139,0.0659,0.0519,True,whitened
+fibrosis,any tissue,Lung,human,95,89,27,37,0.7097,0.1885,0.5213,-0.0001,-0.0190,0.0010,0.0060,True,whitened
+fibrosis,any tissue,Liver,mouse,132,45,46,22,0.9484,0.3667,0.5817,-0.0051,-0.0119,0.0010,0.0010,True,whitened
+fibrosis,any tissue,Lung,mouse,62,31,21,13,0.9785,0.1613,0.8172,-0.0014,-0.0224,0.0010,0.0010,True,whitened
+fibrosis,any tissue,Kidney,mouse,65,33,19,15,0.9738,0.1667,0.8072,-0.0071,-0.0399,0.0010,0.0010,True,whitened
+fibrosis,any tissue,Skeletal muscle,human,4,37,1,15,0.0000,0.0270,-0.0270,-0.0034,-0.0418,0.3966,0.2278,False,whitened
+fibrosis,any tissue,Liver,human,28,107,8,37,0.4245,0.1305,0.2941,-0.0025,-0.0237,0.0040,0.0210,True,whitened
+fibrosis,any tissue,Blood / immune,mouse,16,15,4,5,0.7946,0.0667,0.7280,-0.0180,-0.0985,0.0010,0.0310,False,whitened
+fibrosis,any tissue,Skin,mouse,20,10,6,5,0.9083,0.3500,0.5583,-0.0299,-0.1137,0.0010,0.0430,False,whitened
+fibrosis,any tissue,Testis,human,1,3,1,1,0.0000,0.0000,0.0000,0.0194,-0.0472,0.1938,0.0999,False,whitened
+infection,same tissue,Bone marrow,human,2,71,1,27,0.0000,0.0106,-0.0106,-0.0017,-0.0302,0.2827,0.1848,False,whitened
+infection,same tissue,Skin,human,22,109,7,52,0.5909,0.0459,0.5450,-0.0036,-0.0169,0.0010,0.0050,True,whitened
+infection,same tissue,Blood / immune,human,145,127,80,91,0.6089,0.2073,0.4016,0.0020,-0.0052,0.0010,0.0010,True,whitened
+infection,same tissue,Adipose,human,2,25,1,10,0.0000,0.2411,-0.2411,-0.0085,-0.0852,0.9510,0.4545,False,whitened
+infection,same tissue,Brain / CNS,human,33,99,11,54,0.3626,0.0411,0.3215,-0.0016,-0.0154,0.0020,0.0180,True,whitened
+infection,same tissue,Lung,human,104,97,39,43,0.5892,0.2604,0.3288,-0.0022,-0.0214,0.0010,0.0010,True,whitened
+infection,same tissue,Kidney,human,7,31,2,15,0.0000,0.1774,-0.1774,-0.0146,-0.0771,0.8861,0.6394,False,whitened
+infection,same tissue,Skin,mouse,24,13,10,6,0.8333,0.2308,0.6026,-0.0138,-0.0403,0.0010,0.0160,False,whitened
+infection,same tissue,Intestine,mouse,29,24,15,13,0.6839,0.4861,0.1978,-0.0087,-0.0224,0.0370,0.1508,True,whitened
+infection,same tissue,Lung,mouse,121,133,70,58,0.8176,0.4810,0.3365,-0.0013,-0.0035,0.0010,0.0010,True,whitened
+infection,same tissue,Bone marrow,mouse,17,17,10,10,0.9118,0.0000,0.9118,-0.0130,-0.0328,0.0010,0.0010,False,whitened
+infection,same tissue,Blood / immune,mouse,81,58,46,22,0.8181,0.2762,0.5419,-0.0056,-0.0232,0.0010,0.0010,True,whitened
+infection,same tissue,Liver,mouse,48,51,19,28,0.7649,0.2021,0.5628,-0.0042,-0.0306,0.0010,0.0010,True,whitened
+infection,same tissue,Intestine,human,7,97,2,40,0.0000,0.0137,-0.0137,-0.0046,-0.0195,0.2997,0.2368,False,whitened
+infection,same tissue,Heart,human,4,35,2,14,0.0000,0.0143,-0.0143,-0.0198,-0.0505,0.4695,0.3237,False,whitened
+infection,same tissue,Spleen,mouse,96,61,59,23,0.9148,0.3733,0.5414,-0.0016,-0.0169,0.0010,0.0020,True,whitened
+infection,same tissue,Brain / CNS,mouse,62,42,24,30,0.6624,0.1819,0.4805,-0.0030,-0.0154,0.0010,0.0010,True,whitened
+infection,same tissue,Stomach,mouse,14,13,4,7,0.3571,0.3077,0.0495,-0.0236,-0.1013,0.3237,0.3337,False,whitened
+infection,same tissue,Liver,human,57,91,17,32,0.5508,0.1998,0.3511,-0.0018,-0.0272,0.0010,0.0170,True,whitened
+infection,same tissue,Placenta,human,11,31,4,14,0.8258,0.1352,0.6906,-0.0164,-0.0481,0.0010,0.0060,False,whitened
+infection,same tissue,Nerve / spinal cord,mouse,1,2,1,2,0.0000,0.0000,0.0000,-0.0338,-0.2536,0.3077,0.2058,False,whitened
+infection,same tissue,Heart,mouse,6,17,3,10,0.7917,0.1176,0.6740,-0.0198,-0.0709,0.0010,0.0030,False,whitened
+infection,same tissue,Kidney,mouse,6,32,3,16,0.0000,0.1250,-0.1250,-0.0121,-0.0427,0.7552,0.5594,False,whitened
+infection,same tissue,Eye,human,6,42,2,12,0.5000,0.0714,0.4286,-0.0146,-0.0570,0.0020,0.0330,False,whitened
+infection,same tissue,Lymph node,mouse,49,1,16,1,1.0000,1.0000,0.0000,-0.0057,-0.0393,0.2767,0.1329,False,whitened
+infection,same tissue,Adipose,mouse,4,4,2,2,0.0000,0.0000,0.0000,0.0069,-0.0637,0.4575,0.5125,False,whitened
+infection,"same tissue, solid organs",Skin,human,22,109,7,52,0.5909,0.0459,0.5450,-0.0041,-0.0167,0.0010,0.0070,True,whitened
+infection,"same tissue, solid organs",Adipose,human,2,25,1,10,0.0000,0.2411,-0.2411,0.0015,-0.0908,0.9491,0.4366,False,whitened
+infection,"same tissue, solid organs",Brain / CNS,human,33,99,11,54,0.3626,0.0411,0.3215,0.0007,-0.0159,0.0010,0.0190,True,whitened
+infection,"same tissue, solid organs",Lung,human,104,97,39,43,0.5892,0.2604,0.3288,-0.0030,-0.0128,0.0010,0.0010,True,whitened
+infection,"same tissue, solid organs",Kidney,human,7,31,2,15,0.0000,0.1774,-0.1774,-0.0190,-0.0875,0.8951,0.6134,False,whitened
+infection,"same tissue, solid organs",Skin,mouse,24,13,10,6,0.8333,0.2308,0.6026,-0.0154,-0.0679,0.0020,0.0090,False,whitened
+infection,"same tissue, solid organs",Intestine,mouse,29,24,15,13,0.6839,0.4861,0.1978,-0.0015,-0.0186,0.0639,0.1628,True,whitened
+infection,"same tissue, solid organs",Lung,mouse,121,133,70,58,0.8176,0.4810,0.3365,-0.0009,-0.0040,0.0010,0.0010,True,whitened
+infection,"same tissue, solid organs",Liver,mouse,48,51,19,28,0.7649,0.2021,0.5628,-0.0060,-0.0303,0.0010,0.0030,True,whitened
+infection,"same tissue, solid organs",Intestine,human,7,97,2,40,0.0000,0.0137,-0.0137,-0.0009,-0.0230,0.3117,0.2348,False,whitened
+infection,"same tissue, solid organs",Heart,human,4,35,2,14,0.0000,0.0143,-0.0143,-0.0093,-0.0683,0.4725,0.3027,False,whitened
+infection,"same tissue, solid organs",Spleen,mouse,96,61,59,23,0.9148,0.3733,0.5414,-0.0002,-0.0156,0.0010,0.0010,True,whitened
+infection,"same tissue, solid organs",Brain / CNS,mouse,62,42,24,30,0.6624,0.1819,0.4805,-0.0032,-0.0188,0.0010,0.0020,True,whitened
+infection,"same tissue, solid organs",Stomach,mouse,14,13,4,7,0.3571,0.3077,0.0495,-0.0262,-0.1256,0.3327,0.3017,False,whitened
+infection,"same tissue, solid organs",Liver,human,57,91,17,32,0.5508,0.1998,0.3511,-0.0015,-0.0236,0.0010,0.0220,True,whitened
+infection,"same tissue, solid organs",Placenta,human,11,31,4,14,0.8258,0.1352,0.6906,-0.0177,-0.0470,0.0010,0.0060,False,whitened
+infection,"same tissue, solid organs",Nerve / spinal cord,mouse,1,2,1,2,0.0000,0.0000,0.0000,-0.0298,-0.2257,0.3497,0.2218,False,whitened
+infection,"same tissue, solid organs",Heart,mouse,6,17,3,10,0.7917,0.1176,0.6740,-0.0249,-0.0715,0.0010,0.0050,False,whitened
+infection,"same tissue, solid organs",Kidney,mouse,6,32,3,16,0.0000,0.1250,-0.1250,-0.0141,-0.0535,0.7293,0.5385,False,whitened
+infection,"same tissue, solid organs",Eye,human,6,42,2,12,0.5000,0.0714,0.4286,-0.0131,-0.0586,0.0050,0.0280,False,whitened
+infection,"same tissue, solid organs",Lymph node,mouse,49,1,16,1,1.0000,1.0000,0.0000,-0.0138,-0.0477,0.2527,0.1229,False,whitened
+infection,"same tissue, solid organs",Adipose,mouse,4,4,2,2,0.0000,0.0000,0.0000,0.0022,-0.0566,0.4406,0.5125,False,whitened
+infection,any tissue,Bone marrow,human,3,105,2,35,0.0000,0.0897,-0.0897,-0.0027,-0.0270,0.8911,0.6274,False,whitened
+infection,any tissue,Skin,human,22,119,7,58,0.5909,0.0689,0.5220,-0.0032,-0.0199,0.0010,0.0010,True,whitened
+infection,any tissue,Blood / immune,human,148,129,82,92,0.5927,0.2041,0.3886,0.0022,-0.0061,0.0010,0.0010,True,whitened
+infection,any tissue,Adipose,human,2,40,1,14,0.0000,0.2549,-0.2549,-0.0007,-0.0422,0.9920,0.8691,False,whitened
+infection,any tissue,Vasculature,human,8,39,2,13,0.6250,0.1410,0.4840,0.0028,-0.0277,0.0020,0.0410,False,whitened
+infection,any tissue,Brain / CNS,human,33,102,11,56,0.3626,0.0438,0.3188,-0.0026,-0.0168,0.0010,0.0180,True,whitened
+infection,any tissue,Spleen,human,1,2,1,1,0.0000,0.5000,-0.5000,-0.0304,0.0128,0.5435,0.3207,False,whitened
+infection,any tissue,Lung,human,113,97,40,43,0.5644,0.2469,0.3175,-0.0011,-0.0065,0.0010,0.0090,True,whitened
+infection,any tissue,Kidney,human,8,32,3,16,0.0208,0.1719,-0.1510,-0.0104,-0.0543,0.8631,0.6404,False,whitened
+infection,any tissue,Skin,mouse,28,13,11,6,0.7857,0.2308,0.5549,-0.0062,-0.0259,0.0020,0.0160,False,whitened
+infection,any tissue,Intestine,mouse,44,28,21,15,0.7917,0.5024,0.2893,-0.0062,-0.0102,0.0030,0.0460,True,whitened
+infection,any tissue,Lung,mouse,136,133,78,58,0.7968,0.4810,0.3158,0.0015,-0.0085,0.0010,0.0010,True,whitened
+infection,any tissue,Bone marrow,mouse,28,21,16,12,0.8714,0.1905,0.6810,-0.0049,-0.0050,0.0010,0.0020,True,whitened
+infection,any tissue,Blood / immune,mouse,122,77,67,33,0.8792,0.3899,0.4893,0.0008,-0.0010,0.0010,0.0010,True,whitened
+infection,any tissue,Liver,mouse,63,54,25,30,0.7918,0.2465,0.5453,-0.0004,-0.0183,0.0010,0.0010,True,whitened
+infection,any tissue,Intestine,human,11,111,3,45,0.3333,0.0470,0.2863,-0.0023,-0.0215,0.0010,0.0190,False,whitened
+infection,any tissue,Bladder,human,4,3,1,1,0.0000,0.0000,0.0000,-0.0053,0.0279,0.5155,0.2907,False,whitened
+infection,any tissue,Heart,human,8,36,3,15,0.1250,0.0139,0.1111,-0.0108,-0.0396,0.1638,0.2038,False,whitened
+infection,any tissue,Spleen,mouse,129,82,73,29,0.8947,0.3872,0.5075,-0.0021,-0.0080,0.0010,0.0010,True,whitened
+infection,any tissue,Brain / CNS,mouse,64,42,25,30,0.6938,0.1819,0.5119,-0.0027,-0.0149,0.0010,0.0010,True,whitened
+infection,any tissue,Stomach,mouse,14,14,4,8,0.3571,0.3571,0.0000,-0.0063,-0.1218,0.4805,0.3407,False,whitened
+infection,any tissue,Lymph node,human,11,5,5,4,0.7273,0.0000,0.7273,-0.0025,-0.0528,0.0050,0.0490,False,whitened
+infection,any tissue,Liver,human,67,96,21,34,0.5287,0.2208,0.3080,-0.0002,-0.0199,0.0010,0.0350,True,whitened
+infection,any tissue,Placenta,human,13,36,5,16,0.6987,0.1442,0.5545,-0.0141,-0.0439,0.0020,0.0120,False,whitened
+infection,any tissue,Nerve / spinal cord,mouse,1,2,1,2,0.0000,0.0000,0.0000,-0.0624,-0.3206,0.3467,0.2438,False,whitened
+infection,any tissue,Heart,mouse,6,17,3,10,0.7917,0.1176,0.6740,-0.0290,-0.0623,0.0030,0.0040,False,whitened
+infection,any tissue,Kidney,mouse,7,32,4,16,0.1429,0.1250,0.0179,-0.0189,-0.0421,0.4136,0.3926,False,whitened
+infection,any tissue,Eye,human,8,53,3,16,0.3750,0.0660,0.3090,-0.0005,-0.0364,0.0010,0.0919,False,whitened
+infection,any tissue,Lymph node,mouse,78,3,22,1,0.9013,0.8333,0.0679,-0.0012,-0.0310,0.1948,0.3237,False,whitened
+infection,any tissue,Adipose,mouse,6,6,3,3,0.3333,0.0000,0.3333,-0.0020,-0.0260,0.0899,0.1848,False,whitened
+tumor,same tissue,Bone marrow,human,138,96,51,36,0.8679,0.4523,0.4156,-0.0005,-0.0081,0.0010,0.0010,True,cosine
+tumor,same tissue,Pancreas,human,85,32,36,13,0.9595,0.4180,0.5416,-0.0038,-0.0272,0.0010,0.0010,True,cosine
+tumor,same tissue,Skin,human,38,87,14,49,0.4737,0.0345,0.4392,-0.0016,-0.0127,0.0010,0.0050,True,cosine
+tumor,same tissue,Blood / immune,human,155,127,78,92,0.7166,0.1821,0.5345,0.0008,-0.0102,0.0010,0.0010,True,cosine
+tumor,same tissue,Esophagus,human,36,71,14,23,0.9444,0.0646,0.8799,-0.0101,-0.0273,0.0010,0.0010,True,cosine
+tumor,same tissue,Prostate,human,109,43,34,11,0.8494,0.8595,-0.0101,0.0000,-0.0234,0.5524,0.3467,True,cosine
+tumor,same tissue,Thyroid,human,68,42,17,9,0.8853,0.5121,0.3732,-0.0028,-0.0462,0.0010,0.0010,True,cosine
+tumor,same tissue,Intestine,human,118,125,54,55,0.8907,0.2297,0.6610,-0.0026,-0.0131,0.0010,0.0010,True,cosine
+tumor,same tissue,Liver,human,160,148,53,55,0.8685,0.3995,0.4690,-0.0018,-0.0136,0.0010,0.0010,True,cosine
+tumor,same tissue,Adipose,human,6,26,2,11,0.0000,0.2692,-0.2692,-0.0080,-0.0666,0.9790,0.7662,False,cosine
+tumor,same tissue,Breast / mammary,human,149,37,55,13,0.9513,0.6285,0.3228,-0.0008,-0.0123,0.0010,0.0060,True,cosine
+tumor,same tissue,Vasculature,human,1,11,1,5,0.0000,0.0909,-0.0909,-0.0733,-0.1906,0.4605,0.2168,False,cosine
+tumor,same tissue,Stomach,human,106,48,31,17,0.9241,0.2376,0.6864,-0.0000,-0.0317,0.0010,0.0010,True,cosine
+tumor,same tissue,Brain / CNS,human,95,106,39,54,0.8916,0.0825,0.8090,0.0022,-0.0142,0.0010,0.0010,True,cosine
+tumor,same tissue,Lung,human,114,115,43,45,0.8079,0.2590,0.5489,-0.0005,-0.0139,0.0010,0.0010,True,cosine
+tumor,same tissue,Lymph node,human,22,11,12,5,0.9394,0.5909,0.3485,-0.0101,-0.0765,0.0360,0.0589,False,cosine
+tumor,same tissue,Uterus,human,18,52,9,17,0.3889,0.3663,0.0226,-0.0125,-0.0528,0.3636,0.3477,False,cosine
+tumor,same tissue,Kidney,human,85,82,27,24,0.8892,0.1321,0.7571,-0.0018,-0.0350,0.0010,0.0010,True,cosine
+tumor,same tissue,Bladder,human,116,21,37,6,0.8985,0.3923,0.5063,-0.0018,-0.0246,0.0010,0.0010,True,cosine
+tumor,same tissue,Breast / mammary,mouse,140,12,80,7,0.9857,0.5833,0.4024,0.0005,-0.0052,0.0010,0.0040,False,cosine
+tumor,same tissue,Lung,mouse,105,33,58,18,0.9867,0.2424,0.7442,0.0008,-0.0096,0.0010,0.0010,True,cosine
+tumor,same tissue,Blood / immune,mouse,94,22,58,10,0.9773,0.5909,0.3864,0.0005,-0.0064,0.0020,0.0100,True,cosine
+tumor,same tissue,Intestine,mouse,122,19,49,10,0.9802,0.5526,0.4276,-0.0001,-0.0124,0.0010,0.0010,False,cosine
+tumor,same tissue,Bone marrow,mouse,66,30,31,11,0.9015,0.5762,0.3253,-0.0074,-0.0244,0.0020,0.0160,True,cosine
+tumor,same tissue,Brain / CNS,mouse,87,42,39,25,0.9770,0.0714,0.9056,-0.0011,-0.0214,0.0010,0.0010,True,cosine
+tumor,same tissue,Kidney,mouse,4,27,3,17,0.7500,0.0370,0.7130,-0.0184,-0.0528,0.0020,0.0040,False,cosine
+tumor,same tissue,Spleen,mouse,53,10,23,5,0.9101,0.6000,0.3101,-0.0058,-0.0357,0.0050,0.0789,False,cosine
+tumor,same tissue,Liver,mouse,106,43,53,30,0.9428,0.3178,0.6249,-0.0002,-0.0071,0.0010,0.0010,True,cosine
+tumor,same tissue,Thymus,mouse,30,9,8,4,0.7417,0.4444,0.2972,-0.0024,-0.1336,0.0090,0.0460,False,cosine
+tumor,same tissue,Skeletal muscle,mouse,34,11,15,8,0.8824,0.6364,0.2460,-0.0037,-0.0512,0.0350,0.1099,False,cosine
+tumor,same tissue,Placenta,human,4,22,1,10,1.0000,0.0000,1.0000,-0.0254,-0.0715,0.0010,0.0130,False,cosine
+tumor,same tissue,Ovary,human,119,14,41,7,0.9907,0.7857,0.2049,-0.0007,-0.0266,0.0140,0.0320,False,cosine
+tumor,same tissue,Prostate,mouse,110,15,31,5,0.9955,0.7500,0.2455,0.0010,-0.0303,0.0140,0.0290,False,cosine
+tumor,same tissue,Stomach,mouse,9,5,3,3,1.0000,0.0000,1.0000,-0.0510,-0.2003,0.0020,0.0310,False,cosine
+tumor,same tissue,Skin,mouse,32,11,15,4,1.0000,0.0455,0.9545,-0.0202,-0.0584,0.0010,0.0010,False,cosine
+tumor,same tissue,Uterus,mouse,10,6,4,3,0.8000,0.1667,0.6333,-0.0601,-0.1703,0.0030,0.0250,False,cosine
+tumor,same tissue,Eye,human,9,26,3,9,0.4444,0.1538,0.2906,-0.0159,-0.1256,0.0090,0.0859,False,cosine
+tumor,same tissue,Vasculature,mouse,17,9,5,2,0.6375,1.0000,-0.3625,-0.0309,-0.2521,0.9960,0.5884,False,cosine
+tumor,same tissue,Thyroid,mouse,1,3,1,2,0.0000,0.0000,0.0000,-0.1820,-0.5568,0.2198,0.2587,False,cosine
+tumor,same tissue,Adipose,mouse,10,6,6,2,0.5000,0.5167,-0.0167,-0.0229,-0.1665,0.4605,0.3067,False,cosine
+tumor,same tissue,Ovary,mouse,4,2,4,1,1.0000,1.0000,0.0000,-0.0414,-0.0473,0.4046,0.4695,False,cosine
+tumor,same tissue,Pituitary,human,19,17,5,6,0.4803,0.4022,0.0780,-0.0219,-0.1283,0.1678,0.1818,False,cosine
+tumor,"same tissue, solid organs",Pancreas,human,85,32,36,13,0.9595,0.4180,0.5416,-0.0027,-0.0244,0.0010,0.0010,True,cosine
+tumor,"same tissue, solid organs",Skin,human,38,87,14,49,0.4737,0.0345,0.4392,-0.0020,-0.0176,0.0010,0.0010,True,cosine
+tumor,"same tissue, solid organs",Esophagus,human,36,71,14,23,0.9444,0.0646,0.8799,-0.0072,-0.0338,0.0010,0.0010,True,cosine
+tumor,"same tissue, solid organs",Prostate,human,109,43,34,11,0.8494,0.8595,-0.0101,-0.0003,-0.0208,0.5574,0.3457,True,cosine
+tumor,"same tissue, solid organs",Thyroid,human,68,42,17,9,0.8853,0.5121,0.3732,-0.0017,-0.0287,0.0010,0.0070,True,cosine
+tumor,"same tissue, solid organs",Intestine,human,118,125,54,55,0.8907,0.2297,0.6610,-0.0009,-0.0106,0.0010,0.0010,True,cosine
+tumor,"same tissue, solid organs",Liver,human,160,148,53,55,0.8685,0.3995,0.4690,0.0004,-0.0126,0.0010,0.0010,True,cosine
+tumor,"same tissue, solid organs",Adipose,human,6,26,2,11,0.0000,0.2692,-0.2692,-0.0126,-0.0855,0.9760,0.7333,False,cosine
+tumor,"same tissue, solid organs",Breast / mammary,human,149,37,55,13,0.9513,0.6285,0.3228,0.0001,-0.0108,0.0010,0.0120,True,cosine
+tumor,"same tissue, solid organs",Vasculature,human,1,11,1,5,0.0000,0.0909,-0.0909,-0.0558,-0.2290,0.4675,0.1888,False,cosine
+tumor,"same tissue, solid organs",Stomach,human,106,48,31,17,0.9241,0.2376,0.6864,-0.0009,-0.0279,0.0010,0.0010,True,cosine
+tumor,"same tissue, solid organs",Brain / CNS,human,95,106,39,54,0.8916,0.0825,0.8090,-0.0030,-0.0144,0.0010,0.0010,True,cosine
+tumor,"same tissue, solid organs",Lung,human,114,115,43,45,0.8079,0.2590,0.5489,-0.0016,-0.0200,0.0010,0.0010,True,cosine
+tumor,"same tissue, solid organs",Lymph node,human,22,11,12,5,0.9394,0.5909,0.3485,-0.0226,-0.0619,0.0270,0.0879,False,cosine
+tumor,"same tissue, solid organs",Uterus,human,18,52,9,17,0.3889,0.3663,0.0226,-0.0000,-0.0293,0.4006,0.3926,False,cosine
+tumor,"same tissue, solid organs",Kidney,human,85,82,27,24,0.8892,0.1321,0.7571,-0.0039,-0.0307,0.0010,0.0010,True,cosine
+tumor,"same tissue, solid organs",Bladder,human,116,21,37,6,0.8985,0.3923,0.5063,-0.0004,-0.0271,0.0010,0.0030,True,cosine
+tumor,"same tissue, solid organs",Breast / mammary,mouse,140,12,80,7,0.9857,0.5833,0.4024,-0.0006,-0.0079,0.0040,0.0030,False,cosine
+tumor,"same tissue, solid organs",Lung,mouse,105,33,58,18,0.9867,0.2424,0.7442,-0.0014,-0.0097,0.0010,0.0010,True,cosine
+tumor,"same tissue, solid organs",Intestine,mouse,122,19,49,10,0.9802,0.5526,0.4276,-0.0016,-0.0150,0.0010,0.0010,False,cosine
+tumor,"same tissue, solid organs",Brain / CNS,mouse,87,42,39,25,0.9770,0.0714,0.9056,-0.0036,-0.0220,0.0010,0.0010,True,cosine
+tumor,"same tissue, solid organs",Kidney,mouse,4,27,3,17,0.7500,0.0370,0.7130,-0.0274,-0.0558,0.0010,0.0070,False,cosine
+tumor,"same tissue, solid organs",Spleen,mouse,53,10,23,5,0.9101,0.6000,0.3101,-0.0044,-0.0506,0.0120,0.0919,False,cosine
+tumor,"same tissue, solid organs",Liver,mouse,106,43,53,30,0.9428,0.3178,0.6249,-0.0017,-0.0115,0.0010,0.0010,True,cosine
+tumor,"same tissue, solid organs",Thymus,mouse,30,9,8,4,0.7417,0.4444,0.2972,-0.0133,-0.1487,0.0100,0.0450,False,cosine
+tumor,"same tissue, solid organs",Skeletal muscle,mouse,34,11,15,8,0.8824,0.6364,0.2460,-0.0003,-0.0426,0.0300,0.1089,False,cosine
+tumor,"same tissue, solid organs",Placenta,human,4,22,1,10,1.0000,0.0000,1.0000,-0.0278,-0.0641,0.0010,0.0150,False,cosine
+tumor,"same tissue, solid organs",Ovary,human,119,14,41,7,0.9907,0.7857,0.2049,-0.0002,-0.0205,0.0140,0.0290,False,cosine
+tumor,"same tissue, solid organs",Prostate,mouse,110,15,31,5,0.9955,0.7500,0.2455,-0.0019,-0.0312,0.0100,0.0180,False,cosine
+tumor,"same tissue, solid organs",Stomach,mouse,9,5,3,3,1.0000,0.0000,1.0000,-0.0681,-0.2199,0.0010,0.0340,False,cosine
+tumor,"same tissue, solid organs",Skin,mouse,32,11,15,4,1.0000,0.0455,0.9545,-0.0207,-0.0453,0.0010,0.0010,False,cosine
+tumor,"same tissue, solid organs",Uterus,mouse,10,6,4,3,0.8000,0.1667,0.6333,-0.0390,-0.1738,0.0040,0.0320,False,cosine
+tumor,"same tissue, solid organs",Eye,human,9,26,3,9,0.4444,0.1538,0.2906,-0.0179,-0.1280,0.0140,0.0849,False,cosine
+tumor,"same tissue, solid organs",Vasculature,mouse,17,9,5,2,0.6375,1.0000,-0.3625,-0.0253,-0.1966,0.9980,0.6324,False,cosine
+tumor,"same tissue, solid organs",Thyroid,mouse,1,3,1,2,0.0000,0.0000,0.0000,-0.1761,-0.5657,0.2378,0.2647,False,cosine
+tumor,"same tissue, solid organs",Adipose,mouse,10,6,6,2,0.5000,0.5167,-0.0167,-0.0168,-0.1736,0.4685,0.2987,False,cosine
+tumor,"same tissue, solid organs",Ovary,mouse,4,2,4,1,1.0000,1.0000,0.0000,-0.0400,-0.0400,0.4036,0.4705,False,cosine
+tumor,"same tissue, solid organs",Pituitary,human,19,17,5,6,0.4803,0.4022,0.0780,-0.0219,-0.1307,0.1658,0.1778,False,cosine
+tumor,any tissue,Bone marrow,human,175,137,63,46,0.8724,0.5566,0.3158,0.0004,-0.0063,0.0010,0.0010,True,cosine
+tumor,any tissue,Pancreas,human,153,48,48,16,0.8963,0.4960,0.4003,0.0004,-0.0099,0.0010,0.0010,True,cosine
+tumor,any tissue,Skin,human,64,107,22,62,0.6112,0.1477,0.4635,-0.0003,-0.0093,0.0010,0.0010,True,cosine
+tumor,any tissue,Blood / immune,human,170,135,88,99,0.7336,0.2063,0.5273,-0.0006,-0.0077,0.0010,0.0010,True,cosine
+tumor,any tissue,Esophagus,human,67,81,22,24,0.9445,0.1593,0.7853,-0.0028,-0.0207,0.0010,0.0010,True,cosine
+tumor,any tissue,Prostate,human,142,47,40,11,0.8526,0.8537,-0.0011,-0.0026,-0.0161,0.4865,0.4266,True,cosine
+tumor,any tissue,Thyroid,human,79,49,19,11,0.8568,0.4978,0.3590,0.0004,-0.0273,0.0010,0.0150,True,cosine
+tumor,any tissue,Intestine,human,146,154,65,66,0.8736,0.2798,0.5938,-0.0019,-0.0069,0.0010,0.0010,True,cosine
+tumor,any tissue,Liver,human,182,164,60,60,0.8672,0.4325,0.4348,-0.0002,-0.0110,0.0010,0.0010,True,cosine
+tumor,any tissue,Adipose,human,17,54,4,18,0.3824,0.3619,0.0204,0.0025,-0.0221,0.4256,0.4216,False,cosine
+tumor,any tissue,Breast / mammary,human,170,52,65,16,0.9158,0.5259,0.3899,-0.0010,-0.0117,0.0010,0.0010,True,cosine
+tumor,any tissue,Vasculature,human,15,55,3,18,0.8378,0.4512,0.3865,-0.0035,-0.0082,0.0010,0.0040,False,cosine
+tumor,any tissue,Stomach,human,155,67,44,20,0.9010,0.3554,0.5456,-0.0026,-0.0136,0.0010,0.0010,True,cosine
+tumor,any tissue,Nerve / spinal cord,human,12,14,4,5,0.7917,0.4167,0.3750,-0.0004,0.0007,0.0090,0.0769,False,cosine
+tumor,any tissue,Brain / CNS,human,124,108,49,55,0.8812,0.0957,0.7856,0.0004,-0.0095,0.0010,0.0010,True,cosine
+tumor,any tissue,Lung,human,163,128,58,48,0.8185,0.3068,0.5118,-0.0011,-0.0087,0.0010,0.0010,True,cosine
+tumor,any tissue,Lymph node,human,80,22,26,9,0.9002,0.5379,0.3623,-0.0050,-0.0062,0.0010,0.0010,True,cosine
+tumor,any tissue,Adrenal gland,human,6,5,3,1,0.3333,0.8467,-0.5133,0.0006,-0.0225,0.9890,0.8152,False,cosine
+tumor,any tissue,Uterus,human,53,69,18,25,0.8274,0.5112,0.3162,-0.0028,-0.0162,0.0010,0.0030,True,cosine
+tumor,any tissue,Kidney,human,114,96,32,26,0.8785,0.2635,0.6151,0.0007,-0.0148,0.0010,0.0010,True,cosine
+tumor,any tissue,Bladder,human,163,35,44,10,0.9370,0.4967,0.4403,-0.0024,-0.0190,0.0010,0.0010,True,cosine
+tumor,any tissue,Skeletal muscle,human,11,34,3,14,0.9280,0.0490,0.8790,-0.0127,-0.0289,0.0010,0.0010,False,cosine
+tumor,any tissue,Breast / mammary,mouse,159,19,87,9,0.9843,0.6316,0.3527,-0.0004,-0.0060,0.0010,0.0010,False,cosine
+tumor,any tissue,Lung,mouse,141,37,75,21,0.9682,0.3649,0.6033,0.0000,-0.0094,0.0010,0.0010,True,cosine
+tumor,any tissue,Blood / immune,mouse,126,35,76,15,0.9648,0.5571,0.4076,-0.0013,-0.0087,0.0010,0.0010,True,cosine
+tumor,any tissue,Intestine,mouse,151,24,60,11,0.9823,0.6458,0.3365,-0.0022,-0.0159,0.0010,0.0010,True,cosine
+tumor,any tissue,Bone marrow,mouse,105,35,47,14,0.9235,0.5224,0.4010,0.0000,-0.0152,0.0010,0.0030,True,cosine
+tumor,any tissue,Brain / CNS,mouse,112,43,45,26,0.9464,0.0930,0.8534,-0.0065,-0.0106,0.0010,0.0010,True,cosine
+tumor,any tissue,Kidney,mouse,13,29,7,18,0.9231,0.1034,0.8196,-0.0156,-0.0279,0.0020,0.0010,False,cosine
+tumor,any tissue,Spleen,mouse,99,17,34,11,0.9359,0.6176,0.3183,-0.0002,-0.0111,0.0020,0.0180,False,cosine
+tumor,any tissue,Liver,mouse,130,46,64,31,0.9418,0.3188,0.6230,0.0011,-0.0044,0.0010,0.0010,True,cosine
+tumor,any tissue,Thymus,mouse,33,11,8,5,0.7727,0.5455,0.2273,-0.0075,-0.0896,0.0380,0.0699,False,cosine
+tumor,any tissue,Skeletal muscle,mouse,38,18,16,10,0.8947,0.6944,0.2003,-0.0026,-0.0356,0.0350,0.1299,False,cosine
+tumor,any tissue,Placenta,human,4,31,1,14,1.0000,0.2301,0.7699,-0.0139,-0.0277,0.0010,0.0040,False,cosine
+tumor,any tissue,Ovary,human,166,22,55,9,0.9402,0.7669,0.1734,-0.0013,-0.0151,0.0010,0.0110,True,cosine
+tumor,any tissue,Bone / cartilage,human,13,29,4,9,0.9135,0.3557,0.5577,-0.0046,-0.0300,0.0010,0.0020,False,cosine
+tumor,any tissue,Prostate,mouse,146,16,40,6,0.9790,0.7656,0.2133,-0.0013,-0.0225,0.0010,0.0190,False,cosine
+tumor,any tissue,Stomach,mouse,31,5,11,3,0.9812,0.0000,0.9812,-0.0036,-0.0141,0.0010,0.0010,False,cosine
+tumor,any tissue,Skin,mouse,49,14,17,6,0.9796,0.1786,0.8010,-0.0079,-0.0223,0.0010,0.0010,False,cosine
+tumor,any tissue,Uterus,mouse,21,8,6,4,0.9048,0.2500,0.6548,-0.0159,-0.0636,0.0070,0.0090,False,cosine
+tumor,any tissue,Salivary gland,human,8,14,2,4,0.8522,0.0000,0.8522,-0.0174,-0.0606,0.0010,0.0010,False,cosine
+tumor,any tissue,Bladder,mouse,36,1,10,1,1.0000,1.0000,0.0000,-0.0035,-0.0538,0.4406,0.3337,False,cosine
+tumor,any tissue,Eye,human,16,57,6,15,0.7262,0.4313,0.2949,-0.0035,-0.0311,0.0020,0.0390,False,cosine
+tumor,any tissue,Testis,human,1,6,1,3,1.0000,0.5556,0.4444,-0.0299,-0.1064,0.0290,0.1079,False,cosine
+tumor,any tissue,Vasculature,mouse,25,9,6,2,0.7535,0.9315,-0.1780,-0.0088,-0.1480,0.9630,0.4915,False,cosine
+tumor,any tissue,Nerve / spinal cord,mouse,4,4,3,2,1.0000,1.0000,0.0000,0.0102,0.0145,0.3457,0.3776,False,cosine
+tumor,any tissue,Thyroid,mouse,12,3,4,2,0.9167,0.0000,0.9167,-0.0145,-0.0549,0.0010,0.0110,False,cosine
+tumor,any tissue,Bone / cartilage,mouse,6,4,3,2,0.5000,0.8750,-0.3750,0.0056,-0.1000,0.8212,0.5005,False,cosine
+tumor,any tissue,Adipose,mouse,20,13,10,4,0.7500,0.6487,0.1013,-0.0084,-0.0394,0.1998,0.2667,False,cosine
+tumor,any tissue,Ovary,mouse,11,4,5,3,1.0000,0.7500,0.2500,-0.0038,-0.0215,0.1329,0.1499,False,cosine
+tumor,any tissue,Thymus,human,5,2,1,1,1.0000,0.5000,0.5000,0.0029,0.0176,0.0320,0.0679,False,cosine
+tumor,any tissue,Pituitary,human,27,18,7,7,0.6215,0.4437,0.1778,-0.0088,-0.0819,0.0300,0.0939,False,cosine
+neurodegeneration,same tissue,Skin,human,1,81,1,45,0.0000,0.0000,0.0000,-0.0037,-0.0077,0.1109,0.1718,False,cosine
+neurodegeneration,same tissue,Blood / immune,human,44,117,14,92,0.0462,0.0145,0.0317,-0.0001,-0.0055,0.0430,0.0490,True,cosine
+neurodegeneration,same tissue,Nerve / spinal cord,human,2,6,1,2,0.0000,0.7407,-0.7407,-0.0398,-0.3593,0.8492,0.4815,False,cosine
+neurodegeneration,same tissue,Brain / CNS,human,135,133,36,64,0.5612,0.4307,0.1306,-0.0018,-0.0151,0.0010,0.0719,True,cosine
+neurodegeneration,same tissue,Brain / CNS,mouse,85,75,56,44,0.9380,0.4816,0.4565,0.0007,-0.0101,0.0010,0.0010,True,cosine
+neurodegeneration,same tissue,Liver,mouse,2,39,1,23,0.5000,0.1538,0.3462,-0.0125,-0.0305,0.0270,0.0130,False,cosine
+neurodegeneration,same tissue,Skeletal muscle,human,12,39,3,13,0.3212,0.2077,0.1135,-0.0035,-0.0515,0.1638,0.1039,False,cosine
+neurodegeneration,same tissue,Skeletal muscle,mouse,5,4,3,4,0.8000,0.5000,0.3000,-0.1120,-0.1660,0.2008,0.2058,False,cosine
+neurodegeneration,same tissue,Heart,mouse,5,12,3,7,0.6000,0.0833,0.5167,-0.0580,-0.1044,0.0090,0.0270,False,cosine
+neurodegeneration,same tissue,Blood / immune,mouse,8,9,2,3,1.0000,0.0000,1.0000,-0.0362,-0.2159,0.0010,0.0589,False,cosine
+neurodegeneration,same tissue,Nerve / spinal cord,mouse,15,3,5,3,1.0000,1.0000,0.0000,-0.0278,-0.1847,0.3327,0.2587,False,cosine
+neurodegeneration,"same tissue, solid organs",Skin,human,1,81,1,45,0.0000,0.0000,0.0000,-0.0031,-0.0100,0.1249,0.1668,False,cosine
+neurodegeneration,"same tissue, solid organs",Nerve / spinal cord,human,2,6,1,2,0.0000,0.7407,-0.7407,-0.0307,-0.3720,0.8362,0.4476,False,cosine
+neurodegeneration,"same tissue, solid organs",Brain / CNS,human,135,133,36,64,0.5612,0.4307,0.1306,-0.0005,-0.0157,0.0010,0.0679,True,cosine
+neurodegeneration,"same tissue, solid organs",Brain / CNS,mouse,85,75,56,44,0.9380,0.4816,0.4565,0.0007,-0.0076,0.0010,0.0010,True,cosine
+neurodegeneration,"same tissue, solid organs",Liver,mouse,2,39,1,23,0.5000,0.1538,0.3462,-0.0022,-0.0291,0.0400,0.0180,False,cosine
+neurodegeneration,"same tissue, solid organs",Skeletal muscle,human,12,39,3,13,0.3212,0.2077,0.1135,-0.0009,-0.0561,0.1768,0.1009,False,cosine
+neurodegeneration,"same tissue, solid organs",Skeletal muscle,mouse,5,4,3,4,0.8000,0.5000,0.3000,-0.1381,-0.1848,0.1818,0.1898,False,cosine
+neurodegeneration,"same tissue, solid organs",Heart,mouse,5,12,3,7,0.6000,0.0833,0.5167,-0.0472,-0.1137,0.0030,0.0270,False,cosine
+neurodegeneration,"same tissue, solid organs",Nerve / spinal cord,mouse,15,3,5,3,1.0000,1.0000,0.0000,-0.0337,-0.1630,0.3387,0.2727,False,cosine
+neurodegeneration,any tissue,Skin,human,1,94,1,51,0.0000,0.0035,-0.0035,0.0006,-0.0129,0.4815,0.1638,False,cosine
+neurodegeneration,any tissue,Blood / immune,human,44,118,14,93,0.0462,0.0144,0.0318,-0.0008,-0.0059,0.2727,0.1558,True,cosine
+neurodegeneration,any tissue,Nerve / spinal cord,human,5,13,1,3,0.4000,0.6579,-0.2579,-0.0050,-0.1169,0.9191,0.1379,False,cosine
+neurodegeneration,any tissue,Brain / CNS,human,138,135,37,64,0.5626,0.4317,0.1309,0.0006,-0.0128,0.0030,0.0400,True,cosine
+neurodegeneration,any tissue,Brain / CNS,mouse,87,77,57,45,0.9394,0.4950,0.4444,-0.0017,-0.0113,0.0010,0.0010,True,cosine
+neurodegeneration,any tissue,Liver,mouse,2,41,1,24,0.5000,0.1463,0.3537,-0.0084,-0.0382,0.0070,0.0450,False,cosine
+neurodegeneration,any tissue,Intestine,mouse,1,5,1,3,1.0000,0.0000,1.0000,-0.0551,-0.1028,0.0010,0.0190,False,cosine
+neurodegeneration,any tissue,Skeletal muscle,human,12,41,3,14,0.3212,0.1976,0.1237,-0.0094,-0.0620,0.1379,0.0140,False,cosine
+neurodegeneration,any tissue,Adipose,mouse,7,2,2,2,0.9524,0.0000,0.9524,-0.0448,-0.2558,0.0010,0.0739,False,cosine
+neurodegeneration,any tissue,Skeletal muscle,mouse,5,6,3,4,0.8000,0.3333,0.4667,-0.0541,-0.1434,0.0619,0.1528,False,cosine
+neurodegeneration,any tissue,Heart,mouse,5,13,3,8,0.6000,0.0769,0.5231,-0.0445,-0.0886,0.0030,0.0270,False,cosine
+neurodegeneration,any tissue,Blood / immune,mouse,12,13,3,4,1.0000,0.0000,1.0000,-0.0364,-0.1145,0.0010,0.0130,False,cosine
+neurodegeneration,any tissue,Nerve / spinal cord,mouse,20,4,9,4,1.0000,1.0000,0.0000,-0.0123,-0.0834,0.4565,0.3516,False,cosine
+metabolic,same tissue,Pancreas,human,29,58,12,18,0.5000,0.2438,0.2562,-0.0042,-0.0588,0.0020,0.0490,True,cosine
+metabolic,same tissue,Skin,human,9,87,3,49,0.0000,0.0125,-0.0125,-0.0014,-0.0157,0.2717,0.1988,False,cosine
+metabolic,same tissue,Blood / immune,human,107,120,36,95,0.1364,0.0751,0.0612,0.0001,-0.0026,0.1139,0.1518,True,cosine
+metabolic,same tissue,Adipose,human,76,113,22,32,0.6484,0.5065,0.1419,-0.0015,-0.0244,0.0090,0.0619,True,cosine
+metabolic,same tissue,Vasculature,human,3,12,1,5,0.0000,0.4792,-0.4792,-0.0220,-0.2315,0.9900,0.5814,False,cosine
+metabolic,same tissue,Brain / CNS,human,22,91,5,42,0.3826,0.0077,0.3749,0.0002,-0.0103,0.0100,0.0240,True,cosine
+metabolic,same tissue,Kidney,human,3,24,2,12,0.0000,0.0382,-0.0382,-0.0190,-0.0522,0.4436,0.2947,False,cosine
+metabolic,same tissue,Liver,mouse,134,92,84,40,0.9719,0.7603,0.2116,-0.0012,-0.0086,0.0020,0.0070,True,cosine
+metabolic,same tissue,Intestine,mouse,34,7,18,5,0.8382,0.2857,0.5525,-0.0147,-0.0310,0.0010,0.0120,False,cosine
+metabolic,same tissue,Lung,mouse,2,22,2,11,0.5000,0.0000,0.5000,-0.0370,-0.0899,0.0080,0.0849,False,cosine
+metabolic,same tissue,Bone marrow,mouse,1,7,1,3,0.0000,0.0000,0.0000,-0.0334,-0.1456,0.4086,0.2128,False,cosine
+metabolic,same tissue,Eye,mouse,11,15,3,4,0.1515,0.4500,-0.2985,-0.0216,-0.1786,0.9850,0.5824,False,cosine
+metabolic,same tissue,Pancreas,mouse,120,8,39,4,0.9406,0.9750,-0.0344,-0.0049,-0.0202,0.6254,0.4076,False,cosine
+metabolic,same tissue,Blood / immune,mouse,25,14,12,8,0.8267,0.3571,0.4695,-0.0111,-0.0494,0.0020,0.0589,False,cosine
+metabolic,same tissue,Brain / CNS,mouse,31,56,18,37,0.7581,0.1741,0.5840,-0.0042,-0.0008,0.0010,0.0010,True,cosine
+metabolic,same tissue,Skeletal muscle,human,2,42,2,17,0.5000,0.1143,0.3857,-0.0062,-0.0457,0.0120,0.0370,False,cosine
+metabolic,same tissue,Intestine,human,4,84,1,35,0.0000,0.1071,-0.1071,-0.0054,-0.0265,0.9431,0.7822,False,cosine
+metabolic,same tissue,Skeletal muscle,mouse,35,13,20,9,0.6405,0.8462,-0.2057,-0.0094,-0.0502,0.9221,0.7772,False,cosine
+metabolic,same tissue,Heart,mouse,52,17,19,11,0.8974,0.3529,0.5445,-0.0146,-0.0488,0.0010,0.0040,False,cosine
+metabolic,same tissue,Adipose,mouse,145,13,66,7,0.9669,1.0000,-0.0331,-0.0010,-0.0100,0.6593,0.5285,False,cosine
+metabolic,same tissue,Liver,human,68,116,18,41,0.5636,0.4534,0.1102,0.0016,-0.0204,0.0210,0.1469,True,cosine
+metabolic,same tissue,Placenta,human,3,27,1,11,0.0000,0.1019,-0.1019,-0.0244,-0.0563,0.5504,0.3387,False,cosine
+metabolic,same tissue,Kidney,mouse,151,75,44,28,0.7698,0.5399,0.2299,-0.0014,-0.0159,0.0010,0.0160,True,cosine
+metabolic,same tissue,Skin,mouse,14,15,6,5,0.8833,0.3333,0.5500,-0.0149,-0.1398,0.0020,0.0659,False,cosine
+metabolic,same tissue,Ovary,mouse,1,6,1,2,1.0000,0.1667,0.8333,-0.1188,-0.3097,0.0190,0.0969,False,cosine
+metabolic,same tissue,Nerve / spinal cord,mouse,19,5,4,1,0.9737,1.0000,-0.0263,-0.0107,-0.2446,0.5445,0.0919,False,cosine
+metabolic,"same tissue, solid organs",Pancreas,human,29,58,12,18,0.5000,0.2438,0.2562,-0.0148,-0.0556,0.0010,0.0599,True,cosine
+metabolic,"same tissue, solid organs",Skin,human,9,87,3,49,0.0000,0.0125,-0.0125,-0.0007,-0.0159,0.2647,0.2108,False,cosine
+metabolic,"same tissue, solid organs",Adipose,human,76,113,22,32,0.6484,0.5065,0.1419,-0.0024,-0.0230,0.0030,0.0629,True,cosine
+metabolic,"same tissue, solid organs",Vasculature,human,3,12,1,5,0.0000,0.4792,-0.4792,-0.0195,-0.2291,0.9860,0.5914,False,cosine
+metabolic,"same tissue, solid organs",Brain / CNS,human,22,91,5,42,0.3826,0.0077,0.3749,-0.0040,-0.0242,0.0030,0.0150,True,cosine
+metabolic,"same tissue, solid organs",Kidney,human,3,24,2,12,0.0000,0.0382,-0.0382,-0.0201,-0.0641,0.4466,0.2727,False,cosine
+metabolic,"same tissue, solid organs",Liver,mouse,134,92,84,40,0.9719,0.7603,0.2116,0.0004,-0.0076,0.0010,0.0050,True,cosine
+metabolic,"same tissue, solid organs",Intestine,mouse,34,7,18,5,0.8382,0.2857,0.5525,-0.0059,-0.0451,0.0010,0.0120,False,cosine
+metabolic,"same tissue, solid organs",Lung,mouse,2,22,2,11,0.5000,0.0000,0.5000,-0.0337,-0.0905,0.0060,0.0939,False,cosine
+metabolic,"same tissue, solid organs",Eye,mouse,11,15,3,4,0.1515,0.4500,-0.2985,-0.0205,-0.1662,0.9850,0.5864,False,cosine
+metabolic,"same tissue, solid organs",Pancreas,mouse,120,8,39,4,0.9406,0.9750,-0.0344,-0.0034,-0.0178,0.6334,0.4206,False,cosine
+metabolic,"same tissue, solid organs",Brain / CNS,mouse,31,56,18,37,0.7581,0.1741,0.5840,-0.0064,-0.0217,0.0010,0.0010,True,cosine
+metabolic,"same tissue, solid organs",Skeletal muscle,human,2,42,2,17,0.5000,0.1143,0.3857,-0.0066,-0.0553,0.0100,0.0260,False,cosine
+metabolic,"same tissue, solid organs",Intestine,human,4,84,1,35,0.0000,0.1071,-0.1071,-0.0007,-0.0226,0.9381,0.7862,False,cosine
+metabolic,"same tissue, solid organs",Skeletal muscle,mouse,35,13,20,9,0.6405,0.8462,-0.2057,-0.0081,-0.0324,0.9221,0.8102,False,cosine
+metabolic,"same tissue, solid organs",Heart,mouse,52,17,19,11,0.8974,0.3529,0.5445,-0.0077,-0.0342,0.0010,0.0030,False,cosine
+metabolic,"same tissue, solid organs",Adipose,mouse,145,13,66,7,0.9669,1.0000,-0.0331,-0.0006,-0.0081,0.6783,0.5305,False,cosine
+metabolic,"same tissue, solid organs",Liver,human,68,116,18,41,0.5636,0.4534,0.1102,0.0013,-0.0209,0.0270,0.1369,True,cosine
+metabolic,"same tissue, solid organs",Placenta,human,3,27,1,11,0.0000,0.1019,-0.1019,-0.0194,-0.0608,0.5704,0.3367,False,cosine
+metabolic,"same tissue, solid organs",Kidney,mouse,151,75,44,28,0.7698,0.5399,0.2299,-0.0032,-0.0156,0.0020,0.0170,True,cosine
+metabolic,"same tissue, solid organs",Skin,mouse,14,15,6,5,0.8833,0.3333,0.5500,-0.0215,-0.1423,0.0010,0.0609,False,cosine
+metabolic,"same tissue, solid organs",Ovary,mouse,1,6,1,2,1.0000,0.1667,0.8333,-0.1035,-0.3199,0.0230,0.0869,False,cosine
+metabolic,"same tissue, solid organs",Nerve / spinal cord,mouse,19,5,4,1,0.9737,1.0000,-0.0263,-0.0118,-0.2528,0.5504,0.0739,False,cosine
+metabolic,any tissue,Bone marrow,human,2,82,1,37,0.0000,0.0224,-0.0224,-0.0073,-0.0183,0.5175,0.3237,False,cosine
+metabolic,any tissue,Pancreas,human,29,63,12,20,0.4943,0.2403,0.2539,-0.0069,-0.0431,0.0040,0.0350,True,cosine
+metabolic,any tissue,Skin,human,9,103,3,55,0.0000,0.0358,-0.0358,0.0004,-0.0076,0.6394,0.4466,False,cosine
+metabolic,any tissue,Blood / immune,human,114,124,40,98,0.1346,0.0808,0.0538,0.0008,-0.0075,0.1319,0.1788,True,cosine
+metabolic,any tissue,Adipose,human,92,134,24,36,0.5286,0.4128,0.1158,-0.0016,-0.0151,0.0150,0.0919,True,cosine
+metabolic,any tissue,Vasculature,human,13,43,4,15,0.0000,0.2112,-0.2112,-0.0004,-0.0263,0.9910,0.7463,False,cosine
+metabolic,any tissue,Brain / CNS,human,23,97,6,44,0.3659,0.0072,0.3587,-0.0014,-0.0142,0.0010,0.0190,True,cosine
+metabolic,any tissue,Kidney,human,10,26,4,14,0.0000,0.1378,-0.1378,-0.0237,-0.0424,0.7772,0.6593,False,cosine
+metabolic,any tissue,Liver,mouse,136,93,85,41,0.9724,0.7593,0.2130,0.0002,-0.0053,0.0010,0.0010,True,cosine
+metabolic,any tissue,Intestine,mouse,42,8,19,6,0.8690,0.2500,0.6190,-0.0009,-0.0269,0.0010,0.0040,False,cosine
+metabolic,any tissue,Lung,mouse,2,23,2,12,0.5000,0.0435,0.4565,-0.0176,-0.0851,0.0110,0.1069,False,cosine
+metabolic,any tissue,Bone marrow,mouse,1,11,1,6,0.0000,0.1818,-0.1818,-0.0109,-0.0734,0.7113,0.5554,False,cosine
+metabolic,any tissue,Eye,mouse,11,15,3,4,0.1515,0.4500,-0.2985,-0.0241,-0.2189,0.9880,0.5924,False,cosine
+metabolic,any tissue,Pancreas,mouse,126,8,41,4,0.9468,0.9750,-0.0282,-0.0052,-0.0265,0.6204,0.5005,False,cosine
+metabolic,any tissue,Blood / immune,mouse,62,29,23,12,0.8656,0.5948,0.2708,-0.0017,-0.0040,0.0050,0.0799,True,cosine
+metabolic,any tissue,Brain / CNS,mouse,33,57,18,38,0.7121,0.1886,0.5235,-0.0071,-0.0147,0.0010,0.0010,True,cosine
+metabolic,any tissue,Skeletal muscle,human,3,46,2,19,0.3333,0.1098,0.2236,-0.0039,-0.0363,0.0549,0.0569,False,cosine
+metabolic,any tissue,Intestine,human,4,100,1,41,0.0000,0.1050,-0.1050,0.0001,-0.0145,0.8861,0.8282,False,cosine
+metabolic,any tissue,Skeletal muscle,mouse,35,15,20,9,0.6405,0.7333,-0.0929,-0.0115,-0.0331,0.7113,0.5944,False,cosine
+metabolic,any tissue,Heart,mouse,57,19,22,12,0.9064,0.4211,0.4854,-0.0033,-0.0288,0.0020,0.0010,False,cosine
+metabolic,any tissue,Adipose,mouse,147,15,67,9,0.9673,0.8667,0.1007,0.0023,-0.0082,0.0460,0.0879,False,cosine
+metabolic,any tissue,Liver,human,68,125,18,45,0.5636,0.4349,0.1287,-0.0003,-0.0216,0.0150,0.0809,True,cosine
+metabolic,any tissue,Placenta,human,3,32,1,13,0.0000,0.0964,-0.0964,-0.0130,-0.0638,0.6883,0.4366,False,cosine
+metabolic,any tissue,Kidney,mouse,151,75,44,28,0.7698,0.5399,0.2299,-0.0026,-0.0252,0.0010,0.0260,True,cosine
+metabolic,any tissue,Eye,human,1,38,1,14,0.0000,0.0921,-0.0921,-0.0052,-0.0307,0.7183,0.4745,False,cosine
+metabolic,any tissue,Skin,mouse,15,15,6,5,0.8911,0.3333,0.5578,-0.0143,-0.0967,0.0010,0.0599,False,cosine
+metabolic,any tissue,Spleen,mouse,6,13,3,7,1.0000,0.3846,0.6154,-0.0107,-0.0106,0.0120,0.0749,False,cosine
+metabolic,any tissue,Ovary,mouse,1,6,1,2,1.0000,0.1667,0.8333,-0.1319,-0.3700,0.0200,0.0859,False,cosine
+metabolic,any tissue,Bone / cartilage,human,2,14,1,6,0.0000,0.0714,-0.0714,-0.0260,-0.0990,0.4975,0.1988,False,cosine
+metabolic,any tissue,Nerve / spinal cord,mouse,19,7,4,3,0.9737,1.0000,-0.0263,-0.0029,-0.1702,0.5235,0.2118,False,cosine
+metabolic,any tissue,Prostate,mouse,5,1,1,1,1.0000,0.0000,1.0000,0.0153,0.0072,0.0090,0.0450,False,cosine
+ibd,same tissue,Blood / immune,human,59,101,19,74,0.2606,0.0752,0.1853,-0.0026,-0.0055,0.0040,0.0270,True,cosine
+ibd,same tissue,Intestine,human,148,145,45,48,0.8253,0.6063,0.2190,-0.0012,-0.0159,0.0010,0.0050,True,cosine
+ibd,same tissue,Intestine,mouse,123,23,51,10,0.9557,0.7826,0.1731,-0.0011,-0.0189,0.0170,0.0400,True,cosine
+ibd,same tissue,Liver,mouse,2,35,2,20,0.5000,0.0000,0.5000,-0.0193,-0.0403,0.0180,0.0150,False,cosine
+ibd,same tissue,Blood / immune,mouse,4,17,2,5,0.7500,0.4706,0.2794,-0.0187,-0.1535,0.0480,0.0310,False,cosine
+ibd,"same tissue, solid organs",Intestine,human,148,145,45,48,0.8253,0.6063,0.2190,0.0022,-0.0163,0.0010,0.0040,True,cosine
+ibd,"same tissue, solid organs",Intestine,mouse,123,23,51,10,0.9557,0.7826,0.1731,0.0012,-0.0159,0.0150,0.0559,True,cosine
+ibd,"same tissue, solid organs",Liver,mouse,2,35,2,20,0.5000,0.0000,0.5000,-0.0160,-0.0389,0.0190,0.0160,False,cosine
+ibd,any tissue,Blood / immune,human,62,104,19,77,0.2480,0.0731,0.1749,0.0009,-0.0042,0.0050,0.0559,True,cosine
+ibd,any tissue,Adipose,human,3,30,1,11,0.0000,0.0000,0.0000,-0.0083,-0.0235,0.4535,0.1518,False,cosine
+ibd,any tissue,Vasculature,human,2,27,1,11,0.0000,0.0370,-0.0370,-0.0097,-0.0135,0.5355,0.2727,False,cosine
+ibd,any tissue,Intestine,human,151,154,46,50,0.8122,0.5904,0.2218,-0.0003,-0.0155,0.0010,0.0110,True,cosine
+ibd,any tissue,Intestine,mouse,123,23,51,10,0.9557,0.7826,0.1731,-0.0000,-0.0182,0.0040,0.0480,True,cosine
+ibd,any tissue,Liver,mouse,2,41,2,22,0.5000,0.0976,0.4024,-0.0145,-0.0363,0.0030,0.0609,False,cosine
+ibd,any tissue,Blood / immune,mouse,4,21,2,6,0.7500,0.3810,0.3690,-0.0258,-0.1220,0.0080,0.0759,False,cosine
+fibrosis,same tissue,Skin,human,29,91,12,56,0.4279,0.0806,0.3474,-0.0031,-0.0126,0.0010,0.0170,True,cosine
+fibrosis,same tissue,Blood / immune,human,46,109,13,81,0.0217,0.0657,-0.0440,-0.0004,-0.0049,0.8292,0.7962,True,cosine
+fibrosis,same tissue,Brain / CNS,human,21,92,5,45,0.3135,0.0226,0.2908,-0.0014,-0.0167,0.0170,0.0200,True,cosine
+fibrosis,same tissue,Lung,human,76,78,25,34,0.7194,0.1754,0.5439,-0.0005,-0.0252,0.0010,0.0010,True,cosine
+fibrosis,same tissue,Liver,mouse,99,44,42,24,0.9175,0.3731,0.5444,0.0003,-0.0196,0.0010,0.0010,True,cosine
+fibrosis,same tissue,Lung,mouse,51,23,19,11,0.9804,0.0870,0.8934,-0.0101,-0.0443,0.0010,0.0010,True,cosine
+fibrosis,same tissue,Kidney,mouse,68,37,18,20,0.8860,0.2162,0.6698,-0.0096,-0.0258,0.0010,0.0010,True,cosine
+fibrosis,same tissue,Skeletal muscle,human,3,31,1,11,0.0000,0.0323,-0.0323,-0.0011,-0.0758,0.4136,0.2268,False,cosine
+fibrosis,same tissue,Liver,human,31,86,8,32,0.4616,0.1917,0.2699,-0.0044,-0.0283,0.0010,0.0360,True,cosine
+fibrosis,same tissue,Heart,mouse,2,16,1,7,0.0000,0.3125,-0.3125,-0.0623,-0.1491,0.5145,0.3397,False,cosine
+fibrosis,same tissue,Blood / immune,mouse,14,12,4,4,0.8571,0.2500,0.6071,-0.0151,-0.1182,0.0010,0.0509,False,cosine
+fibrosis,same tissue,Skin,mouse,20,12,6,5,0.9500,0.0833,0.8667,-0.0324,-0.1209,0.0010,0.0260,False,cosine
+fibrosis,"same tissue, solid organs",Skin,human,29,91,12,56,0.4279,0.0806,0.3474,-0.0048,-0.0147,0.0010,0.0140,True,cosine
+fibrosis,"same tissue, solid organs",Brain / CNS,human,21,92,5,45,0.3135,0.0226,0.2908,-0.0041,-0.0205,0.0090,0.0190,True,cosine
+fibrosis,"same tissue, solid organs",Lung,human,76,78,25,34,0.7194,0.1754,0.5439,0.0005,-0.0248,0.0010,0.0010,True,cosine
+fibrosis,"same tissue, solid organs",Liver,mouse,99,44,42,24,0.9175,0.3731,0.5444,-0.0034,-0.0184,0.0010,0.0010,True,cosine
+fibrosis,"same tissue, solid organs",Lung,mouse,51,23,19,11,0.9804,0.0870,0.8934,-0.0087,-0.0488,0.0010,0.0010,True,cosine
+fibrosis,"same tissue, solid organs",Kidney,mouse,68,37,18,20,0.8860,0.2162,0.6698,-0.0028,-0.0301,0.0010,0.0010,True,cosine
+fibrosis,"same tissue, solid organs",Skeletal muscle,human,3,31,1,11,0.0000,0.0323,-0.0323,0.0019,-0.0707,0.4336,0.2867,False,cosine
+fibrosis,"same tissue, solid organs",Liver,human,31,86,8,32,0.4616,0.1917,0.2699,-0.0053,-0.0312,0.0030,0.0390,True,cosine
+fibrosis,"same tissue, solid organs",Heart,mouse,2,16,1,7,0.0000,0.3125,-0.3125,-0.0586,-0.1424,0.5215,0.3596,False,cosine
+fibrosis,"same tissue, solid organs",Skin,mouse,20,12,6,5,0.9500,0.0833,0.8667,-0.0326,-0.1470,0.0010,0.0160,False,cosine
+fibrosis,any tissue,Skin,human,33,98,13,59,0.3660,0.0799,0.2860,-0.0048,-0.0095,0.0030,0.0280,True,cosine
+fibrosis,any tissue,Blood / immune,human,48,112,13,83,0.0208,0.0640,-0.0432,-0.0018,-0.0045,0.7073,0.6244,True,cosine
+fibrosis,any tissue,Brain / CNS,human,22,96,5,48,0.2955,0.0269,0.2685,-0.0047,-0.0172,0.0120,0.0210,True,cosine
+fibrosis,any tissue,Lung,human,80,78,26,34,0.6959,0.1727,0.5232,-0.0005,-0.0146,0.0010,0.0090,True,cosine
+fibrosis,any tissue,Liver,mouse,101,46,43,25,0.8993,0.3678,0.5316,-0.0029,-0.0158,0.0010,0.0010,True,cosine
+fibrosis,any tissue,Lung,mouse,54,23,21,11,0.9815,0.0870,0.8945,-0.0100,-0.0382,0.0010,0.0010,True,cosine
+fibrosis,any tissue,Kidney,mouse,72,37,19,20,0.8609,0.2162,0.6447,-0.0071,-0.0299,0.0010,0.0010,True,cosine
+fibrosis,any tissue,Skeletal muscle,human,3,33,1,12,0.0000,0.0303,-0.0303,-0.0037,-0.0486,0.3666,0.2278,False,cosine
+fibrosis,any tissue,Liver,human,32,92,9,35,0.4472,0.1792,0.2680,-0.0030,-0.0262,0.0090,0.0210,True,cosine
+fibrosis,any tissue,Heart,mouse,2,16,1,7,0.0000,0.3125,-0.3125,-0.0576,-0.1492,0.9491,0.6204,False,cosine
+fibrosis,any tissue,Blood / immune,mouse,14,16,4,5,0.8571,0.1875,0.6696,-0.0192,-0.1159,0.0010,0.0410,False,cosine
+fibrosis,any tissue,Skin,mouse,20,12,6,5,0.9500,0.0833,0.8667,-0.0234,-0.1075,0.0010,0.0240,False,cosine
+fibrosis,any tissue,Testis,human,1,4,1,3,0.0000,0.0000,0.0000,-0.0674,-0.1520,0.1379,0.0549,False,cosine
+infection,same tissue,Bone marrow,human,6,56,2,27,0.0000,0.0357,-0.0357,-0.0053,-0.0333,0.5055,0.3267,False,cosine
+infection,same tissue,Skin,human,22,93,9,50,0.5455,0.0627,0.4827,-0.0040,-0.0100,0.0010,0.0130,True,cosine
+infection,same tissue,Blood / immune,human,138,137,75,97,0.5614,0.2094,0.3520,-0.0003,-0.0041,0.0010,0.0010,True,cosine
+infection,same tissue,Adipose,human,3,23,1,11,0.0000,0.3358,-0.3358,-0.0076,-0.0882,0.9900,0.5275,False,cosine
+infection,same tissue,Brain / CNS,human,35,93,11,46,0.2548,0.0421,0.2126,0.0003,-0.0159,0.0140,0.0490,True,cosine
+infection,same tissue,Lung,human,103,85,39,41,0.5950,0.3203,0.2747,0.0017,-0.0211,0.0010,0.0090,True,cosine
+infection,same tissue,Kidney,human,5,30,3,14,0.0000,0.2583,-0.2583,-0.0097,-0.0666,0.9570,0.7852,False,cosine
+infection,same tissue,Skin,mouse,18,17,8,7,0.7222,0.0588,0.6634,-0.0179,-0.0748,0.0010,0.0100,False,cosine
+infection,same tissue,Intestine,mouse,35,37,17,21,0.5918,0.4324,0.1593,-0.0073,-0.0263,0.0649,0.1708,True,cosine
+infection,same tissue,Lung,mouse,124,137,71,63,0.8139,0.5381,0.2758,0.0011,-0.0099,0.0010,0.0010,True,cosine
+infection,same tissue,Bone marrow,mouse,15,11,8,7,0.9333,0.0000,0.9333,-0.0037,-0.0681,0.0010,0.0010,False,cosine
+infection,same tissue,Blood / immune,mouse,82,57,44,19,0.8445,0.2456,0.5989,-0.0010,-0.0185,0.0010,0.0010,True,cosine
+infection,same tissue,Liver,mouse,38,49,15,33,0.6075,0.2466,0.3609,-0.0060,-0.0153,0.0010,0.0190,True,cosine
+infection,same tissue,Intestine,human,5,84,2,39,0.0000,0.0107,-0.0107,-0.0061,-0.0197,0.2448,0.1838,False,cosine
+infection,same tissue,Heart,human,7,33,3,14,0.0000,0.0000,0.0000,-0.0173,-0.0598,0.4376,0.3017,False,cosine
+infection,same tissue,Spleen,mouse,79,60,51,22,0.8776,0.4575,0.4201,-0.0018,-0.0246,0.0010,0.0020,True,cosine
+infection,same tissue,Brain / CNS,mouse,51,46,21,33,0.6218,0.3188,0.3030,-0.0056,-0.0128,0.0010,0.0120,True,cosine
+infection,same tissue,Stomach,mouse,13,16,4,7,0.2885,0.2188,0.0697,-0.0108,-0.0994,0.3077,0.2877,False,cosine
+infection,same tissue,Lymph node,human,1,1,1,1,1.0000,0.0000,1.0000,-0.0019,-0.0776,0.1299,0.0899,False,cosine
+infection,same tissue,Liver,human,47,86,16,32,0.7544,0.3232,0.4312,-0.0055,-0.0190,0.0010,0.0060,True,cosine
+infection,same tissue,Placenta,human,4,31,3,15,0.3750,0.1828,0.1922,-0.0197,-0.0542,0.0939,0.1469,False,cosine
+infection,same tissue,Nerve / spinal cord,mouse,3,1,1,1,0.0000,1.0000,-1.0000,-0.0122,-0.4904,0.7902,0.4675,False,cosine
+infection,same tissue,Heart,mouse,9,15,4,10,0.8519,0.2000,0.6519,-0.0263,-0.0678,0.0010,0.0070,False,cosine
+infection,same tissue,Kidney,mouse,8,37,4,20,0.0000,0.2297,-0.2297,-0.0131,-0.0349,0.9241,0.8651,False,cosine
+infection,same tissue,Eye,human,5,25,2,9,0.5333,0.0400,0.4933,-0.0293,-0.0869,0.0020,0.0200,False,cosine
+infection,same tissue,Adipose,mouse,5,5,2,3,0.0000,0.0000,0.0000,-0.0043,-0.1053,0.4406,0.4535,False,cosine
+infection,"same tissue, solid organs",Skin,human,22,93,9,50,0.5455,0.0627,0.4827,0.0008,-0.0110,0.0010,0.0050,True,cosine
+infection,"same tissue, solid organs",Adipose,human,3,23,1,11,0.0000,0.3358,-0.3358,-0.0018,-0.0780,0.9900,0.5375,False,cosine
+infection,"same tissue, solid organs",Brain / CNS,human,35,93,11,46,0.2548,0.0421,0.2126,-0.0029,-0.0156,0.0100,0.0390,True,cosine
+infection,"same tissue, solid organs",Lung,human,103,85,39,41,0.5950,0.3203,0.2747,-0.0010,-0.0108,0.0010,0.0090,True,cosine
+infection,"same tissue, solid organs",Kidney,human,5,30,3,14,0.0000,0.2583,-0.2583,-0.0199,-0.0800,0.9530,0.7792,False,cosine
+infection,"same tissue, solid organs",Skin,mouse,18,17,8,7,0.7222,0.0588,0.6634,-0.0178,-0.0511,0.0010,0.0060,False,cosine
+infection,"same tissue, solid organs",Intestine,mouse,35,37,17,21,0.5918,0.4324,0.1593,-0.0100,-0.0228,0.0549,0.1758,True,cosine
+infection,"same tissue, solid organs",Lung,mouse,124,137,71,63,0.8139,0.5381,0.2758,-0.0029,-0.0042,0.0010,0.0010,True,cosine
+infection,"same tissue, solid organs",Liver,mouse,38,49,15,33,0.6075,0.2466,0.3609,-0.0002,-0.0239,0.0010,0.0110,True,cosine
+infection,"same tissue, solid organs",Intestine,human,5,84,2,39,0.0000,0.0107,-0.0107,0.0032,-0.0144,0.2667,0.1928,False,cosine
+infection,"same tissue, solid organs",Heart,human,7,33,3,14,0.0000,0.0000,0.0000,-0.0297,-0.0543,0.4006,0.3167,False,cosine
+infection,"same tissue, solid organs",Spleen,mouse,79,60,51,22,0.8776,0.4575,0.4201,-0.0028,-0.0155,0.0010,0.0010,True,cosine
+infection,"same tissue, solid organs",Brain / CNS,mouse,51,46,21,33,0.6218,0.3188,0.3030,-0.0022,-0.0219,0.0010,0.0170,True,cosine
+infection,"same tissue, solid organs",Stomach,mouse,13,16,4,7,0.2885,0.2188,0.0697,-0.0197,-0.0867,0.2857,0.2997,False,cosine
+infection,"same tissue, solid organs",Lymph node,human,1,1,1,1,1.0000,0.0000,1.0000,-0.0312,0.0089,0.1299,0.1009,False,cosine
+infection,"same tissue, solid organs",Liver,human,47,86,16,32,0.7544,0.3232,0.4312,-0.0008,-0.0279,0.0010,0.0070,True,cosine
+infection,"same tissue, solid organs",Placenta,human,4,31,3,15,0.3750,0.1828,0.1922,-0.0200,-0.0659,0.0829,0.1279,False,cosine
+infection,"same tissue, solid organs",Nerve / spinal cord,mouse,3,1,1,1,0.0000,1.0000,-1.0000,-0.0095,-0.4732,0.7862,0.4426,False,cosine
+infection,"same tissue, solid organs",Heart,mouse,9,15,4,10,0.8519,0.2000,0.6519,-0.0209,-0.0726,0.0010,0.0060,False,cosine
+infection,"same tissue, solid organs",Kidney,mouse,8,37,4,20,0.0000,0.2297,-0.2297,-0.0075,-0.0541,0.9560,0.8442,False,cosine
+infection,"same tissue, solid organs",Eye,human,5,25,2,9,0.5333,0.0400,0.4933,-0.0186,-0.0861,0.0040,0.0190,False,cosine
+infection,"same tissue, solid organs",Adipose,mouse,5,5,2,3,0.0000,0.0000,0.0000,0.0006,-0.1138,0.4765,0.4785,False,cosine
+infection,any tissue,Bone marrow,human,8,92,3,40,0.0000,0.1615,-0.1615,-0.0041,-0.0166,0.9700,0.8991,False,cosine
+infection,any tissue,Skin,human,22,106,9,56,0.5455,0.0763,0.4692,-0.0005,-0.0105,0.0010,0.0010,True,cosine
+infection,any tissue,Blood / immune,human,143,137,78,97,0.5442,0.2094,0.3348,-0.0023,-0.0037,0.0010,0.0010,True,cosine
+infection,any tissue,Adipose,human,4,46,1,15,0.0000,0.2476,-0.2476,0.0004,-0.0305,0.9880,0.8991,False,cosine
+infection,any tissue,Vasculature,human,9,36,3,16,0.4444,0.1389,0.3056,-0.0011,-0.0125,0.0120,0.0969,False,cosine
+infection,any tissue,Brain / CNS,human,44,96,15,47,0.2708,0.0538,0.2170,0.0001,-0.0137,0.0030,0.0340,True,cosine
+infection,any tissue,Spleen,human,1,1,1,1,0.0000,1.0000,-1.0000,0.0287,-0.0259,0.4126,0.3227,False,cosine
+infection,any tissue,Lung,human,114,91,41,45,0.5800,0.3028,0.2772,-0.0016,-0.0181,0.0010,0.0130,True,cosine
+infection,any tissue,Kidney,human,7,32,5,15,0.0286,0.2734,-0.2449,-0.0112,-0.0612,0.9351,0.8362,False,cosine
+infection,any tissue,Skin,mouse,21,17,9,7,0.7143,0.0588,0.6555,-0.0159,-0.0442,0.0010,0.0080,False,cosine
+infection,any tissue,Intestine,mouse,62,47,26,24,0.7373,0.5457,0.1915,-0.0053,-0.0090,0.0060,0.0889,True,cosine
+infection,any tissue,Lung,mouse,137,140,78,65,0.8023,0.5423,0.2600,-0.0049,-0.0094,0.0010,0.0010,True,cosine
+infection,any tissue,Bone marrow,mouse,27,17,13,11,0.9160,0.1765,0.7396,-0.0009,-0.0286,0.0010,0.0010,False,cosine
+infection,any tissue,Blood / immune,mouse,128,76,64,31,0.8906,0.3575,0.5332,0.0001,-0.0119,0.0010,0.0010,True,cosine
+infection,any tissue,Liver,mouse,53,53,21,36,0.7186,0.2799,0.4387,0.0030,-0.0123,0.0010,0.0010,True,cosine
+infection,any tissue,Intestine,human,11,98,3,45,0.2597,0.0364,0.2233,-0.0005,-0.0158,0.0070,0.0559,False,cosine
+infection,any tissue,Heart,human,12,41,4,17,0.0833,0.0000,0.0833,-0.0035,-0.0305,0.2587,0.2597,False,cosine
+infection,any tissue,Spleen,mouse,119,85,72,31,0.8857,0.4768,0.4089,-0.0019,-0.0143,0.0010,0.0010,True,cosine
+infection,any tissue,Brain / CNS,mouse,56,46,23,33,0.6556,0.3188,0.3368,-0.0055,-0.0217,0.0010,0.0100,True,cosine
+infection,any tissue,Stomach,mouse,14,17,5,8,0.3393,0.2059,0.1334,-0.0218,-0.0820,0.1469,0.2448,False,cosine
+infection,any tissue,Lymph node,human,11,13,4,7,0.2424,0.1538,0.0886,0.0013,-0.0078,0.3177,0.2727,False,cosine
+infection,any tissue,Liver,human,56,93,21,35,0.7006,0.3446,0.3560,0.0002,-0.0196,0.0010,0.0180,True,cosine
+infection,any tissue,Placenta,human,10,36,4,17,0.1500,0.1852,-0.0352,-0.0120,-0.0505,0.5704,0.3676,False,cosine
+infection,any tissue,Nerve / spinal cord,mouse,5,1,2,1,0.4000,1.0000,-0.6000,-0.0068,-0.2463,0.9111,0.5724,False,cosine
+infection,any tissue,Heart,mouse,9,15,4,10,0.8519,0.2000,0.6519,-0.0369,-0.0477,0.0010,0.0050,False,cosine
+infection,any tissue,Kidney,mouse,8,37,4,20,0.0000,0.2297,-0.2297,-0.0203,-0.0377,0.9151,0.8242,False,cosine
+infection,any tissue,Eye,human,7,44,3,17,0.3810,0.1515,0.2294,-0.0096,-0.0296,0.0150,0.1419,False,cosine
+infection,any tissue,Lymph node,mouse,76,3,25,1,0.9271,0.3333,0.5938,-0.0004,-0.0277,0.0010,0.0010,False,cosine
+infection,any tissue,Adipose,mouse,9,8,3,5,0.3333,0.0000,0.3333,-0.0009,-0.0302,0.0549,0.0969,False,cosine
+infection,any tissue,Vasculature,mouse,1,2,1,1,1.0000,1.0000,0.0000,0.0336,0.0327,0.5504,0.1049,False,cosine

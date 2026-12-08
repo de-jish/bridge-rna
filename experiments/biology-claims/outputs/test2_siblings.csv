@@ -1,0 +1,25 @@
+scoring,variant,family,window,neighbour_share_dropped,delta,null2_mean,excess_over_null2,p_null2,disease_queries,control_queries
+whitened,same tissue,tumor,50,0.0106,0.5862,-0.0335,0.6197,0.0050,3084,1831
+whitened,same tissue,neurodegeneration,50,0.0106,0.2692,-0.0549,0.3241,0.0050,320,1163
+whitened,same tissue,metabolic,50,0.0106,0.2233,-0.0327,0.2560,0.0050,1148,1498
+whitened,same tissue,ibd,50,0.0106,0.2822,-0.0146,0.2968,0.0050,341,1117
+whitened,same tissue,fibrosis,50,0.0106,0.4468,-0.0412,0.4880,0.0050,489,1155
+whitened,same tissue,infection,50,0.0106,0.3866,-0.0254,0.4120,0.0050,947,1463
+whitened,"same tissue, solid organs",tumor,50,0.0106,0.5859,-0.0385,0.6244,0.0050,2645,1536
+whitened,"same tissue, solid organs",neurodegeneration,50,0.0106,0.2993,-0.0496,0.3489,0.0050,283,948
+whitened,"same tissue, solid organs",metabolic,50,0.0106,0.2397,-0.0341,0.2738,0.0050,1006,1281
+whitened,"same tissue, solid organs",ibd,50,0.0106,0.3029,-0.0202,0.3231,0.0050,288,917
+whitened,"same tissue, solid organs",fibrosis,50,0.0106,0.5077,-0.0357,0.5434,0.0050,433,944
+whitened,"same tissue, solid organs",infection,50,0.0106,0.3622,-0.0339,0.3961,0.0050,709,1201
+cosine,same tissue,tumor,50,0.0069,0.5164,-0.0327,0.5490,0.0050,2925,1754
+cosine,same tissue,neurodegeneration,50,0.0069,0.1905,-0.0497,0.2401,0.0050,305,1045
+cosine,same tissue,metabolic,50,0.0069,0.1723,-0.0398,0.2122,0.0050,1108,1421
+cosine,same tissue,ibd,50,0.0069,0.2091,-0.0142,0.2233,0.0050,336,1040
+cosine,same tissue,fibrosis,50,0.0069,0.4287,-0.0420,0.4707,0.0050,450,1040
+cosine,same tissue,infection,50,0.0069,0.3206,-0.0233,0.3440,0.0050,888,1408
+cosine,"same tissue, solid organs",tumor,50,0.0069,0.5306,-0.0386,0.5693,0.0050,2480,1479
+cosine,"same tissue, solid organs",neurodegeneration,50,0.0069,0.2164,-0.0429,0.2594,0.0050,266,857
+cosine,"same tissue, solid organs",metabolic,50,0.0069,0.1889,-0.0407,0.2296,0.0050,976,1227
+cosine,"same tissue, solid organs",ibd,50,0.0069,0.2162,-0.0222,0.2384,0.0050,273,863
+cosine,"same tissue, solid organs",fibrosis,50,0.0069,0.4990,-0.0353,0.5343,0.0050,392,858
+cosine,"same tissue, solid organs",infection,50,0.0069,0.2881,-0.0292,0.3172,0.0050,654,1158

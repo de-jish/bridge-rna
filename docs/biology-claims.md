@@ -5,8 +5,8 @@ The setting is mouse OSDR spaceflight queries and ARCHS4 samples, scored against
 Each claim is measured against a null.
 The BRIDGE benchmarks make related claims about the model on GTEx and TCGA; those numbers do not transfer here, which is why this was measured (`docs/benchmark-integration.md`).
 
-Status: **pre-registered, not yet run.**
-Everything below the results marker was written and committed before any retrieval scan ran.
+Status: **Test 2 run; Test 3 running.**
+Everything above the results section was written and committed before the result it governs was read, except where a paragraph says otherwise.
 The label rules were changed once, before any scan, on the evidence of a first audit.
 Both versions and both audits are reported below.
 
@@ -242,4 +242,63 @@ Every step-2 word is a hypothesis, never a finding.
 
 ## Results
 
-Not yet run.
+### Test 2 results
+
+Run on 2026-12-08 with label rules v2: 37,218 (family, query) pairs over 24,328 distinct ARCHS4 samples, 1,000 permutations per null.
+The masked scan reproduced the app's `_topk_cosine_matrix` exactly (indices and scores) under both scorings before any neighbour was used.
+No query fell short of 10 neighbours after removing its own series and 1,192 identical profiles (whitened).
+Files: `outputs/test2_pooled.csv`, `outputs/test2_strata.csv`, `outputs/test2_summary.json`.
+
+Pooled within-tissue result, whitened scoring (the verdict scoring).
+Δ is P_DD minus P_HD; the 95% interval is the series bootstrap; p is 0.001 (the floor at 1,000 permutations) under both nulls for every row.
+
+| Family | Δ, all strata | 95% interval | Null 2 mean | Excess over null 2 | Δ, solid organs | Disease / control queries (series) | Passes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| tumor | 0.593 | 0.555 to 0.630 | -0.032 | 0.625 | 0.595 | 3,123 (1,191) / 1,872 (742) | yes |
+| neurodegeneration | 0.313 | 0.223 to 0.387 | -0.052 | 0.365 | 0.326 | 340 (124) / 1,201 (528) | yes |
+| metabolic | 0.241 | 0.191 to 0.295 | -0.035 | 0.276 | 0.258 | 1,180 (441) / 1,535 (633) | yes |
+| IBD | 0.283 | 0.207 to 0.362 | -0.018 | 0.300 | 0.303 | 341 (118) / 1,154 (499) | yes |
+| fibrosis | 0.464 | 0.371 to 0.544 | -0.031 | 0.495 | 0.529 | 502 (151) / 1,196 (533) | yes |
+| infection | 0.403 | 0.347 to 0.454 | -0.028 | 0.430 | 0.376 | 971 (437) / 1,500 (659) | yes |
+
+Under plain cosine every Δ is smaller (tumor 0.524, neurodegeneration 0.226, metabolic 0.184, IBD 0.209, fibrosis 0.447, infection 0.336) and five of six families pass; IBD fails only on the series null's p (0.003 against the 0.001 threshold).
+Whitened matching separates disease better than plain cosine in every family, which agrees with `docs/matching-benchmark.md`.
+
+**Null 2 sits below zero, not at it.**
+Permuting series fractions and redrawing labels pulls a query's own label away from its neighbours' on average, so the excess over null 2 is slightly larger than Δ itself.
+Null 1 sits at -0.004 to -0.008.
+
+**Tissue does not inflate this result.**
+Counting neighbours from any organ bucket of the same species gives Δ within 0.03 of the within-tissue value for every family (tumor 0.569, neurodegeneration 0.323, metabolic 0.256, IBD 0.290, fibrosis 0.449, infection 0.387).
+The reason is that a sample's top 10 is overwhelmingly in its own tissue already, so the tissue constraint removes few counted neighbours; the separation measured here is within tissue in either version.
+
+**Coverage.**
+A query counts only if at least one of its 10 neighbours is an eligible sample of its own tissue and species; 2,687 to 5,266 queries per family had none and are left out.
+Counted neighbours average 3.2 to 4.6 per query.
+
+**Per stratum, the strength is uneven, and the pooled pass leans on some tissues.**
+Of the reportable strata (at least 20 disease and 20 control queries from at least 5 series each), every one has a positive Δ except two (fibrosis in human blood, -0.017), and the share individually significant at p ≤ 0.001 under both nulls is:
+tumor 15 of 20, infection 6 of 11, fibrosis 4 of 7, IBD 1 of 3 (human intestine, Δ 0.345), metabolic 1 of 8 (mouse brain, Δ 0.673), neurodegeneration 1 of 3 (mouse brain, Δ 0.528).
+Human brain neurodegeneration is positive but weak (Δ 0.170, series-null p 0.042), so the neurodegeneration pass rests on mouse models.
+Metabolic disease is positive in all eight strata, but each is small enough that only mouse brain clears the per-stratum bar.
+
+**Sibling series (diagnostic added after the results were read, not pre-registered).**
+SuperSeries members and consecutive deposits from one lab usually carry adjacent GSE numbers, and excluding the query's own series does not remove them.
+Dropping every neighbour whose GSE number is within 50 of the query's removes about 1% of neighbours and changes no family's excess over null 2 by more than 0.04 (`test2_siblings.py`, `outputs/test2_siblings.csv`, null 2 at 200 permutations).
+That does not rule out related series filed far apart, or shared protocols across labs that study the same disease.
+
+#### Test 2 verdict
+
+All six families pass the pre-registered rule under whitened scoring, on all strata and on solid organs alone, so the general sentence is allowed:
+
+> Within a tissue, Bridge RNA's nearest matches from other GEO studies share a sample's disease status far more often than chance: across six disease families (cancer, neurodegeneration, metabolic disease, IBD, fibrosis and infection), a disease sample's matches are 24 to 59 percentage points more often disease-labelled than a healthy sample's, against a null that keeps each study's labels together.
+
+Three qualifiers belong with it wherever it is repeated.
+The labels are keyword-derived with measured precision of 0.82 to 1.00 for disease and 0.74 to 0.86 for controls.
+The evidence is strongest for cancer and weakest for neurodegeneration and metabolic disease, whose pass is carried by a few strata (mouse brain models in both).
+"Matches from other studies" means other GEO series, which can still share a lab, a cohort or a protocol.
+It is a statement about the embedding's neighbourhoods in this index, not a diagnostic: nothing here measures whether a single sample's disease status can be predicted.
+
+### Test 3 results
+
+Running.

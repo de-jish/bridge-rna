@@ -38,7 +38,11 @@ KS = (100, 1000)
 MC = 10_000
 N_RANDOM_WORDS = 200
 SCORINGS = (S.WHITENED, S.COSINE)
-EXCLUSIONS = ("primary", "keep_spaceflight")
+# primary: OSDR copies (by accession) and spaceflight-worded series excluded.
+# keep_spaceflight: only OSDR copies excluded.
+# keep_spaceflight_prereg: only the pre-registered 1e-6 rule, which excludes nothing.
+EXCLUSIONS = ("primary", "keep_spaceflight", "keep_spaceflight_prereg")
+CONFOUNDED = {"OSD-288", "OSD-289"}        # C57BL/6J flight against C57BL/6CR ground
 TERM_NAMES = tuple(T.TERM_SETS)
 
 MUSCLE_STUDIES = {"OSD-99", "OSD-101", "OSD-103", "OSD-104", "OSD-105", "OSD-419",
@@ -57,7 +61,7 @@ def pairs_from_cohorts() -> list[dict]:
     for (study, organ), arms in sorted(by.items()):
         if "Space Flight" not in arms or "Ground Control" not in arms or organ in EXCLUDED_ORGANS:
             continue
-        groups = ["all"]
+        groups = ["all"] + ([] if study in CONFOUNDED else ["all_unconfounded"])
         if study in MUSCLE_STUDIES:
             groups.append("muscle")
         if (study, organ) in BONE_PAIRS:
@@ -227,10 +231,17 @@ def corpus_annotations(vecs) -> dict:
     idx, _ = SC.masked_topk(vecs, osdr, 5, None, None, S.COSINE)
     cos = SC.plain_cosine(vecs, osdr, idx)
     ident_rows = np.unique(idx[(1 - cos) < similarity.IDENTICAL_PROFILE_DISTANCE])
-    osdr_series = np.zeros_like(sf_series)
-    osdr_series[series_code[ident_rows]] = True
+    osdr_series_1e6 = np.zeros_like(sf_series)
+    osdr_series_1e6[series_code[ident_rows]] = True
+    # Correction: OSDR samples deposited in GEO, found by accession.
+    names = [k.split("|", 1)[1] for k in emb[1]]
+    gsm = pd.Series(np.arange(len(meta)), index=meta.geo_accession.astype(str).to_numpy())
+    acc_rows = np.array(sorted({int(gsm[n]) for n in names if n in gsm.index}), dtype=np.int64)
+    osdr_series = osdr_series_1e6.copy()
+    osdr_series[series_code[acc_rows]] = True
     out = dict(match=match, series_code=series_code, sf_series=sf_series,
-               osdr_series=osdr_series, osdr_identical_rows=ident_rows)
+               osdr_series=osdr_series, osdr_series_1e6=osdr_series_1e6,
+               osdr_identical_rows=ident_rows, osdr_accession_rows=acc_rows)
     np.savez_compressed(path, **out)
     return out
 
@@ -254,6 +265,8 @@ def hits(scoring: str, Q: np.ndarray, vecs, rescan: bool) -> np.ndarray:
 def _kept(hit_rows: np.ndarray, ann: dict, excl: str) -> np.ndarray:
     """Hit rows in rank order after the series exclusions."""
     sc = ann["series_code"][hit_rows]
+    if excl == "keep_spaceflight_prereg":
+        return hit_rows[~ann["osdr_series_1e6"][sc]]
     bad = ann["osdr_series"][sc]
     if excl == "primary":
         bad = bad | ann["sf_series"][sc]
@@ -276,10 +289,17 @@ def arm_shares(hit_rows: np.ndarray, ann: dict, excl: str) -> tuple[np.ndarray, 
     return out, dict(kept=len(kept), short=short)
 
 
-def shares_table(index: pd.DataFrame, H: np.ndarray, ann: dict, excl: str) -> np.ndarray:
+SHORT_ARMS: dict = {}
+
+
+def shares_table(index: pd.DataFrame, H: np.ndarray, ann: dict, excl: str,
+                 tag: str = "") -> np.ndarray:
     res = np.empty((len(index), len(KS), len(TERM_NAMES)))
+    short = 0
     for q in range(len(index)):
-        res[q], _ = arm_shares(H[q], ann, excl)
+        res[q], info = arm_shares(H[q], ann, excl)
+        short += info["short"]
+    SHORT_ARMS[f"{tag}{excl}"] = int(short)
     return res
 
 
@@ -346,7 +366,7 @@ def main() -> int:
                     row[f"jaccard_{excl}_k{k}"] = len(a_ & b_) / len(a_ | b_)
             overlap_rows.append(row)
         for excl in EXCLUSIONS:
-            sh = shares_table(index, H, ann, excl)                 # (nq, k, term)
+            sh = shares_table(index, H, ann, excl, tag=f"{scoring}/")   # (nq, k, term)
             obs_shares[(scoring, excl)] = sh
             # per pair: observed stat and null stats (aligned with the block's draws)
             stat_obs = {}
@@ -375,7 +395,7 @@ def main() -> int:
                             p=(1 + (nul >= o).sum()) / (1 + len(nul)),
                             permutations=len(nul)))
             # combined per group and term set
-            for group, tsets in T.GROUP_SETS.items():
+            for group, tsets in {**T.GROUP_SETS, "all_unconfounded": ("radiation",)}.items():
                 gpairs = [p for p in pairs if group in p["groups"]]
                 by_block = defaultdict(list)
                 for p in gpairs:
@@ -419,7 +439,8 @@ def main() -> int:
         del H
     P = pd.DataFrame(pair_rows)
     CB = pd.DataFrame(comb_rows)
-    prim = (CB.scoring == S.WHITENED) & (CB.exclusion == "primary")
+    prim = ((CB.scoring == S.WHITENED) & (CB.exclusion == "primary")
+            & CB.group.isin(list(T.GROUP_SETS)))
     CB["holm_p"] = np.nan
     CB.loc[prim, "holm_p"] = holm(CB.loc[prim, "p"].tolist())
     CB["primary"] = prim
@@ -435,7 +456,10 @@ def main() -> int:
     summary = dict(pairs=len(pairs), blocks=len(blocks), queries=int(len(Q)),
                    permutations_per_block=B, monte_carlo=MC,
                    osdr_identical_archs4_rows=int(len(ann["osdr_identical_rows"])),
-                   osdr_identical_series=int(ann["osdr_series"].sum()),
+                   osdr_identical_series_1e6=int(ann["osdr_series_1e6"].sum()),
+                   osdr_accession_archs4_rows=int(len(ann["osdr_accession_rows"])),
+                   osdr_excluded_series=int(ann["osdr_series"].sum()),
+                   arms_short_of_1000=SHORT_ARMS,
                    spaceflight_series=int(ann["sf_series"].sum()),
                    term_coverage=cov, step1_passes=passed)
     (C.OUT / "test3_summary.json").write_text(json.dumps(summary, indent=2, default=str) + "\n")
