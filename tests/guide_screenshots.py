@@ -385,10 +385,10 @@ def main() -> int:
                 # A context per chapter: the map chapter starts from a clean
                 # map, not one carrying the retrieval the first left behind.
                 ctx = browser.new_context(viewport=VIEWPORT, device_scale_factor=DSF)
-                # The tour opens itself on a first visit; not while it is
-                # being photographed.
+                # The welcome card opens itself on a first visit; not while
+                # the page is being photographed.
                 ctx.add_init_script(
-                    "try { localStorage.setItem('bridge-rna-guide-seen', 'capture') }"
+                    "try { localStorage.setItem('bridge-rna-welcome-seen', 'capture') }"
                     " catch (e) {}")
                 page = ctx.new_page()
                 page.on("pageerror", lambda e: errors.append(str(e)))

@@ -499,6 +499,7 @@
 .welcome-entry.is-primary .welcome-entry-title { color: var(--accent-text); }
 .welcome-entry-title::after { content: " \2192"; }
 .welcome-entry-body { font-size: 13px; line-height: 1.45; color: var(--text-secondary); }
+.welcome-nowrap { white-space: nowrap; }
 
 .welcome-glossary { border-top: 1px solid var(--border-subtle); padding-top: 12px; }
 .welcome-glossary summary {

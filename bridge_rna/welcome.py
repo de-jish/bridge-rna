@@ -16,6 +16,7 @@ Design: docs/onboarding-clarity.md.
 """
 from __future__ import annotations
 
+from typing import Any
 from urllib.parse import quote
 
 from dash import html
@@ -77,7 +78,7 @@ GLOSSARY: tuple[tuple[str, str], ...] = (
 )
 
 
-def _entry(key: str, title: str, body: str, *, href: str | None = None,
+def _entry(key: str, title: str, body: Any, *, href: str | None = None,
            action: str | None = None, primary: bool = False) -> html.Component:
     """One way in. A link where it goes somewhere, a button where it acts."""
     cls = "welcome-entry" + (" is-primary" if primary else "")
@@ -119,8 +120,9 @@ def build_welcome() -> html.Dialog:
                 ),
                 html.Div(className="welcome-entries", children=[
                     _entry("example", "See an example",
-                           f"{EXAMPLE_LABEL} ({EXAMPLE_STUDY}). Runs a search "
-                           "and shows the results.",
+                           [f"{EXAMPLE_LABEL} (",
+                            html.Span(EXAMPLE_STUDY, className="welcome-nowrap"),
+                            "). Runs a search and shows the results."],
                            href=example_href(), primary=True),
                     _entry("search", "Search a spaceflight sample",
                            "Choose a study and a sample from OSDR.",
