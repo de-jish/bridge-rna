@@ -275,8 +275,14 @@ def ensure_consumer() -> bool:
 # --- what a poll sees --------------------------------------------------------
 
 
-def typical_seconds() -> float | None:
-    durations = store().recent_durations(KIND)
+def typical_seconds(enrich: bool = False) -> float | None:
+    """The median wall time of recent searches of the same shape.
+
+    GEO and PubMed enrichment can add up to ENRICH_LIMIT_S, so jobs with it and
+    without it are never pooled: a 23 s median told an enriched search at
+    1,000 matches it was "taking longer than usual" for ten minutes.
+    """
+    durations = store().recent_durations(KIND, like={"enrich": bool(enrich)})
     return median(durations) if len(durations) >= TYPICAL_MIN_RUNS else None
 
 
@@ -313,7 +319,8 @@ def snapshot(job_id: str) -> dict[str, Any]:
         "ahead": s.ahead_of(job),
         "elapsed": round((job.finished_at or now) - (job.started_at or job.created_at), 1),
         "waited": round((job.started_at or now) - job.created_at, 1),
-        "typical": typical_seconds(),
+        "typical": typical_seconds(bool(p.get("enrich"))),
+        "enrich_limit": ENRICH_LIMIT_S,
         "filename": p.get("filename", ""),
         "column": p.get("column", ""),
         "topk": p.get("topk"),

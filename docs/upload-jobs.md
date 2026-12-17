@@ -115,13 +115,15 @@ So the card shows the stages that actually ran, each with its own measured durat
 | Embedding the sample | `embed_upload.py --progress` | 8-12 s |
 | Reusing this file's embedding | consumer, instead of the three above | under 0.1 s |
 | Ranking the reference samples | consumer | 1-3 s |
-| Fetching GEO and PubMed records | consumer, only when enrichment is on | network |
+| Fetching GEO and PubMed records | consumer, only when enrichment is on | network; 610 s at 1,000 matches, where it hit its 10-minute ceiling |
 | Saving the result | consumer | under 0.1 s |
 
 A whole fresh upload search took 16-18 s in the browser.
 `embed_upload.py --progress` prints one JSON line per stage on stdout; without the flag its output is unchanged.
 The consumer sends the subprocess's output to files and reads them every quarter second, rather than through pipes, so a chatty or silent child can never block cancellation.
 "Usually about N s" appears only once three uploads have succeeded on that server, as their median, never as a constant written here.
+The median is taken only over searches of the same shape, with GEO enrichment or without, because one enriched search at 1,000 matches took 650 s against 12-40 s for the rest; and until it has finished, the GEO stage carries its ceiling in its label, "(up to 10 min)".
+So the longest a single search can run is about twenty minutes: the embed's 10-minute timeout plus the enrichment's 10-minute limit plus a few seconds of ranking; measured worst on this Mac, 1,000 matches with enrichment, was 11 minutes. A queue of up to 20 searches can add to that in front of it.
 Once the running clock passes that median the browser rewrites it as "taking longer than the usual N s": the card is redrawn only when a stage changes, and on 2026-12-17 a 22 s embed read "usually about 19 s" at 0:25.
 
 ### The vector is kept, so a re-run is fast

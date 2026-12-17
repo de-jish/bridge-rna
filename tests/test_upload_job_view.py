@@ -409,3 +409,12 @@ def test_a_new_job_card_is_scrolled_into_view_once():
     # next job is revealed again; no card at all is not an error.
     seen = _reveal([None, "A", "A", "A", None, "B", "B"])
     assert seen == {"A": 1, "B": 1, "block": "nearest"}
+
+
+def test_the_geo_stage_says_its_ceiling_until_it_is_done(jobs_dir, staged):
+    job = _submit(staged, enrich=True)
+    s = U.store()
+    s.claim_next(U.KIND)
+    s.set_stage(job.id, "rank")
+    card = _text(V.render_card({"id": job.id, "snap": U.snapshot(job.id)}))
+    assert "Fetching GEO and PubMed records (up to 10 min)" in card

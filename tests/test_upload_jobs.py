@@ -700,3 +700,19 @@ def test_a_stop_sends_no_further_ncbi_request(monkeypatch):
     stop["now"] = False
     geo._enrich_hits_from_ncbi_eutils(hits.head(1), "a@b.c", should_stop=lambda: False)
     assert len(sent) > 1
+
+
+def test_a_search_is_timed_only_against_searches_of_its_own_shape(jobs_dir, staged):
+    """On 2026-12-17 an enriched search at 1,000 matches took 650 s, 610 of them
+    fetching GEO records, while the card's median came from 12-40 s searches
+    without enrichment: it read "taking longer than usual" for ten minutes."""
+    s = U.store()
+    for _ in range(3):
+        job = _submit(staged, enrich=False)
+        s.claim_next(U.KIND)
+        s.finish(job.id, J.SUCCEEDED, summary="ok")
+    assert U.typical_seconds(enrich=False) is not None
+    assert U.typical_seconds(enrich=True) is None  # no enriched run to go on
+    enriched = _submit(staged, enrich=True)
+    snap = U.snapshot(enriched.id)
+    assert snap["typical"] is None and snap["enrich_limit"] == U.ENRICH_LIMIT_S

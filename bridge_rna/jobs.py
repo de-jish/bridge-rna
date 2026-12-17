@@ -287,17 +287,29 @@ class JobStore:
                               (kind, QUEUED)).fetchone()
         return row is not None
 
-    def recent_durations(self, kind: str, limit: int = 20) -> list[float]:
-        """Wall-clock seconds of the most recent successful jobs of a kind."""
+    def recent_durations(self, kind: str, limit: int = 20,
+                         like: dict[str, Any] | None = None) -> list[float]:
+        """Wall-clock seconds of the most recent successful jobs of a kind.
+
+        `like` keeps only jobs whose params carry those values, so a search that
+        fetches GEO records for ten minutes is not timed against ones that do not.
+        """
         self._ensure()
         with self._connect() as con:
             rows = con.execute(
-                "SELECT finished_at - started_at FROM jobs WHERE kind=? AND status=? "
+                "SELECT finished_at - started_at, params FROM jobs WHERE kind=? AND status=? "
                 "AND started_at IS NOT NULL AND finished_at IS NOT NULL "
                 "ORDER BY finished_at DESC LIMIT ?",
-                (kind, SUCCEEDED, limit),
+                (kind, SUCCEEDED, limit * 5 if like else limit),
             ).fetchall()
-        return [float(r[0]) for r in rows]
+        out = []
+        for seconds, params in rows:
+            if like:
+                p = json.loads(params or "{}")
+                if any(p.get(k) != v for k, v in like.items()):
+                    continue
+            out.append(float(seconds))
+        return out[:limit]
 
     def find_succeeded(self, kind: str, key: str, value: str) -> list[Job]:
         """Succeeded jobs of a kind whose params[key] equals value, newest first."""

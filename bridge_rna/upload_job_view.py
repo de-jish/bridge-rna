@@ -170,6 +170,10 @@ def _stage_list(snap: dict[str, Any]) -> html.Ol:
     items = []
     for key in planned_stages(snap):
         label = U.STAGE_LABELS.get(key, key)
+        if key == "enrich" and key not in done:
+            # The one stage whose length depends on another server: say its
+            # ceiling up front (measured 610 s at 1,000 matches, 2026-12-17).
+            label += f" (up to {fmt_seconds(snap.get('enrich_limit') or U.ENRICH_LIMIT_S)})"
         if key == current:
             items.append(html.Li(className="job-stage is-current", children=[
                 html.Span(className="job-stage-mark", **{"aria-hidden": "true"}),
