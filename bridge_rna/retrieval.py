@@ -756,6 +756,72 @@ def run_real_retrieval(
 UPLOAD_MODE = "uploaded"
 
 
+def upload_embed_command(
+    counts_path: str | Path,
+    out_path: str | Path,
+    sample_column: str | None = None,
+    *,
+    progress: bool = False,
+) -> list[str]:
+    """The `embed_upload.py` command line for one counts file, or a clean refusal.
+
+    Shared by the synchronous path below and the upload job runner
+    (`bridge_rna.upload_jobs`), so both embed with exactly the same resolved
+    checkpoint and reference files. Raises RetrievalError when a model
+    prerequisite is missing or the counts file is gone.
+    """
+    missing, resolved = preflight_retrieval_requirements()
+    needed = ("checkpoint", "orthologs", "canonical_genes", "mouse_exon_lengths")
+    unresolved = [k for k in needed if resolved.get(k) is None]
+    if unresolved:
+        raise RetrievalError(
+            "Cannot embed an uploaded sample: missing model prerequisites "
+            f"({', '.join(unresolved)}). " + ("; ".join(missing) if missing else ""),
+            detail="; ".join(missing),
+        )
+    counts_path = Path(counts_path)
+    if not counts_path.exists():
+        raise RetrievalError(f"Uploaded counts file not found: {counts_path}")
+    cmd = [
+        sys.executable,
+        str(UPLOAD_EMBED_SCRIPT_PATH),
+        "--counts", str(counts_path),
+        "--out", str(out_path),
+        "--sample", _safe_str(sample_column),
+        "--checkpoint", str(resolved["checkpoint"]),
+        "--orthologs", str(resolved["orthologs"]),
+        "--canonical-genes", str(resolved["canonical_genes"]),
+        "--mouse-exon-lengths", str(resolved["mouse_exon_lengths"]),
+        "--device", "cpu",
+    ]
+    if progress:
+        cmd.append("--progress")
+    return cmd
+
+
+def upload_embed_failure(returncode: int | None, output: str) -> RetrievalError:
+    """Turn a failed embed subprocess's output into the error the banner shows.
+
+    The script raises SystemExit("ABORT: ...") for every failure it expects,
+    and that line is the banner's sentence (an ABORT may run on over several
+    lines; the rest stays in the detail). Anything else is an unexpected error
+    whose last line is a traceback line such as "ValueError: ...", which is not
+    a sentence for the banner.
+    """
+    msg = _safe_str(output)
+    print(
+        "[embed_uploaded_counts] embed subprocess failed (returncode "
+        f"{returncode}). Full output below:\n{msg}",
+        file=sys.stderr, flush=True,
+    )
+    aborts = [ln.strip() for ln in msg.splitlines() if ln.strip().startswith("ABORT: ")]
+    if aborts:
+        reason = aborts[-1][len("ABORT: "):]
+    else:
+        reason = "Embedding the uploaded sample failed. Show details has the full error."
+    return RetrievalError(reason, detail=msg)
+
+
 def embed_uploaded_counts(
     counts_path: str | Path,
     sample_column: str | None = None,
@@ -772,58 +838,15 @@ def embed_uploaded_counts(
     model prerequisites, an unreadable file, no ortholog-mappable genes, a digest
     mismatch); the full detail is logged server-side.
     """
-    missing, resolved = preflight_retrieval_requirements()
-    needed = ("checkpoint", "orthologs", "canonical_genes", "mouse_exon_lengths")
-    unresolved = [k for k in needed if resolved.get(k) is None]
-    if unresolved:
-        raise RetrievalError(
-            "Cannot embed an uploaded sample: missing model prerequisites "
-            f"({', '.join(unresolved)}). " + ("; ".join(missing) if missing else ""),
-            detail="; ".join(missing),
-        )
-
-    counts_path = Path(counts_path)
-    if not counts_path.exists():
-        raise RetrievalError(f"Uploaded counts file not found: {counts_path}")
-
     with tempfile.TemporaryDirectory(prefix="osdr_upload_") as td:
         out_path = Path(td) / "query_vector.npy"
-        cmd = [
-            sys.executable,
-            str(UPLOAD_EMBED_SCRIPT_PATH),
-            "--counts", str(counts_path),
-            "--out", str(out_path),
-            "--sample", _safe_str(sample_column),
-            "--checkpoint", str(resolved["checkpoint"]),
-            "--orthologs", str(resolved["orthologs"]),
-            "--canonical-genes", str(resolved["canonical_genes"]),
-            "--mouse-exon-lengths", str(resolved["mouse_exon_lengths"]),
-            "--device", "cpu",
-        ]
+        cmd = upload_embed_command(counts_path, out_path, sample_column)
         proc = subprocess.run(
             cmd, cwd=str(ROOT), capture_output=True, text=True, timeout=600
         )
         if proc.returncode != 0 or not out_path.exists():
-            msg = _safe_str(proc.stderr) or _safe_str(proc.stdout)
-            print(
-                "[embed_uploaded_counts] embed subprocess failed (returncode "
-                f"{proc.returncode}). Full output below:\n{msg}",
-                file=sys.stderr, flush=True,
-            )
-            # The script raises SystemExit("ABORT: ...") for the expected failures,
-            # so the last non-empty line is the actionable reason, not a stack trace.
-            # The script raises SystemExit("ABORT: ...") for every failure it
-            # expects, and that line is the banner's sentence (an ABORT may run on
-            # over several lines; the rest stays in the detail). Anything else is
-            # an unexpected error whose last line is a traceback line such as
-            # "ValueError: ...", which is not a sentence for the banner.
-            aborts = [ln.strip() for ln in msg.splitlines() if ln.strip().startswith("ABORT: ")]
-            if aborts:
-                reason = aborts[-1][len("ABORT: "):]
-            else:
-                reason = "Embedding the uploaded sample failed. Show details has the full error."
-            raise RetrievalError(reason, detail=msg)
-
+            raise upload_embed_failure(
+                proc.returncode, _safe_str(proc.stderr) or _safe_str(proc.stdout))
         vec = np.load(out_path).astype(np.float32).reshape(-1)
     if vec.size == 0:
         raise RetrievalError("The uploaded sample produced an empty embedding.")
@@ -867,6 +890,30 @@ def run_uploaded_retrieval_with_neighborhood(
 ) -> UploadRetrieval:
     """Return requested upload hits, evidence neighborhood and score curve."""
     q_vec = embed_uploaded_counts(counts_path, sample_column)
+    ranked = rank_query_vector(q_vec, topk, neighborhood_depth=neighborhood_depth,
+                               scoring=scoring)
+    hits = ranked.hits
+    if enable_biopython_metadata and _safe_str(entrez_email):
+        hits = _enrich_hits_from_ncbi_eutils(hits, _safe_str(entrez_email))
+    return UploadRetrieval(hits, ranked.neighborhood, ranked.profile)
+
+
+def rank_query_vector(
+    q_vec: np.ndarray,
+    topk: int,
+    *,
+    neighborhood_depth: int | None = None,
+    scoring: str = _scoring.COSINE,
+) -> UploadRetrieval:
+    """Rank all ARCHS4 references against one query vector: the cached path's scan.
+
+    The query vector is the only thing an uploaded sample brings. The scan,
+    the offline annotation from `archs4_metadata.parquet`, and the
+    `archs4_index` column are the same code the cached path uses, so an
+    uploaded sample's hits carry the same schema as a precomputed OSDR
+    sample's. Split out so an upload job can rank a vector it embedded, or
+    saved, earlier.
+    """
     index_vecs, _, _ = _load_archs4_index()
     scan_k = _scan_depth(topk, neighborhood_depth)
     idx, score = _topk_cosine_from_memmap(index_vecs, q_vec, scan_k, scoring=scoring)
@@ -874,8 +921,6 @@ def run_uploaded_retrieval_with_neighborhood(
     ranked["archs4_index"] = idx.astype(int)
     ranked = _with_plain_cosine(ranked, q_vec, scoring)
     hits, neighborhood = split_ranked_hits(ranked, topk, neighborhood_depth)
-    if enable_biopython_metadata and _safe_str(entrez_email):
-        hits = _enrich_hits_from_ncbi_eutils(hits, _safe_str(entrez_email))
     return UploadRetrieval(hits, neighborhood, score_profile(ranked))
 
 

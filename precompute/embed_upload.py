@@ -20,6 +20,10 @@ Input: a counts CSV/TSV with mouse Ensembl gene IDs in column 0 and one or more
 sample columns (the OSDR counts-matrix format). Output: a float32 `.npy` of
 shape (512,). A one-line JSON summary is printed to stdout on success so the
 caller can report which column was embedded and how many genes mapped.
+
+With `--progress`, one JSON line `{"stage": ...}` is printed as each stage
+begins - `genes`, `model`, `encode` - so an upload job can show which stage is
+running (`bridge_rna.upload_jobs`). Without the flag the output is unchanged.
 """
 
 from __future__ import annotations
@@ -171,6 +175,12 @@ def embed(x: np.ndarray, model, device: torch.device) -> np.ndarray:
     return q.detach().float().cpu().numpy().reshape(-1).astype(np.float32)
 
 
+def _stage(enabled: bool, name: str) -> None:
+    """Announce a stage on stdout, for a caller that asked with --progress."""
+    if enabled:
+        print(json.dumps({"stage": name}), flush=True)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(
         description="Embed one uploaded OSDR counts file to a 512-d vector."
@@ -185,8 +195,11 @@ def main() -> None:
     ap.add_argument("--mouse-exon-lengths", default=str(paths.MOUSE_EXON_LENGTHS_CSV))
     ap.add_argument("--device", default="cpu",
                     help="cpu, mps, or cuda. Falls back to cpu when unavailable.")
+    ap.add_argument("--progress", action="store_true",
+                    help="Print a JSON stage line as each stage begins.")
     args = ap.parse_args()
 
+    _stage(args.progress, "genes")
     sym = load_bridge_rna_symbols()
 
     canonical_genes = (
@@ -211,7 +224,9 @@ def main() -> None:
         want = "cpu"
     device = torch.device(want)
 
+    _stage(args.progress, "model")
     model = load_model(Path(args.checkpoint), device, sym)
+    _stage(args.progress, "encode")
     vec = embed(x, model, device)
 
     out_path = Path(args.out)
