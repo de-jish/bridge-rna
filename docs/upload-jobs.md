@@ -166,7 +166,7 @@ It offers the payload to a clientside gate (`assets/upload-jobs.js`), which deci
 
 1. If `hits-store` already holds this job's result (its `job_id`), nothing is written.
 2. If `hits-store`'s `modified_timestamp` is the one recorded when the job was submitted, or when its link was opened in this tab, nothing has been searched since: the result is shown.
-3. Otherwise a newer search is on screen. The table keeps it, and the card says "You ran another search while this one was running" with **Show these results**.
+3. Otherwise a newer search is on screen. The table keeps it, and the card says "A later search is in the table, so these results are not shown" with **Show these results**.
 
 Three details make that hold, each found in review.
 

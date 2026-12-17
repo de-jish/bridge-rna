@@ -218,8 +218,11 @@ def render_card(state: dict[str, Any] | None) -> Any:
         show = None
         if state.get("handoff") == "waiting":
             show = html.Div(className="job-card-ready", children=[
-                html.P("You ran another search while this one was running, so its "
-                       "results were not shown.", className="job-card-note"),
+                # All the gate knows is that a later search is in the table:
+                # it may have run while this job did, or after its results
+                # were shown and before a reload. Say only that.
+                html.P("A later search is in the table, so these results are "
+                       "not shown.", className="job-card-note"),
                 html.Button("Show these results", id="job-show-results", n_clicks=0,
                             className="btn-secondary btn-compact"),
             ])

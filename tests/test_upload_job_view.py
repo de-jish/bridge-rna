@@ -110,6 +110,9 @@ def test_finished_failed_cancelled_and_missing_cards(jobs_dir, staged):
     waiting = _text(V.render_card({"id": job.id, "handoff": "waiting",
                                    "snap": U.snapshot(job.id)}))
     assert "Show these results" in waiting and "Retrieved 50 hits" in waiting
+    # The same state follows a search run after the result was shown and a
+    # reload, so the card must not claim the search ran while this one did.
+    assert "A later search is in the table" in waiting and "while this one" not in waiting
     assert V.render_strip({"id": job.id, "snap": U.snapshot(job.id)}) == (None, {"display": "none"})
 
     failed = _submit(staged)
