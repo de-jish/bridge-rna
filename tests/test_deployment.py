@@ -321,3 +321,88 @@ def test_audit_records_binary_asset_differences(tmp_path, font, previous):
     diff = (dest.parent/"diffs"/font).read_text()
     assert hashlib.sha256(previous).hexdigest() in diff
     assert common.sha256(dest/font) in diff
+
+
+def _hold_consumer_lock(root):
+    """A process holding the upload-job consumer lock, as a running job does."""
+    import subprocess
+    lock = root/'.runtime/jobs/consumer.lock'
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    child = subprocess.Popen([sys.executable, '-c',
+        'import fcntl,os,sys,time\n'
+        f'fd=os.open({str(lock)!r},os.O_RDWR|os.O_CREAT,0o600)\n'
+        'fcntl.flock(fd,fcntl.LOCK_EX)\nprint("held",flush=True)\ntime.sleep(60)'],
+        stdout=subprocess.PIPE, text=True)
+    assert child.stdout.readline().strip() == 'held'
+    return child
+
+
+def test_apply_waits_for_a_running_upload_job_before_stopping_anything(tmp_path,monkeypatch):
+    """A job's consumer outlives Gunicorn, so apply must not swap code under it."""
+    root,stage,_=fixture_stage(tmp_path)
+    child=_hold_consumer_lock(root)  # before Popen is stubbed below
+    setup_apply(monkeypatch,root)
+    monkeypatch.setattr(apply_tool,'preflight',lambda *a:None)
+    monkeypatch.setattr(apply_tool,'find_master',lambda *a:None)
+    monkeypatch.setattr(apply_tool.subprocess,'Popen',lambda *a,**k:None)
+    swapped=[]
+    original=apply_tool._swap
+    monkeypatch.setattr(apply_tool,'_swap',lambda *a:(swapped.append(child.poll()),original(*a)))
+    import threading
+    threading.Timer(1.5, child.kill).start()   # the job finishes
+    apply_tool.apply(root,stage)
+    # The swap began only after the job's process had let go of the lock.
+    child.wait()
+    assert swapped==[-9]
+    assert (root/'app.py').read_text()!='previous code'
+
+
+def test_apply_gives_up_on_a_stuck_upload_job_without_touching_production(tmp_path,monkeypatch):
+    root,stage,_=fixture_stage(tmp_path)
+    setup_apply(monkeypatch,root)
+    monkeypatch.setattr(apply_tool,'preflight',lambda *a:None)
+    monkeypatch.setattr(apply_tool,'JOBS_DRAIN_S',1)
+    monkeypatch.setattr(apply_tool.processes,'stop',lambda *a:pytest.fail('must not stop'))
+    child=_hold_consumer_lock(root)
+    try:
+        with pytest.raises(ValueError,match='upload search was still running'):
+            apply_tool.apply(root,stage)
+    finally:
+        child.kill(); child.wait()
+    assert (root/'app.py').read_text()=='previous code'
+    assert not (root/'.ship/transaction.json').exists()
+
+
+def test_apply_takes_the_job_lock_even_before_any_job_has_run(tmp_path,monkeypatch):
+    """Otherwise a search submitted during the apply could start a consumer mid-swap."""
+    root,stage,_=fixture_stage(tmp_path)
+    setup_apply(monkeypatch,root)
+    monkeypatch.setattr(apply_tool,'preflight',lambda *a:None)
+    monkeypatch.setattr(apply_tool,'find_master',lambda *a:None)
+    monkeypatch.setattr(apply_tool.subprocess,'Popen',lambda *a,**k:None)
+    assert not (root/'.runtime').exists()
+    import fcntl, os
+    held=[]
+    def during_swap(*a):
+        fd=os.open(root/'.runtime/jobs/consumer.lock',os.O_RDWR)
+        try:
+            fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            held.append(False)
+        except BlockingIOError:
+            held.append(True)
+        finally:
+            os.close(fd)
+    monkeypatch.setattr(apply_tool,'_swap',during_swap)
+    apply_tool.apply(root,stage)
+    assert held==[True]
+    assert stat.S_IMODE((root/'.runtime/jobs').stat().st_mode)==0o700
+
+
+def test_upload_job_files_are_never_shipped_or_read_back():
+    """Job inputs and results are researchers' unpublished data: no transfer touches them."""
+    for name in ('.runtime/jobs/jobs.sqlite3', '.runtime/jobs/ABC/input.csv',
+                 '.runtime/jobs/ABC/result.json', '.runtime/jobs/consumer.log'):
+        assert not common.runtime_path(name)
+    client = SFTP.__new__(SFTP)
+    with pytest.raises(ValueError, match='not an authorized application read'):
+        client.get('.runtime/jobs/ABC/input.csv')

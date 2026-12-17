@@ -182,6 +182,43 @@ def restore(root, transaction):
     phase(root, 'restored; ready for the usual Gunicorn command', transaction['id'])
 
 
+# Upload jobs (bridge_rna/upload_jobs.py) run in a consumer process outside
+# Gunicorn, so stopping Gunicorn does not stop them. Their consumer holds this
+# flock for as long as it works a job; apply takes the same lock before it
+# stops anything, so no job ever runs on half-replaced code, and no new
+# consumer can start until the swap is over. Queued jobs wait and are run by
+# the new release, started by the next request that polls one.
+JOBS_LOCK = '.runtime/jobs/consumer.lock'
+JOBS_DRAIN_S = 900
+
+
+def drain_upload_jobs(root, rid, wait=None):
+    """Hold the upload-job consumer lock and return its descriptor.
+
+    Taken even when no job has ever run: the directory is created so that a
+    search submitted while this apply runs cannot start a consumer mid-swap.
+    """
+    jobs = safe(root, str(Path(JOBS_LOCK).parent))
+    jobs.mkdir(parents=True, exist_ok=True, mode=0o700)
+    wait = JOBS_DRAIN_S if wait is None else wait
+    fd = os.open(safe(root, JOBS_LOCK), os.O_RDWR | os.O_CREAT, 0o600)
+    deadline = time.monotonic() + wait
+    announced = False
+    while True:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return fd
+        except BlockingIOError:
+            if time.monotonic() >= deadline:
+                os.close(fd)
+                raise ValueError(f'an upload search was still running after {wait} s; '
+                                 'production unchanged, apply again later')
+            if not announced:
+                phase(root, 'waiting for a running upload search to finish; production unchanged', rid)
+                announced = True
+            time.sleep(1)
+
+
 def apply(root, stage):
     if platform.system() != 'Linux' or platform.machine() != 'x86_64':
         raise ValueError('apply requires Ubuntu/Linux x86_64')
@@ -201,6 +238,21 @@ def apply(root, stage):
     env, replace_env = prepare_environment(root, stage, work)
     preflight(root, stage, env/'bin/python', work/'preflight.json')
     expected_files(root, meta)
+    drain = drain_upload_jobs(root, rid)
+    try:
+        _swap(root, stage, meta, rid, work, env, replace_env)
+    finally:
+        os.close(drain)  # closing the descriptor releases the flock
+    shutil.rmtree(work)
+    shutil.rmtree(stage)
+    phase(root,'ready; run the usual Gunicorn command',rid)
+    # Observes the user's subsequent manual start; never starts/restarts it.
+    with (root/'.ship/verify.log').open('ab') as log:
+        subprocess.Popen([sys.executable,'-B',root/'deploy/apply.py','confirm','--wait','600'],
+                         stdin=subprocess.DEVNULL,stdout=log,stderr=log,start_new_session=True,cwd=root)
+
+
+def _swap(root, stage, meta, rid, work, env, replace_env):
     master = find_master(root)
     # Capture first, then journal complete recovery BEFORE any stop or replacement.
     names = set(meta['files']) | set(meta['removed']) | {'ship.json'}
@@ -238,13 +290,6 @@ def apply(root, stage):
     except BaseException:
         restore(root,transaction)
         raise
-    shutil.rmtree(work)
-    shutil.rmtree(stage)
-    phase(root,'ready; run the usual Gunicorn command',rid)
-    # Observes the user's subsequent manual start; never starts/restarts it.
-    with (root/'.ship/verify.log').open('ab') as log:
-        subprocess.Popen([sys.executable,'-B',root/'deploy/apply.py','confirm','--wait','600'],
-                         stdin=subprocess.DEVNULL,stdout=log,stderr=log,start_new_session=True,cwd=root)
 
 
 def confirm(root, wait):
