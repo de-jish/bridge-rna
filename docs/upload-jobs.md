@@ -122,6 +122,7 @@ A whole fresh upload search took 16-18 s in the browser.
 `embed_upload.py --progress` prints one JSON line per stage on stdout; without the flag its output is unchanged.
 The consumer sends the subprocess's output to files and reads them every quarter second, rather than through pipes, so a chatty or silent child can never block cancellation.
 "Usually about N s" appears only once three uploads have succeeded on that server, as their median, never as a constant written here.
+Once the running clock passes that median the browser rewrites it as "taking longer than the usual N s": the card is redrawn only when a stage changes, and on 2026-12-17 a 22 s embed read "usually about 19 s" at 0:25.
 
 ### The vector is kept, so a re-run is fast
 
@@ -205,7 +206,8 @@ Applied as a scoped refinement of the existing stylesheet: HDS tokens only, the 
 - **A job card in the rail**, under the action buttons, on every mode tab, because a job opened from its link may land on any of them. It names the file and column, lists each stage (a green check and a duration when done, the spinner and a running clock when current, a hollow ring when still to come), shows the total elapsed time or the queue position, and the link with **Copy link** beside **Cancel search**.
 - **A strip in the Matches panel**, where the results will land: the current stage, a running clock, and a thin sliding segment on its top edge that claims activity, not progress. Under reduced motion the segment is a still line and the spinner stops.
 - **Endings.** Finished: the card shortens to the file, "Took 18 s" with the stages behind a disclosure, the link and the date it is kept until, and Dismiss. Failed: the error sentence with Show details, as every other path does. Cancelled: one line saying nothing was saved. The table is left as it was on any failure: a failed upload is not a result.
-- **Recent upload searches** in the Upload panel, from this browser's local storage, with each job's state and date, so a closed tab with a lost link is one click away. Jobs that were swept drop out of the list.
+- **Recent upload searches** in the Upload panel, from this browser's local storage, so a closed tab with a lost link is one click away. Each row is the file and column on one line and, below it, the number of matches, "plain cosine" when that was the scoring, the state, and the time to the minute: with the day alone, two searches of one column on one day were indistinguishable. Jobs that were swept drop out of the list.
+- **An empty column is refused, not searched.** The blank template (`examples/upload_template.csv`) used to be embedded and come back with five meaningless matches. `util.counts_column_reason` refuses a column with no counts, negative or infinite values as the file is loaded when the preview is the whole file, and the embed script repeats the check over the whole column and also refuses counts that fall only on genes outside the model's 15,165.
 - **Copy link** works on plain http too: an internal server is not a secure context, so it falls back to selecting the link and copying it the older way.
 - Accessibility: a persistent, visually hidden status region beside the card carries only the state's title (queued, running, finished, failed, cancelled), so a screen reader hears each change once; the card is redrawn whole, so a live region inside it would be a new node each time, and the ticking clocks are never announced.
 

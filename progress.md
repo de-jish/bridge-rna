@@ -20,6 +20,11 @@ Two flaky behaviours found on the way were fixed: the concurrent first-use test 
 Validation on `feature/upload-jobs`: 1,254 pytest tests; browser suites `e2e_check.py` 217, `e2e_cohort_check.py` 196, `e2e_results_check.py` 86, `e2e_upload_check.py` 114, `e2e_help_check.py` 45, `e2e_network_style.py` 44, `e2e_cleanup_check.py` 3, all passing.
 Not shipped: shipping needs Joshua's go-ahead and `deploy/ship.py`.
 
+Later the same day, walking the flow in the running app for Joshua: a blank template upload was embedded and returned five matches made from nothing, and is now refused as the file loads; two searches of one column were identical rows in the recent list, which now carry depth, scoring and time; and the running card's "usually about 19 s" now says when a search has run past it.
+`examples/` gained a 70 KB synthetic upload (all five top matches are eye samples) and the blank template, and its README no longer describes the pre-table interface.
+The two status banners lost their side-stripe accent for a full status border.
+1,263 pytest tests pass.
+
 ## 2026-11-24 (Shared terms ships)
 
 Joshua asked for Shared terms (`feature/match-digest`) to ship after testing it locally; the deploy line now carries it, plus five AI-summary and number-box fixes from the same branch.
