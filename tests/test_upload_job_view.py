@@ -350,3 +350,62 @@ def test_two_searches_of_one_column_are_told_apart_in_the_recent_list(jobs_dir, 
     assert V.fmt_when(0) == "" and ", " in V.fmt_when(1_797_000_000)
     assert "1,000 matches" in _text(V.render_history(
         [{"id": second.id, "filename": "counts.csv", "column": "S1"}]))
+
+
+# --- the step list stays findable ---------------------------------------------
+#
+# Reported 2026-12-17: on a 1440 x 900 screen the card's steps sat at 868-989 px,
+# under the fold of the rail, so the reader saw a search start and none of it.
+
+
+def test_the_matches_strip_says_which_step_of_how_many(jobs_dir, staged):
+    job = _submit(staged)
+    s = U.store()
+    s.claim_next(U.KIND)
+    s.set_stage(job.id, "encode")
+    strip, _ = V.render_strip({"id": job.id, "snap": U.snapshot(job.id)})
+    assert "Embedding the sample (step 3 of 5)" in _text(strip)
+
+
+def _reveal(cards):
+    """Run the reveal against a fake DOM; return how often each card scrolled."""
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    script = f"""
+        globalThis.window = globalThis;
+        window.dash_clientside = {{}};
+        window.matchMedia = () => ({{matches: false}});
+        const scrolled = {{}};
+        let current = null;
+        globalThis.document = {{
+          body: {{}},
+          querySelector: (q) => q === ".job-card.is-active[data-job]" ? current : null,
+          querySelectorAll: () => [],
+          addEventListener: () => {{}},
+        }};
+        let observer = null;
+        globalThis.MutationObserver = function (fn) {{
+          observer = fn; this.observe = () => {{}};
+        }};
+        globalThis.setInterval = () => 0;
+        require({json.dumps(str(GATE_JS))});
+        for (const id of {json.dumps(cards)}) {{
+          current = id === null ? null : {{
+            getAttribute: () => id,
+            scrollIntoView: (opts) => {{ scrolled[id] = (scrolled[id] || 0) + 1;
+                                       scrolled.block = opts.block; }},
+          }};
+          observer();
+        }}
+        process.stdout.write(JSON.stringify(scrolled));
+    """
+    done = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=30)
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout)
+
+
+def test_a_new_job_card_is_scrolled_into_view_once():
+    # Redraws of the same job (every stage change) leave the rail alone; the
+    # next job is revealed again; no card at all is not an error.
+    seen = _reveal([None, "A", "A", "A", None, "B", "B"])
+    assert seen == {"A": 1, "B": 1, "block": "nearest"}

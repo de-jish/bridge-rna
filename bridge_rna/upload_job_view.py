@@ -321,6 +321,11 @@ def render_strip(state: dict[str, Any] | None) -> tuple[Any, dict[str, str]]:
         clock = snap.get("waited") or 0.0
     else:
         text = "Upload search running: " + U.STAGE_LABELS.get(snap.get("stage"), "starting")
+        plan = planned_stages(snap)
+        if snap.get("stage") in plan:
+            # The full list is on the card; this says where in it the job is,
+            # because on a laptop screen the card can sit below the fold.
+            text += f" (step {plan.index(snap['stage']) + 1} of {len(plan)})"
         clock = snap.get("elapsed") or 0.0
     return [
         html.Span(className="job-strip-bar", **{"aria-hidden": "true"}),

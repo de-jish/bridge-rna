@@ -1,6 +1,6 @@
 /* The browser half of upload jobs (bridge_rna/upload_job_view.py).
  *
- * Three things live here because only the browser can do them:
+ * Four things live here because only the browser can do them:
  *
  * - handOff, the gate between a finished job and the results on screen. It
  *   reads hits-store's timestamp at the instant it writes, so a sample or
@@ -12,6 +12,8 @@
  *   between redraws each [data-elapsed-base] span counts up from the value the
  *   server measured, so the card is never a frozen number, and the estimate
  *   beside it admits when a search has run past it.
+ * - bringing a new job's step list into view, because only the browser
+ *   knows where the reader's window ends.
  * - Copy link, because the clipboard is a browser API.
  */
 (function () {
@@ -81,6 +83,32 @@
   }
 
   window.setInterval(tick, 1000);
+
+  // --- bring the step list into view ------------------------------------------
+  //
+  // The card renders under Embed & search, at the foot of the rail, and on a
+  // 1440 x 900 screen its steps sat at 868-989 px of a 900 px window: the
+  // reader saw that a search had started and none of its steps (2026-12-17).
+  // So the first time a running or queued card appears for a job, the rail
+  // scrolls just far enough to show it whole. Once per job per page: after
+  // that, where the rail sits is the reader's choice.
+
+  const revealed = new Set();
+
+  function reveal() {
+    const card = document.querySelector(".job-card.is-active[data-job]");
+    if (!card) return;
+    const id = card.getAttribute("data-job");
+    if (revealed.has(id)) return;
+    revealed.add(id);
+    const still = window.matchMedia &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    card.scrollIntoView({block: "nearest", behavior: still ? "auto" : "smooth"});
+  }
+
+  if (typeof MutationObserver === "function" && document.body) {
+    new MutationObserver(reveal).observe(document.body, {childList: true, subtree: true});
+  }
 
   // --- copy link ------------------------------------------------------------
 
