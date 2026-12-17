@@ -1175,7 +1175,8 @@ summary:focus-visible,
 .results-heading { min-width: 0; }
 .results-actions { display: flex; gap: var(--space-2); flex: none; }
 .results-actions .btn-compact,
-.results-pager .btn-compact {
+.results-pager .btn-compact,
+.job-card .btn-compact {
   display: inline-flex;
   align-items: center;
   width: auto;
@@ -1727,7 +1728,7 @@ summary:focus-visible,
 .job-card-meta { font-variant-numeric: tabular-nums; }
 .job-clock { font-family: var(--font-mono); color: var(--text-primary); }
 .job-card .status-good { border-top: 0; padding-top: 0; }
-.job-card .btn-ghost { align-self: flex-start; }
+.job-card > .btn-ghost { align-self: flex-start; }
 .job-card-ready { display: flex; flex-direction: column; gap: var(--space-2); }
 .job-card-ready .btn-secondary { width: auto; align-self: flex-start; }
 .job-card-details > summary {
@@ -1793,9 +1794,9 @@ summary:focus-visible,
 
 /* The link that reopens the job. */
 .job-link { display: flex; flex-direction: column; gap: var(--space-1); }
-.job-link-row { display: flex; gap: var(--space-2); align-items: stretch; }
+.job-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-1); }
 .job-link-text {
-  flex: 1;
+  display: block;
   min-width: 0;
   padding: 6px var(--space-2);
   border: 1px solid var(--border-subtle);
@@ -1808,7 +1809,6 @@ summary:focus-visible,
   overflow-wrap: anywhere;
   user-select: all;
 }
-.job-link-row .job-copy { width: auto; flex: none; white-space: nowrap; }
 
 /* The strip in the Matches panel. */
 .results-job-strip {

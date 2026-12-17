@@ -151,15 +151,21 @@ def _stage_list(snap: dict[str, Any]) -> html.Ol:
     return html.Ol(items, className="job-stages", **{"aria-label": "Stages"})
 
 
-def _link_block(job_id: str, sentence: str) -> html.Div:
+def _link_block(job_id: str, sentence: str, action: Any = None) -> html.Div:
+    """The job's link, Copy link, and the card's one other action beside it."""
     return html.Div(className="job-link", children=[
         html.P(sentence, className="job-link-note"),
-        html.Div(className="job-link-row", children=[
-            html.Code(job_link(job_id), id="job-link-text", className="job-link-text"),
+        html.Code(job_link(job_id), id="job-link-text", className="job-link-text"),
+        html.Div(className="job-actions", children=[
             html.Button("Copy link", className="btn-secondary btn-compact job-copy",
                         type="button", **{"data-copy-from": "job-link-text"}),
+            action,
         ]),
     ])
+
+
+def _dismiss() -> html.Button:
+    return html.Button("Dismiss", id="job-dismiss", n_clicks=0, className="btn-ghost btn-compact")
 
 
 def render_card(state: dict[str, Any] | None) -> Any:
@@ -181,8 +187,7 @@ def render_card(state: dict[str, Any] | None) -> Any:
             head,
             html.P(f"This link is not valid, or its result has expired. Upload "
                    f"searches are kept for {U.RETENTION_DAYS:g} days.", className="job-card-note"),
-            html.Button("Dismiss", id="job-dismiss", n_clicks=0,
-                        className="btn-ghost btn-compact"),
+            _dismiss(),
         ])
 
     if status in J.ACTIVE:
@@ -206,8 +211,7 @@ def render_card(state: dict[str, Any] | None) -> Any:
             _stage_list(snap),
             html.P(timing, className="job-card-meta"),
             _link_block(job_id, "This search keeps running if you close the page. "
-                                "Open this link to come back to it."),
-            cancel,
+                                "Open this link to come back to it.", cancel),
         ])
 
     if status == J.SUCCEEDED:
@@ -221,18 +225,22 @@ def render_card(state: dict[str, Any] | None) -> Any:
                             className="btn-secondary btn-compact"),
             ])
         took = sum(st.get("seconds", 0.0) for st in snap.get("stages", []))
+        # Once its results are in the table, the job's summary is the status
+        # line under this card (`announce_result`), where every other search
+        # says what ran; repeating it here would leave two summaries on screen,
+        # one of them stale after the next search.
+        summary = (build_status_banner(snap.get("summary") or "Finished.", kind="good")
+                   if show is not None else None)
         return html.Section(className="job-card is-done", children=[
             head,
-            build_status_banner(snap.get("summary") or "Finished.", kind="good"),
+            summary,
             show,
             html.Details(className="job-card-details", children=[
                 html.Summary(f"Took {fmt_seconds(took)}"),
                 _stage_list(snap),
             ]),
             _link_block(job_id, f"Saved until {kept}. This link reopens the result."
-                        if kept else "This link reopens the result."),
-            html.Button("Dismiss", id="job-dismiss", n_clicks=0,
-                        className="btn-ghost btn-compact"),
+                        if kept else "This link reopens the result.", _dismiss()),
         ])
 
     # Failed or cancelled.
@@ -242,7 +250,7 @@ def render_card(state: dict[str, Any] | None) -> Any:
             html.P("Stopped before it finished. Nothing was saved.", className="job-card-note"))
     return html.Section(className="job-card is-ended", children=[
         head, body,
-        html.Button("Dismiss", id="job-dismiss", n_clicks=0, className="btn-ghost btn-compact"),
+        _dismiss(),
     ])
 
 
@@ -383,6 +391,18 @@ def register(app) -> None:
         if payload is None:
             return no_update, no_update
         return payload, {**state, "loaded": True, "handoff": "done"}
+
+    @app.callback(
+        Output("search-status", "children", allow_duplicate=True),
+        Input("job-store", "data"),
+        prevent_initial_call=True,
+    )
+    def announce_result(state):
+        """Say what ran, in the status line, the moment a job's result is shown."""
+        snap = (state or {}).get("snap") or {}
+        if state and state.get("handoff") == "done" and snap.get("status") == J.SUCCEEDED:
+            return build_status_banner(snap.get("summary") or "Finished.", kind="good")
+        return no_update
 
     @app.callback(
         Output("upload-job-panel", "children"),

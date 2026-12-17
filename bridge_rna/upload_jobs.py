@@ -546,7 +546,7 @@ def execute(s: J.JobStore, job: J.Job) -> None:
         if after is not None and after.final:
             # The counts are a researcher's unpublished data; once the job is
             # over only the vector and the result are kept.
-            for name in (p.get("input_name", ""), "vector.tmp.npy", "embed.out"):
+            for name in (p.get("input_name", ""), "vector.tmp.npy", "embed.out", "embed.err"):
                 if name:
                     (d / name).unlink(missing_ok=True)
 
@@ -587,6 +587,9 @@ def _daemonize() -> None:
 
 def main(argv: list[str]) -> int:
     if argv[:1] == ["consume"]:
+        # Everything a job writes is the submitter's: vectors, logs, results.
+        # Set here rather than in consume(), which tests call in-process.
+        os.umask(0o077)
         _daemonize()
         return consume()
     print("usage: python -m bridge_rna.upload_jobs consume", file=sys.stderr)

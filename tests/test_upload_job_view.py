@@ -103,11 +103,13 @@ def test_finished_failed_cancelled_and_missing_cards(jobs_dir, staged):
     s.claim_next(U.KIND)
     s.finish(job.id, J.SUCCEEDED, summary="Retrieved 50 hits.")
     done = _text(V.render_card({"id": job.id, "snap": U.snapshot(job.id)}))
-    assert "Upload search finished" in done and "Retrieved 50 hits" in done
-    assert "Saved until" in done and "Show these results" not in done
+    assert "Upload search finished" in done and "Saved until" in done
+    assert "Show these results" not in done
+    # The summary sits in the status line once shown, so the card does not repeat it.
+    assert "Retrieved 50 hits" not in done
     waiting = _text(V.render_card({"id": job.id, "handoff": "waiting",
                                    "snap": U.snapshot(job.id)}))
-    assert "Show these results" in waiting
+    assert "Show these results" in waiting and "Retrieved 50 hits" in waiting
     assert V.render_strip({"id": job.id, "snap": U.snapshot(job.id)}) == (None, {"display": "none"})
 
     failed = _submit(staged)
