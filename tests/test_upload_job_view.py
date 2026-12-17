@@ -131,7 +131,7 @@ def test_finished_failed_cancelled_and_missing_cards(jobs_dir, staged):
 def test_the_poll_adopts_a_linked_job_and_stops_once_it_ends(jobs_dir, staged):
     job = _submit(staged)
     state, changed, keep = V.next_state({"id": "B" * 22, "secret": "mine"}, job.id)
-    # The link wins, and a link carries no cancel secret.
+    # The link wins, and a link this tab did not submit carries no cancel secret.
     assert state["id"] == job.id and state["origin"] == "link" and "secret" not in state
     assert changed and keep
     again, changed, keep = V.next_state(state, job.id)
@@ -163,3 +163,116 @@ def test_the_announcement_is_the_state_title_and_never_a_clock(jobs_dir, staged)
     state = {"id": job.id, "snap": U.snapshot(job.id)}
     assert V.announcement(state) == "Upload search queued"
     assert V.announcement(None) == ""
+
+
+# --- the hand-off: which result is on screen ----------------------------------
+#
+# The gate is JavaScript, so it is run in Node against the file the app serves.
+# Each case is one of the orderings Codex's review constructed.
+
+import shutil  # noqa: E402
+import subprocess  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+GATE_JS = Path(__file__).resolve().parents[1] / "assets" / "upload-jobs.js"
+NO_UPDATE = "__no_update__"
+
+
+def _hand_off(result, state, stamp, hits):
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    script = f"""
+        globalThis.window = globalThis;
+        window.dash_clientside = {{no_update: "{NO_UPDATE}"}};
+        globalThis.document = {{querySelectorAll: () => [], addEventListener: () => {{}}}};
+        globalThis.setInterval = () => 0;
+        require({json.dumps(str(GATE_JS))});
+        const out = window.dash_clientside.uploadJobs.handOff(
+            {json.dumps(result)}, {json.dumps(state)}, {json.dumps(stamp)}, {json.dumps(hits)});
+        process.stdout.write(JSON.stringify(out));
+    """
+    done = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=30)
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout)
+
+
+A = "A" * 22
+RESULT_A = {"id": A, "payload": {"job_id": A, "hits": []}}
+SEARCH_B = {"sample_id": "OSD-1|x", "hits": [], "searched_at": 2.0}
+
+
+def test_nothing_searched_since_submission_shows_the_upload():
+    payload, state = _hand_off(RESULT_A, {"id": A, "hits_stamp": 100}, 100, SEARCH_B)
+    assert payload == RESULT_A["payload"] and state["handoff"] == "done"
+
+
+def test_a_search_after_submission_is_never_overwritten():
+    payload, state = _hand_off(RESULT_A, {"id": A, "hits_stamp": 100}, 250, SEARCH_B)
+    assert payload == NO_UPDATE and state["handoff"] == "waiting"
+
+
+def test_a_search_after_a_link_was_opened_is_never_overwritten():
+    """Opening a link is asking for it then, not for ever (Codex #4)."""
+    state = {"id": A, "origin": "link", "hits_stamp": 100}
+    payload, state = _hand_off(RESULT_A, state, 250, SEARCH_B)
+    assert payload == NO_UPDATE and state["handoff"] == "waiting"
+
+
+def test_a_result_already_on_screen_is_recognised_not_rewritten():
+    payload, state = _hand_off(RESULT_A, {"id": A, "hits_stamp": 100}, 250,
+                               RESULT_A["payload"])
+    assert payload == NO_UPDATE and state["handoff"] == "done"
+
+
+def test_a_page_load_asks_again_whether_the_result_is_on_screen(jobs_dir, staged):
+    """A reload between the offer and the gate used to lose the result for
+    good (Codex #10); reopening a link after another search used to show the
+    job's card over the other search's matches (Codex #9)."""
+    job = _submit(staged)
+    s = U.store()
+    s.claim_next(U.KIND)
+    s.finish(job.id, J.SUCCEEDED, summary="ok")
+    settled = {"id": job.id, "hits_stamp": 1, "handoff": "done"}
+    state, _, keep = V.next_state(settled, job.id, hits_stamp=9, navigated=True)
+    assert "handoff" not in state and not keep
+    # Between polls of the same page nothing is reopened.
+    state, _, _ = V.next_state(settled, job.id, hits_stamp=9, navigated=False)
+    assert state["handoff"] == "done"
+
+
+def test_a_linked_job_records_when_it_was_opened_and_the_tabs_secret(jobs_dir, staged):
+    job = _submit(staged)
+    other = "B" * 22
+    state = {"id": other, "secret": "s-b", "secrets": {job.id: job.cancel_secret, other: "s-b"}}
+    state, _, _ = V.next_state(state, job.id, hits_stamp=77)
+    assert state["hits_stamp"] == 77 and state["origin"] == "link"
+    # This tab submitted it earlier, so it can still cancel it (Codex #18).
+    assert state["secret"] == job.cancel_secret
+    stranger, _, _ = V.next_state({}, job.id, hits_stamp=77)
+    assert "secret" not in stranger
+
+
+def test_a_result_gone_between_poll_and_read_says_so(jobs_dir, staged, monkeypatch):
+    """Swept or damaged after the snapshot: an ended card, not a false success."""
+    job = _submit(staged)
+    s = U.store()
+    s.claim_next(U.KIND)
+    s.finish(job.id, J.SUCCEEDED, summary="ok")
+    assert V._gone({"id": job.id})["snap"]["status"] == "missing"
+    assert "not valid, or its result has expired" in _text(V.render_card(V._gone({"id": job.id})))
+
+
+def test_the_recent_list_drops_jobs_that_are_gone_or_expired(jobs_dir, staged, monkeypatch):
+    live = _submit(staged)
+    old = _submit(staged)
+    s = U.store()
+    for j in (live, old):
+        s.claim_next(U.KIND)
+        s.finish(j.id, J.SUCCEEDED, summary="ok")
+    entries = [{"id": live.id}, {"id": old.id}, {"id": "Z" * 22}, "junk"]
+    assert [e["id"] for e in V.live_history(entries)] == [live.id, old.id]
+    later = s.get(old.id).finished_at + U.RETENTION_S + 1
+    with s._transaction() as con:
+        con.execute("UPDATE jobs SET finished_at=? WHERE id=?", (later - 10, live.id))
+    monkeypatch.setattr(U.time, "time", lambda: later)
+    assert [e["id"] for e in V.live_history(entries)] == [live.id]

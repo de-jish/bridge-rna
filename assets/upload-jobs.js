@@ -6,7 +6,8 @@
  *   reads hits-store's timestamp at the instant it writes, so a sample or
  *   cohort search run after the upload was submitted is never overwritten,
  *   whatever order the server's responses arrived in. A job opened from its
- *   link always shows, because opening the link is asking for it.
+ *   link counts from the moment it was opened; whether its result is already
+ *   on screen is read from hits-store itself, never from a stored flag.
  * - the clocks. The server redraws the job card only when a stage changes;
  *   between redraws each [data-elapsed-base] span counts up from the value the
  *   server measured, so the card is never a frozen number.
@@ -21,16 +22,21 @@
 
   window.dash_clientside = Object.assign({}, window.dash_clientside, {
     uploadJobs: {
-      handOff: function (result, state, stamp) {
+      handOff: function (result, state, stamp, hits) {
         const skip = window.dash_clientside.no_update;
-        if (!result || !state || result.id !== state.id || state.loaded) {
+        if (!result || !state || result.id !== state.id) {
           return [skip, skip];
         }
-        const untouched = stampOf(stamp) === stampOf(state.hits_stamp);
-        if (state.origin === "link" || untouched) {
-          return [result.payload,
-                  Object.assign({}, state, {loaded: true, handoff: "done"})];
+        // Already on screen (a reload, or the link reopened): nothing to write.
+        if (hits && hits.job_id === state.id) {
+          return [skip, Object.assign({}, state, {handoff: "done"})];
         }
+        // Nothing searched since this job was submitted or its link opened:
+        // the reader is still waiting for it.
+        if (stampOf(stamp) === stampOf(state.hits_stamp)) {
+          return [result.payload, Object.assign({}, state, {handoff: "done"})];
+        }
+        // A newer search is on screen: offer this one, never overwrite.
         return [skip, Object.assign({}, state, {handoff: "waiting"})];
       },
     },

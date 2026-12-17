@@ -287,15 +287,31 @@ def render_strip(state: dict[str, Any] | None) -> tuple[Any, dict[str, str]]:
     ], {}
 
 
+def live_history(entries: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
+    """The entries whose jobs still exist and have not passed their retention.
+
+    What is dropped here is dropped from local storage too (`draw_history`),
+    so a filename and a link do not outlive the result they point to.
+    """
+    s = U.store()
+    live = []
+    for e in (entries or [])[:HISTORY_LIMIT]:
+        job_id = e.get("id") if isinstance(e, dict) else None
+        job = s.get(job_id) if J.valid_job_id(job_id) else None
+        if job is not None and not U._expired(job):
+            live.append(e)
+    return live
+
+
 def render_history(entries: list[dict[str, Any]] | None) -> Any:
     """Recent upload searches started from this browser, newest first."""
     rows = []
     s = U.store()
-    for e in (entries or [])[:HISTORY_LIMIT]:
+    for e in live_history(entries):
         job_id = e.get("id")
-        job = s.get(job_id) if J.valid_job_id(job_id) else None
+        job = s.get(job_id)
         if job is None:
-            continue  # expired and swept
+            continue
         label = " · ".join(x for x in (e.get("filename"), e.get("column")) if x) or job_id
         rows.append(html.Li(className="job-history-row", children=[
             html.A(label, href=f"/?job={job_id}", className="job-history-link"),
@@ -324,17 +340,43 @@ def _signature(snap: dict[str, Any] | None) -> dict[str, Any]:
     return snap
 
 
-def next_state(state: dict[str, Any] | None, url_job: str | None,
-               now: float | None = None) -> tuple[dict[str, Any] | None, bool, bool]:
+SECRETS_KEPT = 10
+
+
+def submitted_state(job: J.Job, hits_stamp: Any, previous: dict[str, Any] | None) -> dict[str, Any]:
+    """job-store for a job this tab just submitted.
+
+    The tab keeps the cancel secret of every job it submitted this session,
+    so following a newer job never takes away the power to cancel an older
+    one, should the reader go back to it from the recent list.
+    """
+    secrets = {**((previous or {}).get("secrets") or {}), job.id: job.cancel_secret}
+    return {"id": job.id, "secret": job.cancel_secret, "origin": "submitted",
+            "hits_stamp": hits_stamp,
+            "secrets": dict(list(secrets.items())[-SECRETS_KEPT:])}
+
+
+def next_state(state: dict[str, Any] | None, url_job: str | None, *,
+               hits_stamp: Any = None, navigated: bool = False,
+               ) -> tuple[dict[str, Any] | None, bool, bool]:
     """One poll: (new job-store state, whether it changed, whether to keep polling).
 
-    The URL wins over the session: opening a link adopts that job, and a job
-    adopted from a link shows its result unconditionally, because opening the
-    link is asking for it.
+    The URL wins over the session: opening a link adopts that job. `hits_stamp`
+    is hits-store's timestamp now; a job adopted from a link records it, so
+    the hand-off gate treats a search run after the adoption exactly as one
+    run after a submission. `navigated` is true on a page load or a URL
+    change: whether this job's result is on screen is then asked afresh,
+    rather than trusted from a flag stored before the page was reloaded.
     """
     state = dict(state or {})
+    secrets = state.get("secrets") or {}
     if url_job and url_job != state.get("id"):
-        state = {"id": url_job, "origin": "link", "loaded": False}
+        state = {"id": url_job, "origin": "link", "hits_stamp": hits_stamp,
+                 "secrets": secrets}
+        if secrets.get(url_job):
+            state["secret"] = secrets[url_job]
+    elif navigated and state.get("id"):
+        state.pop("handoff", None)
     job_id = state.get("id")
     if not J.valid_job_id(job_id):
         return None, False, False
@@ -342,9 +384,13 @@ def next_state(state: dict[str, Any] | None, url_job: str | None,
     changed = _signature(snap) != _signature(state.get("snap")) or "snap" not in state
     if changed or snap.get("status") in J.ACTIVE:
         state["snap"] = snap
-    status = snap.get("status")
-    keep_polling = status in J.ACTIVE
+    keep_polling = snap.get("status") in J.ACTIVE
     return state, changed, keep_polling
+
+
+def _gone(state: dict[str, Any]) -> dict[str, Any]:
+    """The state of a job whose result vanished between the poll and the read."""
+    return {**state, "snap": {"id": state["id"], "status": "missing"}}
 
 
 def register(app) -> None:
@@ -355,22 +401,32 @@ def register(app) -> None:
         Input("job-poll", "n_intervals"),
         Input("url", "search"),
         State("job-store", "data"),
+        State("hits-store", "modified_timestamp"),
     )
-    def poll_job(_n, search, state):
-        """Read the job table and publish what changed. Never touches hits-store."""
-        state_in = state
-        state, changed, keep_polling = next_state(state, job_from_search(search))
+    def poll_job(_n, search, state, hits_stamp):
+        """Read the job table and publish what changed. Never touches hits-store.
+
+        A succeeded job's result is offered to the browser whenever the page
+        has not yet settled whether it is on screen (`handoff` unset); the
+        gate in assets/upload-jobs.js settles it, and offering twice is
+        harmless because the gate is idempotent.
+        """
+        navigated = ctx.triggered_id in (None, "url")
+        state, changed, keep_polling = next_state(
+            state, job_from_search(search), hits_stamp=hits_stamp, navigated=navigated)
         if state is None:
-            return (None if state_in else no_update), True, no_update
+            # Keep the session's cancel secrets even with no job on the card.
+            return no_update, True, no_update
+        if navigated:
+            changed = True  # the hand-off question was reopened; publish that
         result = no_update
         snap = state.get("snap") or {}
-        if snap.get("status") == J.SUCCEEDED and not state.get("loaded") \
-                and state.get("handoff") is None:
+        if snap.get("status") == J.SUCCEEDED and state.get("handoff") is None:
             payload = U.load_result(state["id"])
-            if payload is not None:
-                state["handoff"] = "offered"
+            if payload is None:
+                state, changed = _gone(state), True
+            else:
                 result = {"id": state["id"], "payload": payload}
-                changed = True
         if not changed:
             return no_update, not keep_polling, result
         return state, not keep_polling, result
@@ -386,6 +442,7 @@ def register(app) -> None:
         Input("job-result-store", "data"),
         State("job-store", "data"),
         State("hits-store", "modified_timestamp"),
+        State("hits-store", "data"),
         prevent_initial_call=True,
     )
 
@@ -401,8 +458,8 @@ def register(app) -> None:
             return no_update, no_update
         payload = U.load_result(state["id"])
         if payload is None:
-            return no_update, no_update
-        return payload, {**state, "loaded": True, "handoff": "done"}
+            return no_update, _gone(state)
+        return payload, {**state, "handoff": "done"}
 
     @app.callback(
         Output("search-status", "children", allow_duplicate=True),
@@ -446,24 +503,31 @@ def register(app) -> None:
         Output("url", "search", allow_duplicate=True),
         Input("job-dismiss", "n_clicks"),
         State("url", "search"),
+        State("job-store", "data"),
         prevent_initial_call=True,
     )
-    def dismiss_job(n_clicks, search):
+    def dismiss_job(n_clicks, search, state):
         if not n_clicks:
             return no_update, no_update
-        return None, search_with_job(search, None)
+        # Hide the card but keep this tab's cancel secrets (`submitted_state`).
+        secrets = (state or {}).get("secrets")
+        return ({"secrets": secrets} if secrets else None), search_with_job(search, None)
 
     @app.callback(
         Output("job-history-panel", "children"),
+        Output("job-history", "data", allow_duplicate=True),
         Input("job-history", "data"),
         Input("job-history-panel", "id"),
         Input("job-store", "data"),
+        prevent_initial_call="initial_duplicate",
     )
     def draw_history(entries, _mounted, state):
         # Redrawn when a job changes state too, so its status word is current.
         if ctx.triggered_id == "job-store" and not _status_changed(state):
-            return no_update
-        return render_history(entries)
+            return no_update, no_update
+        live = live_history(entries)
+        pruned = live if len(live) != len(entries or []) else no_update
+        return render_history(live), pruned
 
 
 def _status_changed(state: dict[str, Any] | None) -> bool:
@@ -475,6 +539,6 @@ def remember(history: list[dict[str, Any]] | None, job: J.Job) -> list[dict[str,
     """Prepend a submitted job to this browser's recent list, newest first."""
     entry = {"id": job.id, "filename": job.params.get("filename", ""),
              "column": job.params.get("column", ""), "at": time.time()}
-    rest = [e for e in (history or []) if e.get("id") != job.id]
+    rest = [e for e in live_history(history) if e.get("id") != job.id]
     return [entry, *rest][:HISTORY_LIMIT]
 

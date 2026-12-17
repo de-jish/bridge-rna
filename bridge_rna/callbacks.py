@@ -333,6 +333,18 @@ def _discard_upload(previous: dict[str, Any] | None) -> None:
         pass
 
 
+def _search_stamp() -> float:
+    """When a search ran, so no two searches' payloads are ever equal.
+
+    `dcc.Store` moves `modified_timestamp` only when the data changes by deep
+    equality, and an upload job's hand-off gate reads that timestamp to tell
+    whether the reader searched again after submitting. Rerunning the same
+    search returns the same payload, which used to leave the timestamp still
+    and let a finishing upload overwrite the search the reader had just run.
+    """
+    return time.time()
+
+
 def _staged_upload_path(store: dict[str, Any] | None) -> Path | None:
     """The staged file an upload-store names, if the app staged it.
 
@@ -614,6 +626,7 @@ def register(app) -> None:
                 neighborhood_df, label=_safe_str(q_row.get("sample_name")),
                 mode=mode,
             ),
+            "searched_at": _search_stamp(),
         }
         return payload, status
 
@@ -1025,6 +1038,7 @@ def register(app) -> None:
                 + (" Plus GEO and PubMed enrichment." if enriched else "")
                 + _scoring_note(scoring, scoring)
             )
+            payload["searched_at"] = _search_stamp()
             return payload, build_status_banner(message, kind="good")
 
         # Two cohorts, two independent pooled queries, one network.
@@ -1059,6 +1073,7 @@ def register(app) -> None:
             f"{len(union)} retrieved samples, a Jaccard overlap of "
             f"{overlap:.2f}." + excluded_note
         )
+        payload["searched_at"] = _search_stamp()
         return payload, build_status_banner(message, kind="good")
 
     @app.callback(
@@ -1148,6 +1163,7 @@ def register(app) -> None:
         State("job-history", "data"),
         State("hits-store", "modified_timestamp"),
         State("url", "search"),
+        State("job-store", "data"),
         running=[
             (Output("upload-search-button", "disabled"), True, False),
             (Output("upload-running-indicator", "children"), "Saving the upload...", ""),
@@ -1166,6 +1182,7 @@ def register(app) -> None:
         history: list[dict[str, Any]] | None,
         hits_stamp: int | None,
         search: str | None,
+        followed: dict[str, Any] | None,
     ):
         """Queue the uploaded sample as a job and hand the page its link.
 
@@ -1197,12 +1214,12 @@ def register(app) -> None:
                 scoring=S.resolve(matching),
                 enrich=enable_biopython,
                 entrez_email=_safe_str(entrez_email) or GENERIC_ENTREZ_EMAIL,
+                reuse_from=[e.get("id") for e in (history or []) if isinstance(e, dict)],
             )
         except upload_jobs.SubmitError as exc:
             return (no_update,) * 4 + (build_status_banner(str(exc), kind="error"),)
 
-        state = {"id": job.id, "secret": job.cancel_secret, "origin": "submitted",
-                 "hits_stamp": hits_stamp, "loaded": False}
+        state = upload_job_view.submitted_state(job, hits_stamp, followed)
         return (state, upload_job_view.remember(history, job),
                 upload_job_view.search_with_job(search, job.id), False, None)
 

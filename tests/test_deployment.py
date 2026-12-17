@@ -406,3 +406,36 @@ def test_upload_job_files_are_never_shipped_or_read_back():
     client = SFTP.__new__(SFTP)
     with pytest.raises(ValueError, match='not an authorized application read'):
         client.get('.runtime/jobs/ABC/input.csv')
+
+
+def test_recover_waits_for_a_running_upload_job_too(tmp_path,monkeypatch):
+    """Recovery replaces code as well, so it must not run under a live consumer."""
+    root,stage,_=fixture_stage(tmp_path)
+    monkeypatch.setattr(apply_tool,'JOBS_DRAIN_S',1)
+    child=_hold_consumer_lock(root)
+    restored=[]
+    monkeypatch.setattr(apply_tool,'restore',lambda *a:restored.append(a))
+    (root/'.ship').mkdir(exist_ok=True)
+    (root/'.ship/transaction.json').write_text(json.dumps({'id':'rid','work':'.ship/work-rid','backup':{}}))
+    monkeypatch.setattr(apply_tool,'root_path',lambda:root)
+    monkeypatch.setattr(sys,'argv',['apply.py','recover'])
+    try:
+        with pytest.raises(ValueError,match='upload search was still running'):
+            apply_tool.main()
+    finally:
+        child.kill(); child.wait()
+    assert restored==[]
+
+
+def test_a_shipped_release_keeps_jobs_where_apply_drains_them(tmp_path,monkeypatch):
+    """apply.py's shell need not share Gunicorn's environment, so a shipped
+    release ignores the jobs-directory override and apply's lock is the one
+    the consumer holds."""
+    from bridge_rna import upload_jobs as U
+    monkeypatch.setenv(U.JOBS_DIR_ENV, str(tmp_path/'elsewhere'))
+    monkeypatch.setattr(U,'ROOT',tmp_path)
+    monkeypatch.setattr(U,'DEFAULT_JOBS_DIR',tmp_path/'.runtime'/'jobs')
+    assert U.jobs_root()==tmp_path/'elsewhere'
+    (tmp_path/'ship.json').write_text('{}')
+    assert U.jobs_root()==tmp_path/'.runtime'/'jobs'
+    assert U.jobs_root()/'consumer.lock'==tmp_path/apply_tool.JOBS_LOCK

@@ -188,6 +188,9 @@ def restore(root, transaction):
 # stops anything, so no job ever runs on half-replaced code, and no new
 # consumer can start until the swap is over. Queued jobs wait and are run by
 # the new release, started by the next request that polls one.
+# Always this path on a shipped release: bridge_rna.upload_jobs.jobs_root
+# ignores BRIDGE_RNA_JOBS_DIR whenever ship.json exists, so the lock taken here
+# is the one the consumer holds.
 JOBS_LOCK = '.runtime/jobs/consumer.lock'
 JOBS_DRAIN_S = 900
 
@@ -348,7 +351,14 @@ def main():
     with safe(root,'.ship/apply.lock').open('a') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         if args.command=='recover':
-            restore(root,json.loads(safe(root,'.ship/transaction.json').read_text()))
+            transaction=json.loads(safe(root,'.ship/transaction.json').read_text())
+            # Recovery replaces code too, so it waits for the upload-job
+            # consumer exactly as apply does.
+            jobs_fd=drain_upload_jobs(root,transaction['id'])
+            try:
+                restore(root,transaction)
+            finally:
+                os.close(jobs_fd)
         else:
             try:
                 apply(root,args.stage)

@@ -100,8 +100,16 @@ class Cancelled(Exception):
 
 
 def jobs_root() -> Path:
-    """The jobs directory. A relative override is read from the repository root,
-    the same rule `deploy/apply.py` uses to find the consumer lock."""
+    """The jobs directory.
+
+    A shipped release (one with `ship.json`, as `wsgi.py` detects it) always
+    uses `.runtime/jobs` and ignores the override: that is the one place
+    `deploy/apply.py` takes the consumer lock before replacing code, and the
+    shell that runs apply need not share Gunicorn's environment. The override
+    is for tests and development. A relative one is read from the repo root.
+    """
+    if (ROOT / "ship.json").is_file():
+        return DEFAULT_JOBS_DIR
     p = Path(os.environ.get(JOBS_DIR_ENV) or DEFAULT_JOBS_DIR)
     return p if p.is_absolute() else ROOT / p
 

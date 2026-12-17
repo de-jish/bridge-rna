@@ -612,13 +612,16 @@ def test_embed_and_search_queues_a_job_and_puts_its_link_in_the_url(app, monkeyp
     submit = _callback_for(app, "upload-search-button")
     state, history, search, poll_disabled, status = submit(
         1, {"path": staged, "filename": "counts.csv", "columns": ["Sample A"]},
-        "Sample A", 7, None, "", ["on"], None, None, 12345, "?q=OSD-1|x")
+        "Sample A", 7, None, "", ["on"], None, None, 12345, "?q=OSD-1|x",
+        {"id": "B" * 22, "secrets": {"B" * 22: "older"}})
 
     assert str(seen["path"]) == str(Path(staged).resolve())
     assert seen["column"] == "Sample A" and seen["topk"] == 7 and seen["enrich"] is True
     assert seen["entrez_email"] == retrieval_callbacks.GENERIC_ENTREZ_EMAIL
     assert state == {"id": "J" * 22, "secret": "secret", "origin": "submitted",
-                     "hits_stamp": 12345, "loaded": False}
+                     "hits_stamp": 12345,
+                     # The older job's secret survives, so it can still be cancelled.
+                     "secrets": {"B" * 22: "older", "J" * 22: "secret"}}
     assert history[0]["id"] == "J" * 22
     assert "job=" + "J" * 22 in search and "q=OSD-1" in search
     assert poll_disabled is False and status is None
@@ -635,7 +638,7 @@ def test_embed_and_search_refuses_a_path_it_did_not_stage(app, monkeypatch, tmp_
     submit = _callback_for(app, "upload-search-button")
     *_ignored, status = submit(
         1, {"path": str(elsewhere), "filename": "x.csv", "columns": ["S"]},
-        "S", 5, None, "", [], None, None, -1, "")
+        "S", 5, None, "", [], None, None, -1, "", None)
     assert called == []
     assert "Upload a counts file first" in str(status)
 
@@ -663,7 +666,7 @@ def test_a_file_staged_by_one_worker_is_searched_by_the_other(app, monkeypatch, 
     monkeypatch.setattr(upload_jobs, "submit", lambda path, **k: seen.append(path) or _Job())
     submit = _callback_for(app, "upload-search-button")
     submit(1, {"path": str(staged), "filename": "x.csv", "columns": ["S"]},
-           "S", 5, None, "", [], None, None, -1, "")
+           "S", 5, None, "", [], None, None, -1, "", None)
     assert seen and Path(seen[0]) == staged.resolve()
     staged.unlink()
 
