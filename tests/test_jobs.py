@@ -211,3 +211,83 @@ def test_recent_durations_are_measured_from_succeeded_jobs_only(store):
         store.finish(job.id, status)
     assert len(store.recent_durations("upload")) == 2
     assert all(d >= 0 for d in store.recent_durations("upload"))
+
+
+# --- a final job keeps only what a success keeps -----------------------------
+
+
+def _with_files(store, job, names=("input.csv", "embed.err", "vector.npy", "result.json")):
+    d = store.job_dir(job.id)
+    for n in names:
+        (d / n).write_text("x")
+    return d
+
+
+def test_a_job_that_fails_after_two_lost_consumers_keeps_nothing(store):
+    job = _enqueue(store)
+    d = _with_files(store, job)
+    for _ in range(J.MAX_ATTEMPTS):
+        store.claim_next("upload")
+        store.reclaim_orphans("upload")
+    assert store.get(job.id).status == J.FAILED
+    assert list(d.iterdir()) == []
+
+
+def test_a_retry_starts_its_stage_history_over(store):
+    job = _enqueue(store)
+    store.claim_next("upload")
+    store.set_stage(job.id, "genes")
+    store.reclaim_orphans("upload")
+    store.claim_next("upload")
+    again = store.get(job.id)
+    assert again.stages == [] and again.stage == ""
+    store.set_stage(job.id, "genes")
+    again = store.get(job.id)
+    assert again.stage == "genes" and [k for k, _ in again.stages] == ["genes"]
+
+
+def test_success_keeps_only_the_result_and_the_vector(store):
+    job = _enqueue(store)
+    store.claim_next("upload")
+    d = _with_files(store, job)
+    assert store.finish(job.id, J.SUCCEEDED)
+    assert sorted(f.name for f in d.iterdir()) == sorted(J.KEPT_ON_SUCCESS)
+
+
+def test_success_is_refused_once_a_cancel_was_accepted(store):
+    job = _enqueue(store)
+    store.claim_next("upload")
+    assert store.request_cancel(job.id, job.cancel_secret)
+    assert not store.finish(job.id, J.SUCCEEDED)
+    assert store.finish(job.id, J.CANCELLED)
+
+
+def test_scrub_finished_catches_what_a_crash_left(store):
+    job = _enqueue(store)
+    store.claim_next("upload")
+    store.finish(job.id, J.CANCELLED)
+    d = _with_files(store, job)     # as if a dying consumer wrote after the fact
+    store.scrub_finished("upload")
+    assert list(d.iterdir()) == []
+
+
+def test_concurrent_first_use_of_a_store_never_fails(tmp_path):
+    """Several workers opening a fresh store at once, while WAL sidecars come
+    and go, must all succeed."""
+    root = tmp_path / "jobs"
+    errors, barrier = [], threading.Barrier(12)
+
+    def open_and_use():
+        barrier.wait()
+        try:
+            s = J.JobStore(root)
+            _enqueue(s)
+        except Exception as exc:  # noqa: BLE001
+            errors.append(exc)
+
+    threads = [threading.Thread(target=open_and_use) for _ in range(12)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert errors == []

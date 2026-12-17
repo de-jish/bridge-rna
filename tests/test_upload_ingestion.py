@@ -129,7 +129,7 @@ def test_uploaded_retrieval_errors_cleanly_on_a_missing_file(monkeypatch):
     """A missing counts file surfaces as a clean RetrievalError, not a traceback."""
     fake = {k: REPO / "nope"
             for k in ("checkpoint", "orthologs", "canonical_genes", "mouse_exon_lengths")}
-    monkeypatch.setattr(retrieval, "preflight_retrieval_requirements", lambda: ([], fake))
+    monkeypatch.setattr(retrieval, "preflight_retrieval_requirements", lambda **_: ([], fake))
     with pytest.raises(RetrievalError):
         retrieval.embed_uploaded_counts(REPO / "does_not_exist.csv", "s")
 
@@ -431,7 +431,7 @@ def test_an_unexpected_embed_failure_never_shows_a_traceback_line(monkeypatch, t
     """Only the script's own ABORT reasons are shown; anything else reads as a plain failure."""
     counts = tmp_path / "counts.csv"
     counts.write_text("gene,S1\nENSMUSG00000000001,5\n")
-    monkeypatch.setattr(retrieval, "preflight_retrieval_requirements", lambda: (
+    monkeypatch.setattr(retrieval, "preflight_retrieval_requirements", lambda **_: (
         [], {k: tmp_path for k in ("checkpoint", "orthologs", "canonical_genes",
                                    "mouse_exon_lengths")}))
     trace = ("Traceback (most recent call last):\n  File \"x.py\", line 1\n"

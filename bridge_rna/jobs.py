@@ -65,6 +65,16 @@ LOST_TWICE = ("The server stopped while this search was running, twice. "
 
 CONSUMER_LOCK = "consumer.lock"
 
+#: The only files a job keeps once it is over, and only if it succeeded: the
+#: result its link reopens and the vector a re-run of the same file reuses.
+#: Everything else in a job's directory - above all the uploaded counts - is
+#: deleted the moment the job is final, whichever way it ended.
+KEPT_ON_SUCCESS = ("result.json", "vector.npy")
+
+
+class QueueFull(Exception):
+    """`enqueue` refused: as many jobs of the kind are active as are allowed."""
+
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS jobs (
     id               TEXT PRIMARY KEY,
@@ -154,9 +164,10 @@ class JobStore:
         with self._connect() as con:
             con.executescript(_SCHEMA)
         for suffix in ("", "-wal", "-shm"):
-            p = Path(str(self.db_path) + suffix)
-            if p.exists():
-                os.chmod(p, 0o600)
+            # A sibling process closing the last connection can remove a
+            # sidecar between any check and the chmod, so just try it.
+            with contextlib.suppress(FileNotFoundError):
+                os.chmod(str(self.db_path) + suffix, 0o600)
         self._ensured = True
 
     @contextlib.contextmanager
@@ -212,8 +223,17 @@ class JobStore:
             except FileExistsError:  # 2**-128; looped rather than assumed
                 continue
 
-    def enqueue(self, job_id: str, kind: str, params: dict[str, Any]) -> Job:
+    def enqueue(self, job_id: str, kind: str, params: dict[str, Any],
+                max_active: int | None = None) -> Job:
+        """Queue a job. With `max_active`, refuse (QueueFull) inside the same
+        transaction that inserts, so two workers cannot both take the last slot.
+        """
         with self._transaction() as con:
+            if max_active is not None:
+                (n,) = con.execute("SELECT COUNT(*) FROM jobs WHERE kind=? AND status IN (?,?)",
+                                   (kind, *ACTIVE)).fetchone()
+                if n >= max_active:
+                    raise QueueFull(n)
             con.execute(
                 "INSERT INTO jobs (id, kind, status, params, cancel_secret, created_at) "
                 "VALUES (?,?,?,?,?,?)",
@@ -328,13 +348,19 @@ class JobStore:
             rows = con.execute("SELECT id, attempts FROM jobs WHERE kind=? AND status=?",
                                (kind, RUNNING)).fetchall()
             now = time.time()
+            failed = []
             for r in rows:
                 if r["attempts"] >= MAX_ATTEMPTS:
                     con.execute("UPDATE jobs SET status=?, stage='', finished_at=?, error=? "
                                 "WHERE id=?", (FAILED, now, LOST_TWICE, r["id"]))
+                    failed.append(r["id"])
                 else:
-                    con.execute("UPDATE jobs SET status=?, stage='' WHERE id=?",
+                    # The retry starts its stage history over: the lost
+                    # attempt's stages would otherwise read as finished.
+                    con.execute("UPDATE jobs SET status=?, stage='', stages='[]' WHERE id=?",
                                 (QUEUED, r["id"]))
+        for job_id in failed:
+            self.scrub(job_id)
         return [r["id"] for r in rows]
 
     def claim_next(self, kind: str) -> Job | None:
@@ -350,26 +376,27 @@ class JobStore:
                     "ORDER BY created_at, id LIMIT 1", (kind, QUEUED)).fetchone()
                 if row is None:
                     return None
-                now = time.time()
-                if row["cancel_requested"]:
+                job_id, cancelled, now = row["id"], bool(row["cancel_requested"]), time.time()
+                if cancelled:
                     con.execute("UPDATE jobs SET status=?, finished_at=? WHERE id=?",
-                                (CANCELLED, now, row["id"]))
-                    continue
-                con.execute(
-                    "UPDATE jobs SET status=?, started_at=COALESCE(started_at, ?), "
-                    "attempts=attempts+1 WHERE id=?", (RUNNING, now, row["id"]))
-                job_id = row["id"]
+                                (CANCELLED, now, job_id))
+                else:
+                    con.execute(
+                        "UPDATE jobs SET status=?, started_at=COALESCE(started_at, ?), "
+                        "attempts=attempts+1 WHERE id=?", (RUNNING, now, job_id))
+            if cancelled:
+                self.scrub(job_id)  # outside the transaction: no file work inside one
+                continue
             return self.get(job_id)
 
     def set_stage(self, job_id: str, stage: str) -> None:
         """Enter a stage. Stages are appended, so each one's duration is recoverable."""
         with self._transaction() as con:
-            row = con.execute("SELECT stages, status FROM jobs WHERE id=?", (job_id,)).fetchone()
-            if row is None or row["status"] != RUNNING:
+            row = con.execute("SELECT stage, stages, status FROM jobs WHERE id=?",
+                              (job_id,)).fetchone()
+            if row is None or row["status"] != RUNNING or row["stage"] == stage:
                 return
             stages = json.loads(row["stages"] or "[]")
-            if stages and stages[-1][0] == stage:
-                return
             stages.append([stage, time.time()])
             con.execute("UPDATE jobs SET stage=?, stages=? WHERE id=?",
                         (stage, json.dumps(stages), job_id))
@@ -384,16 +411,23 @@ class JobStore:
 
         Returns False when the job was already final, so a stale writer (a
         consumer that outlived a reclaim) can never overwrite a newer outcome.
+        Success is also refused once a cancel was requested: a cancel the
+        submitter was told was accepted must never end in a shareable result.
+        Every final state but success leaves nothing behind (`scrub`).
         """
         if status not in FINAL:
             raise ValueError(f"not a final status: {status}")
+        guard = " AND cancel_requested=0" if status == SUCCEEDED else ""
         with self._transaction() as con:
             cur = con.execute(
                 "UPDATE jobs SET status=?, stage='', finished_at=?, summary=?, error=?, "
-                "error_detail=? WHERE id=? AND status IN (?,?)",
+                "error_detail=? WHERE id=? AND status IN (?,?)" + guard,
                 (status, time.time(), summary, error, error_detail[-20000:], job_id, *ACTIVE),
             )
-            return cur.rowcount == 1
+            done = cur.rowcount == 1
+        if done:
+            self.scrub(job_id)
+        return done
 
     # --- the app's side ----------------------------------------------------
 
@@ -409,11 +443,50 @@ class JobStore:
             # a running one is stopped by the consumer, which checks the flag.
             cur = con.execute("UPDATE jobs SET status=?, finished_at=? WHERE id=? AND status=?",
                               (CANCELLED, time.time(), job_id, QUEUED))
-            if cur.rowcount == 1:
-                return True
-            cur = con.execute("UPDATE jobs SET cancel_requested=1 WHERE id=? AND status=?",
-                              (job_id, RUNNING))
-            return cur.rowcount == 1
+            ended_now = cur.rowcount == 1
+            if not ended_now:
+                cur = con.execute("UPDATE jobs SET cancel_requested=1 WHERE id=? AND status=?",
+                                  (job_id, RUNNING))
+                if cur.rowcount != 1:
+                    return False
+        if ended_now:
+            self.scrub(job_id)
+        return True
+
+    def scrub(self, job_id: str) -> None:
+        """Delete what a final job must not keep. A no-op for an active job.
+
+        A succeeded job keeps `KEPT_ON_SUCCESS`; any other ending keeps
+        nothing, so a cancelled or failed job's card can truthfully say that
+        nothing was saved.
+        """
+        job = self.get(job_id)
+        if job is None or not job.final:
+            return
+        keep = KEPT_ON_SUCCESS if job.status == SUCCEEDED else ()
+        d = self.job_dir(job_id)
+        try:
+            entries = list(d.iterdir())
+        except OSError:
+            return
+        for f in entries:
+            if f.name in keep:
+                continue
+            if f.is_dir() and not f.is_symlink():
+                shutil.rmtree(f, ignore_errors=True)
+            else:
+                with contextlib.suppress(OSError):
+                    f.unlink()
+
+    def scrub_finished(self, kind: str) -> list[str]:
+        """Scrub every final job of a kind: the catch-all after any crash."""
+        self._ensure()
+        with self._connect() as con:
+            ids = [r["id"] for r in con.execute(
+                "SELECT id FROM jobs WHERE kind=? AND status IN (?,?,?)", (kind, *FINAL))]
+        for job_id in ids:
+            self.scrub(job_id)
+        return ids
 
     def update_params(self, job_id: str, changes: dict[str, Any]) -> None:
         with self._transaction() as con:

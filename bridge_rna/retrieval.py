@@ -770,7 +770,7 @@ def upload_embed_command(
     checkpoint and reference files. Raises RetrievalError when a model
     prerequisite is missing or the counts file is gone.
     """
-    missing, resolved = preflight_retrieval_requirements()
+    missing, resolved = preflight_retrieval_requirements(inspect_checkpoint=False)
     needed = ("checkpoint", "orthologs", "canonical_genes", "mouse_exon_lengths")
     unresolved = [k for k in needed if resolved.get(k) is None]
     if unresolved:

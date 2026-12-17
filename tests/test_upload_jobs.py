@@ -186,18 +186,35 @@ def test_the_saved_payload_matches_what_the_synchronous_search_built(jobs_dir):
 
 def test_the_same_file_and_column_reuse_the_saved_vector(jobs_dir, staged, monkeypatch):
     fake = FakeRun(monkeypatch)
-    _submit(staged, topk=4)
+    first = _submit(staged, topk=4)
     assert _run_next().status == J.SUCCEEDED
-    _submit(staged, topk=6, scoring="cosine")
+    _submit(staged, topk=6, scoring="cosine", reuse_from=[first.id])
     again = _run_next()
     assert again.status == J.SUCCEEDED
     assert fake.embeds == 1
     assert [k for k, _ in again.stages] == ["reuse", "rank", "save"]
     assert fake.ranked_with[1] == 6
+    # The status line names what ran: a saved embedding, not a live one.
+    assert "saved by an earlier search" in again.summary
+    assert "live" not in again.summary
 
     # Another column of the same file is a different sample: embedded afresh.
-    _submit(staged, column="S2")
+    _submit(staged, column="S2", reuse_from=[first.id])
     assert [k for k, _ in _run_next().stages][0] == "genes"
+    assert fake.embeds == 2
+
+
+def test_a_strangers_vector_is_never_reused(jobs_dir, staged, monkeypatch):
+    """The stage list would otherwise tell anyone holding the same file that
+    someone on this server had searched it."""
+    fake = FakeRun(monkeypatch)
+    _submit(staged)
+    _run_next()
+    mine = _submit(staged)            # this browser's list holds nothing yet
+    _run_next()
+    assert fake.embeds == 2
+    _submit(staged, reuse_from=[mine.id])
+    _run_next()
     assert fake.embeds == 2
 
 
@@ -391,6 +408,124 @@ def test_snapshot_says_what_the_card_shows(jobs_dir, staged, monkeypatch):
     assert U.typical_seconds() is not None  # four successes now
 
 
+def test_a_finished_job_past_its_retention_is_gone_even_if_no_sweep_ran(
+        jobs_dir, staged, monkeypatch):
+    FakeRun(monkeypatch)
+    job = _submit(staged)
+    _run_next()
+    assert U.load_result(job.id) is not None
+    later = U.store().get(job.id).finished_at + U.RETENTION_S + 1
+    monkeypatch.setattr(U.time, "time", lambda: later)
+    monkeypatch.setattr(J.time, "time", lambda: later)
+    assert U.load_result(job.id) is None
+    assert U.snapshot(job.id)["status"] == "missing"
+    # ... and the snapshot that noticed it swept the files too.
+    assert U.store().get(job.id) is None
+    assert not U.store().job_dir(job.id).exists()
+
+
+def test_a_cancel_after_the_last_check_still_wins_over_the_result(jobs_dir, staged, monkeypatch):
+    """Cancel accepted while the result is being written: no shareable result."""
+    FakeRun(monkeypatch)
+    job = _submit(staged)
+    real_write = U._write_json_atomic
+
+    def write_then_cancel(path, value):
+        real_write(path, value)
+        assert U.store().request_cancel(job.id, job.cancel_secret)
+
+    monkeypatch.setattr(U, "_write_json_atomic", write_then_cancel)
+    done = _run_next()
+    assert done.status == J.CANCELLED
+    assert sorted(f.name for f in U.store().job_dir(job.id).iterdir()) == []
+    assert U.load_result(job.id) is None
+
+
+@pytest.mark.parametrize("stage", ["rank", "save"])
+def test_a_cancel_in_any_later_stage_leaves_nothing_behind(jobs_dir, staged, monkeypatch, stage):
+    FakeRun(monkeypatch)
+    job = _submit(staged)
+    real_set = U.J.JobStore.set_stage
+
+    def set_then_cancel(self, job_id, name):
+        real_set(self, job_id, name)
+        if name == stage:
+            self.request_cancel(job.id, job.cancel_secret)
+
+    monkeypatch.setattr(U.J.JobStore, "set_stage", set_then_cancel)
+    assert _run_next().status == J.CANCELLED
+    left = sorted(f.name for f in U.store().job_dir(job.id).iterdir())
+    assert left == [], f"a cancelled job kept {left}; its card says nothing was saved"
+
+
+def test_a_cancelled_queued_job_has_its_counts_deleted_at_once(jobs_dir, staged):
+    job = _submit(staged)
+    d = U.store().job_dir(job.id)
+    assert (d / job.params["input_name"]).exists()
+    assert U.store().request_cancel(job.id, job.cancel_secret)
+    assert list(d.iterdir()) == []
+
+
+def test_enrichment_stops_at_its_time_limit_and_the_summary_says_so(jobs_dir, staged, monkeypatch):
+    FakeRun(monkeypatch)
+    import bridge_rna.geo as geo
+
+    asked = []
+
+    def slow_enrich(hits, email, *, should_stop=None):
+        for _ in range(len(hits)):
+            if should_stop():
+                break
+            asked.append(1)
+            clock[0] += 400  # each match takes "400 s"
+        return hits
+
+    clock = [0.0]
+    monkeypatch.setattr(geo, "_enrich_hits_from_ncbi_eutils", slow_enrich)
+    monkeypatch.setattr(U.time, "monotonic", lambda: clock[0])
+    _submit(staged, enrich=True)
+    done = _run_next()
+    assert done.status == J.SUCCEEDED, done.error_detail
+    assert len(asked) == 2, "the limit (600 s) is checked between matches"
+    assert "stopped after 10 minutes" in done.summary
+
+
+def test_a_full_queue_with_a_dead_consumer_starts_one_before_refusing(jobs_dir, staged, monkeypatch):
+    monkeypatch.setattr(U, "MAX_ACTIVE", 1)
+    _submit(staged)
+    started = []
+    monkeypatch.setattr(U, "ensure_consumer", lambda: started.append(True))
+    with pytest.raises(U.SubmitError, match="already waiting"):
+        _submit(staged)
+    assert started, "a full queue nobody is working on must still get a consumer"
+
+
+def test_the_capacity_check_holds_under_concurrent_submissions(jobs_dir, staged, monkeypatch):
+    import threading
+
+    monkeypatch.setattr(U, "MAX_ACTIVE", 3)
+    # Every thread passes the early check before any enqueues.
+    monkeypatch.setattr(J.JobStore, "count_active", lambda self, kind: 0)
+    results, barrier = [], threading.Barrier(8)
+
+    def one():
+        barrier.wait()
+        try:
+            results.append(_submit(staged).id)
+        except U.SubmitError:
+            results.append(None)
+
+    threads = [threading.Thread(target=one) for _ in range(8)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert sum(r is not None for r in results) == 3
+    # A refused submission leaves no directory holding its copied counts.
+    dirs = [d for d in jobs_dir.iterdir() if d.is_dir()]
+    assert len(dirs) == 3
+
+
 def test_a_poll_starts_a_consumer_for_a_job_nobody_is_working_on(jobs_dir, staged, monkeypatch):
     started = []
     monkeypatch.setattr(U, "ensure_consumer", lambda: started.append(True))
@@ -449,3 +584,45 @@ def test_a_slow_stage_is_cancelled_while_it_runs():
     assert U._cancellable(lambda x: x * 2, lambda: False, 21) == 42
     with pytest.raises(ZeroDivisionError):
         U._cancellable(lambda: 1 / 0, lambda: False)
+
+
+# --- the real launcher and fingerprint, not their fakes ----------------------
+
+
+def test_a_consumer_that_cannot_start_never_fails_the_request_and_is_not_relaunched_at_once(
+        tmp_path, monkeypatch, staged):
+    """`ensure_consumer` is real here. A launcher that cannot even start is
+    logged, the submission still returns its job, and the next poll inside
+    the backoff window does not try again."""
+    monkeypatch.setenv(U.JOBS_DIR_ENV, str(tmp_path / "jobs"))
+    monkeypatch.setattr(U, "embedder_fingerprint", lambda: "fp")
+    launches = []
+
+    def refuse(*a, **k):
+        launches.append(a)
+        raise OSError("fork failed")
+
+    monkeypatch.setattr(U.subprocess, "Popen", refuse)
+    job = _submit(staged)
+    assert job.status == J.QUEUED
+    assert len(launches) == 1
+    U.snapshot(job.id)
+    assert len(launches) == 1, "relaunched inside the backoff window"
+
+
+def test_the_fingerprint_does_not_import_torch():
+    """The consumer must not load torch or the checkpoint to decide a stage."""
+    code = textwrap.dedent("""
+        import sys
+        from bridge_rna import upload_jobs as U
+        U.embedder_fingerprint()
+        assert "torch" not in sys.modules, "torch was imported"
+        print("ok")
+    """)
+    import os
+    import subprocess as sp
+    import tempfile
+    env = {**os.environ, U.JOBS_DIR_ENV: tempfile.mkdtemp()}
+    out = sp.run([sys.executable, "-c", code], cwd=REPO, env=env,
+                 capture_output=True, text=True, timeout=120)
+    assert out.returncode == 0 and "ok" in out.stdout, out.stderr[-2000:]

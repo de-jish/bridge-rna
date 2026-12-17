@@ -18,6 +18,11 @@ from .neighborhoods import evidence_unavailable_reason, marker_payload, unavaila
 from .retrieval import COHORT_MODE, UPLOAD_MODE, _archs4_sample_count
 from .util import _format_count, _safe_str
 
+#: A banner phrase key, not a retrieval mode: the payload's `mode` stays
+#: UPLOAD_MODE, because everything downstream reads an uploaded result the
+#: same way whether its vector was computed now or reused.
+UPLOAD_REUSED = "uploaded-reused"
+
 
 @lru_cache(maxsize=1)
 def _archs4_count() -> int:
@@ -50,6 +55,11 @@ def _retrieval_phrase(mode: str) -> str:
         "demo": "by embedding the counts matrix from scratch",
         UPLOAD_MODE: "by embedding the uploaded counts matrix live, scored against "
                      f"all {_format_count(_archs4_count())} ARCHS4 samples",
+        # An upload job whose file and column were embedded by an earlier job
+        # from this browser: same vector, so it is named, not re-described.
+        UPLOAD_REUSED: "from this file's embedding, saved by an earlier search of "
+                       f"the same file, scored against all "
+                       f"{_format_count(_archs4_count())} ARCHS4 samples",
         COHORT_MODE: "from the pooled mean of the cohort's precomputed "
                      "embeddings, scored against all "
                      f"{_format_count(_archs4_count())} ARCHS4 samples",

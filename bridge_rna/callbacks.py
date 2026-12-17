@@ -220,11 +220,45 @@ def _upload_dir() -> Path:
 STAGED_UPLOAD_TTL_S = 6 * 3600
 
 
+def _staging_dirs() -> list[Path]:
+    """Every live staging directory: this process's and its sibling workers'."""
+    _upload_dir()
+    root = Path(tempfile.gettempdir())
+    return [d for d in root.glob(f"{_UPLOAD_DIR_PREFIX}*")
+            if d.is_dir() and not d.is_symlink()
+            and re.match(rf"{_UPLOAD_DIR_PREFIX}\d+_", d.name)]
+
+
+def _is_staged_upload(path: str) -> Path | None:
+    """`path` resolved, if it names a file some worker of this app staged.
+
+    Gunicorn runs two workers, and the upload and the search that uses it can
+    land on different ones, so this accepts a file in *any* app staging
+    directory - but only a regular `upload_*` file directly inside one, under
+    the shared temp root. Anything else would let a crafted store reach an
+    arbitrary server file.
+    """
+    if not path:
+        return None
+    try:
+        given = Path(path)
+        if given.is_symlink():
+            return None
+        p = given.resolve()
+        root = Path(tempfile.gettempdir()).resolve()
+    except OSError:
+        return None
+    if (p.is_file() and p.name.startswith("upload_") and p.parent.parent == root
+            and re.match(rf"{_UPLOAD_DIR_PREFIX}\d+_", p.parent.name)):
+        return p
+    return None
+
+
 def _reap_stale_uploads(now: float | None = None) -> list[Path]:
-    """Remove this process's staged uploads unused for `STAGED_UPLOAD_TTL_S`."""
+    """Remove staged uploads, any worker's, unused for `STAGED_UPLOAD_TTL_S`."""
     cutoff = (time.time() if now is None else now) - STAGED_UPLOAD_TTL_S
     reaped = []
-    for f in _upload_dir().glob("upload_*"):
+    for f in (f for d in _staging_dirs() for f in d.glob("upload_*")):
         try:
             if f.is_file() and f.stat().st_mtime < cutoff:
                 f.unlink()
@@ -286,36 +320,27 @@ def _upload_columns(path: str | Path, sep: str) -> list[str]:
 def _discard_upload(previous: dict[str, Any] | None) -> None:
     """Remove the file a previous upload in this session staged, if any.
 
-    Confined to `_upload_dir()` so a malformed or stale store cannot point this
-    at anything the app did not itself write.
+    Confined by `_is_staged_upload`, so a malformed or stale store cannot point
+    this at anything the app did not itself write; the file may have been
+    staged by the other worker.
     """
-    path = _safe_str((previous or {}).get("path"))
-    if not path:
+    p = _is_staged_upload(_safe_str((previous or {}).get("path")))
+    if p is None:
         return
     try:
-        p = Path(path).resolve()
-        if p.is_file() and p.parent == _upload_dir().resolve():
-            p.unlink()
+        p.unlink()
     except OSError:
         pass
 
 
 def _staged_upload_path(store: dict[str, Any] | None) -> Path | None:
-    """The staged file an upload-store names, if it is one this process wrote.
+    """The staged file an upload-store names, if the app staged it.
 
-    upload-store lives in the browser, so its path is the browser's claim. Only
-    a file directly inside `_upload_dir()` is accepted, the same confinement as
-    `_discard_upload`; anything else would let a crafted store submit an
-    arbitrary server file as counts.
+    upload-store lives in the browser, so its path is the browser's claim;
+    `_is_staged_upload` decides whether to believe it.
     """
-    path = _safe_str((store or {}).get("path"))
-    if not path:
-        return None
-    try:
-        p = Path(path).resolve()
-    except OSError:
-        return None
-    if not (p.is_file() and p.parent == _upload_dir().resolve()):
+    p = _is_staged_upload(_safe_str((store or {}).get("path")))
+    if p is None:
         return None
     try:
         os.utime(p)  # in use: restart its clock (see STAGED_UPLOAD_TTL_S)

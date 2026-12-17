@@ -62,6 +62,15 @@ MIN_FREE_BYTES = 2 * 1024**3
 # The same ceiling the synchronous path gave the embed subprocess.
 EMBED_TIMEOUT_S = 600
 
+# GEO and PubMed enrichment makes several NCBI round trips per match, so at
+# k=1,000 with NCBI slow it could hold the only consumer for hours. Past this
+# the job stops asking, keeps what it has, and says so in its summary.
+ENRICH_LIMIT_S = 600
+
+# A consumer that fails to start would otherwise be relaunched by every poll
+# of every tab; one attempt per this many seconds is enough.
+LAUNCH_BACKOFF_S = 15.0
+
 # Typical duration is shown only once it rests on this many real runs.
 TYPICAL_MIN_RUNS = 3
 
@@ -91,7 +100,10 @@ class Cancelled(Exception):
 
 
 def jobs_root() -> Path:
-    return Path(os.environ.get(JOBS_DIR_ENV) or DEFAULT_JOBS_DIR)
+    """The jobs directory. A relative override is read from the repository root,
+    the same rule `deploy/apply.py` uses to find the consumer lock."""
+    p = Path(os.environ.get(JOBS_DIR_ENV) or DEFAULT_JOBS_DIR)
+    return p if p.is_absolute() else ROOT / p
 
 
 @lru_cache(maxsize=8)
@@ -122,20 +134,26 @@ def _copy_private(src: Path, dest: Path) -> tuple[str, int]:
 
 
 def submit(staged_path: str | Path, *, filename: str, column: str, topk: int,
-           scoring: str, enrich: bool, entrez_email: str) -> J.Job:
+           scoring: str, enrich: bool, entrez_email: str,
+           reuse_from: list[str] | tuple[str, ...] = ()) -> J.Job:
     """Queue an uploaded file for embedding and ranking; never blocks on either.
 
     The staged file is copied, not moved: the session keeps its own copy so
     the same upload can be searched again with another k or scoring. The job
     is enqueued only after its input is fully written, so a consumer can never
     claim a half-copied file.
+
+    `reuse_from` is the job ids this browser submitted before (its recent
+    list). A saved vector is reused only from one of those, so a stranger
+    cannot learn from the stage list whether someone else searched a file.
     """
     s = store()
     s.sweep(RETENTION_S)
+    # Before the capacity check: if the queue is full because its consumer
+    # died, refusing without starting one would leave it full for good.
+    ensure_consumer()
     if s.count_active(KIND) >= MAX_ACTIVE:
-        raise SubmitError(
-            f"{MAX_ACTIVE} uploaded searches are already waiting on this server. "
-            "Try again in a few minutes.")
+        raise SubmitError(_QUEUE_FULL)
     src = Path(staged_path)
     try:
         need = src.stat().st_size * 2 + MIN_FREE_BYTES
@@ -166,40 +184,71 @@ def submit(staged_path: str | Path, *, filename: str, column: str, topk: int,
         "input_name": input_name,
         "input_sha256": sha,
         "input_bytes": size,
+        "reuse_from": [j for j in reuse_from if J.valid_job_id(j)][:20],
     }
-    job = s.enqueue(job_id, KIND, params)
+    try:
+        # The count is checked again inside the insert's transaction: two
+        # workers that both passed the check above cannot both take the slot.
+        job = s.enqueue(job_id, KIND, params, max_active=MAX_ACTIVE)
+    except J.QueueFull:
+        shutil.rmtree(d, ignore_errors=True)
+        raise SubmitError(_QUEUE_FULL) from None
     ensure_consumer()
     return job
 
 
-def ensure_consumer() -> None:
-    """Start a consumer unless one is already working the queue.
+_QUEUE_FULL = (f"{MAX_ACTIVE} uploaded searches are already waiting on this server. "
+               "Try again in a few minutes.")
+
+
+def ensure_consumer() -> bool:
+    """Start a consumer unless one is already working the queue. Never raises.
 
     Two callers racing here may both start one; the second fails to take the
     lock and exits at once, so the race costs a process start, not a
-    duplicated job.
+    duplicated job. A failure to start is logged and retried by a later poll,
+    at most once per `LAUNCH_BACKOFF_S`, and never fails the request that
+    asked: a job already in the table must still reach its submitter.
+    Returns whether a consumer was started.
     """
     s = store()
-    # Any active job, not only a queued one: a job a dead consumer left
-    # `running` needs a new consumer to reclaim it.
-    if s.consumer_alive() or not s.count_active(KIND):
-        return
-    log_path = s.root / "consumer.log"
-    if log_path.exists() and log_path.stat().st_size > 5 * 1024**2:
-        log_path.unlink()
-    log_fd = os.open(log_path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
     try:
-        env = {**os.environ, JOBS_DIR_ENV: str(s.root)}
-        launcher = subprocess.Popen(
-            [sys.executable, "-m", "bridge_rna.upload_jobs", "consume"],
-            cwd=str(ROOT), env=env, stdin=subprocess.DEVNULL, stdout=log_fd,
-            stderr=subprocess.STDOUT, close_fds=True, start_new_session=True,
-        )
-    finally:
-        os.close(log_fd)
-    # The launcher forks the real consumer and exits immediately; waiting on
-    # it here is what keeps it from lingering as this worker's zombie.
-    launcher.wait(timeout=30)
+        # Any active job, not only a queued one: a job a dead consumer left
+        # `running` needs a new consumer to reclaim it.
+        if s.consumer_alive() or not s.count_active(KIND):
+            return False
+        stamp = s.root / "consumer.launched"
+        try:
+            if time.time() - stamp.stat().st_mtime < LAUNCH_BACKOFF_S:
+                return False
+        except FileNotFoundError:
+            pass
+        stamp.touch(mode=0o600)
+        os.utime(stamp)
+        log_path = s.root / "consumer.log"
+        if log_path.exists() and log_path.stat().st_size > 5 * 1024**2:
+            log_path.unlink()
+        log_fd = os.open(log_path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+        try:
+            env = {**os.environ, JOBS_DIR_ENV: str(s.root)}
+            launcher = subprocess.Popen(
+                [sys.executable, "-m", "bridge_rna.upload_jobs", "consume"],
+                cwd=str(ROOT), env=env, stdin=subprocess.DEVNULL, stdout=log_fd,
+                stderr=subprocess.STDOUT, close_fds=True, start_new_session=True,
+            )
+        finally:
+            os.close(log_fd)
+        # The launcher forks the real consumer and exits immediately; waiting
+        # on it here is what keeps it from lingering as this worker's zombie.
+        code = launcher.wait(timeout=30)
+        if code != 0:
+            print(f"[upload_jobs] consumer launcher exited {code}; see {log_path}",
+                  file=sys.stderr, flush=True)
+            return False
+        return True
+    except (OSError, subprocess.SubprocessError) as exc:
+        print(f"[upload_jobs] could not start a consumer: {exc!r}", file=sys.stderr, flush=True)
+        return False
 
 
 # --- what a poll sees --------------------------------------------------------
@@ -219,6 +268,11 @@ def snapshot(job_id: str) -> dict[str, Any]:
     s = store()
     job = s.get(job_id)
     if job is None or job.kind != KIND:
+        return {"id": job_id, "status": "missing"}
+    if _expired(job):
+        # Past its retention a result is gone, whether or not a sweep has run
+        # since: nobody else may have submitted anything to trigger one.
+        s.sweep(RETENTION_S)
         return {"id": job_id, "status": "missing"}
     if job.active and not s.consumer_alive():
         ensure_consumer()
@@ -252,11 +306,16 @@ def snapshot(job_id: str) -> dict[str, Any]:
     }
 
 
+def _expired(job: J.Job, now: float | None = None) -> bool:
+    return bool(job.final and job.finished_at
+                and (time.time() if now is None else now) > job.finished_at + RETENTION_S)
+
+
 def load_result(job_id: str) -> dict[str, Any] | None:
-    """The hits-store payload a succeeded job saved, or None."""
+    """The hits-store payload a succeeded job saved, or None (gone or expired)."""
     s = store()
     job = s.get(job_id)
-    if job is None or job.status != J.SUCCEEDED:
+    if job is None or job.status != J.SUCCEEDED or _expired(job):
         return None
     try:
         with open(s.job_dir(job_id) / "result.json", encoding="utf-8") as f:
@@ -269,7 +328,8 @@ def load_result(job_id: str) -> dict[str, Any] | None:
 
 
 def build_upload_payload(job_id: str, *, filename: str, column: str, scoring: str,
-                         enriched: bool, hits, neighborhood, profile) -> tuple[dict, str]:
+                         enriched: bool, hits, neighborhood, profile,
+                         reused: bool = False, enrich_note: str = "") -> tuple[dict, str]:
     """The hits-store payload and banner sentence for an uploaded search.
 
     The same construction `run_uploaded_search` did inline before jobs, so the
@@ -278,15 +338,18 @@ def build_upload_payload(job_id: str, *, filename: str, column: str, scoring: st
     stored result came from, and `entrez_email`, which is the generic address
     rather than the submitter's, because anyone holding the link reads this.
     """
-    from .payloads import (_evidence_payload, _query_dict, _retrieval_phrase,
-                           _scoring_fields, _scoring_note, _uploaded_query_series)
+    from .payloads import (UPLOAD_REUSED, _evidence_payload, _query_dict,
+                           _retrieval_phrase, _scoring_fields, _scoring_note,
+                           _uploaded_query_series)
     from .retrieval import UPLOAD_MODE
     from .util import _safe_str
 
     query = _uploaded_query_series(filename, column)
     message = (
-        f"Retrieved {len(hits):,} hits {_retrieval_phrase(UPLOAD_MODE)}"
+        f"Retrieved {len(hits):,} hits "
+        f"{_retrieval_phrase(UPLOAD_REUSED if reused else UPLOAD_MODE)}"
         + (", plus GEO and PubMed enrichment." if enriched else ".")
+        + (f" {enrich_note}" if enrich_note else "")
         + _scoring_note(scoring, scoring)
     )
     payload = {
@@ -356,10 +419,15 @@ def _file_sha256(path: Path, cache: dict[str, str]) -> str:
 
 
 def embedder_fingerprint() -> str:
-    """One hash over the embedder's code, its reference files and the checkpoint."""
-    from .preflight import preflight_retrieval_requirements
+    """One hash over the embedder's code, its reference files and the checkpoint.
 
-    _, resolved = preflight_retrieval_requirements()
+    Every candidate location of each reference file is hashed, not only the
+    one preflight would pick: picking imports the model module, and so torch,
+    which the consumer must not pay for just to decide whether a vector can be
+    reused. Hashing a superset only means any change at all invalidates.
+    """
+    from . import preflight as P
+
     cache_path = store().root / "fingerprints.json"
     try:
         cache = json.loads(cache_path.read_text())
@@ -369,8 +437,8 @@ def embedder_fingerprint() -> str:
 
     files = [ROOT / rel for rel in EMBEDDER_SOURCES]
     files += [BRIDGE_RNA_ROOT / rel for rel in BRIDGE_RNA_SOURCES]
-    files += [Path(resolved[k]) for k in ("checkpoint", "orthologs", "canonical_genes",
-                                          "mouse_exon_lengths") if resolved.get(k)]
+    files += [*P.CHECKPOINT_CANDIDATES, *P.ORTHOLOG_CANDIDATES,
+              *P.CANONICAL_GENE_CANDIDATES, *P.EXON_LENGTH_CANDIDATES]
     h = hashlib.sha256()
     for f in files:
         h.update(str(f.name).encode())
@@ -391,10 +459,19 @@ def _validated_vector(vec) -> Any:
     return vec
 
 
-def _reusable_vector(s: J.JobStore, key: str):
+def _reusable_vector(s: J.JobStore, key: str, allowed: list[str] | tuple[str, ...]):
+    """A saved vector for this file, column and embedder, from an allowed job.
+
+    `allowed` is the submitting browser's own earlier jobs. Reusing a stranger's
+    vector would be scientifically identical, but the stage list would tell the
+    submitter that someone else had searched the same file.
+    """
     import numpy as np
 
+    allowed = set(allowed)
     for earlier in s.find_succeeded(KIND, "vector_key", key):
+        if earlier.id not in allowed:
+            continue
         try:
             return _validated_vector(np.load(s.job_dir(earlier.id) / "vector.npy"))
         except (OSError, ValueError):
@@ -484,7 +561,7 @@ def _check(should_stop: Callable[[], bool]) -> None:
         raise Cancelled()
 
 
-def _cancellable(fn, should_stop, *args, poll_s: float = 0.25):
+def _cancellable(fn, is_cancelled, *args, poll_s: float = 0.25, **kwargs):
     """Run `fn(*args)` on a daemon thread, returning its result unless cancelled.
 
     GEO and PubMed enrichment makes one network round trip per hit, minutes at
@@ -499,7 +576,7 @@ def _cancellable(fn, should_stop, *args, poll_s: float = 0.25):
 
     def run():
         try:
-            box["value"] = fn(*args)
+            box["value"] = fn(*args, **kwargs)
         except BaseException as exc:  # noqa: BLE001 - re-raised on the consumer's thread
             box["error"] = exc
 
@@ -508,7 +585,7 @@ def _cancellable(fn, should_stop, *args, poll_s: float = 0.25):
     while worker.is_alive():
         worker.join(poll_s)
         if worker.is_alive():
-            _check(should_stop)
+            _check(is_cancelled)
     if "error" in box:
         raise box["error"]
     return box["value"]
@@ -528,8 +605,9 @@ def execute(s: J.JobStore, job: J.Job) -> None:
     try:
         key = f"{p['input_sha256']}:{p.get('column', '')}:{embedder_fingerprint()}"
         s.update_params(job.id, {"vector_key": key})
-        vec = _reusable_vector(s, key)
-        if vec is not None:
+        vec = _reusable_vector(s, key, p.get("reuse_from") or ())
+        reused = vec is not None
+        if reused:
             s.set_stage(job.id, "reuse")
             np.save(d / "vector.npy", vec)
         else:
@@ -541,18 +619,41 @@ def execute(s: J.JobStore, job: J.Job) -> None:
         hits = ranked.hits
         email = _safe_str(p.get("entrez_email"))
         enriched = bool(p.get("enrich") and email)
+        enrich_note = ""
         if enriched:
             _check(should_stop)
             s.set_stage(job.id, "enrich")
-            hits = _cancellable(_enrich_hits_from_ncbi_eutils, should_stop, hits, email)
+            deadline = time.monotonic() + ENRICH_LIMIT_S
+            ran_out = []
+
+            def stop_enriching() -> bool:
+                if should_stop():
+                    return True
+                if time.monotonic() > deadline:
+                    ran_out.append(True)
+                    return True
+                return False
+
+            # The loop checks stop_enriching between matches, so a cancel also
+            # stops the NCBI requests; the thread is only the backstop that
+            # lets the job end while one request is still in flight.
+            hits = _cancellable(_enrich_hits_from_ncbi_eutils, should_stop, hits, email,
+                                should_stop=stop_enriching)
+            if ran_out:
+                enrich_note = (f"GEO and PubMed records stopped after {ENRICH_LIMIT_S // 60} "
+                               "minutes, so some matches are shown without them.")
         _check(should_stop)
         s.set_stage(job.id, "save")
         payload, message = build_upload_payload(
             job.id, filename=p.get("filename", ""), column=p.get("column", ""),
             scoring=p["scoring"], enriched=enriched, hits=hits,
-            neighborhood=ranked.neighborhood, profile=ranked.profile)
+            neighborhood=ranked.neighborhood, profile=ranked.profile,
+            reused=reused, enrich_note=enrich_note)
         _write_json_atomic(d / "result.json", {"payload": payload, "message": message})
-        s.finish(job.id, J.SUCCEEDED, summary=message)
+        if not s.finish(job.id, J.SUCCEEDED, summary=message):
+            # A cancel arrived after the last check: it was accepted, so it
+            # wins over the result just written (`finish` scrubs that file).
+            s.finish(job.id, J.CANCELLED)
     except Cancelled:
         s.finish(job.id, J.CANCELLED)
     except RetrievalError as exc:
@@ -572,13 +673,10 @@ def execute(s: J.JobStore, job: J.Job) -> None:
                  error="The search failed unexpectedly. Show details has the full error.",
                  error_detail=traceback.format_exc())
     finally:
-        after = s.get(job.id)
-        if after is not None and after.final:
-            # The counts are a researcher's unpublished data; once the job is
-            # over only the vector and the result are kept.
-            for name in (p.get("input_name", ""), "vector.tmp.npy", "embed.out", "embed.err"):
-                if name:
-                    (d / name).unlink(missing_ok=True)
+        # The counts are a researcher's unpublished data: once the job is over
+        # only a success's vector and result are kept (`jobs.KEPT_ON_SUCCESS`).
+        # A no-op while the job is still active (a consumer being stopped).
+        s.scrub(job.id)
 
 
 def consume() -> int:
@@ -598,6 +696,9 @@ def consume() -> int:
             for orphan in s.reclaim_orphans(KIND):
                 print(f"[upload_jobs] reclaimed {orphan} from a consumer that died", flush=True)
             s.sweep(RETENTION_S)
+            # The catch-all: whatever a crash interrupted, no final job keeps
+            # more than its result and vector.
+            s.scrub_finished(KIND)
             while (job := s.claim_next(KIND)) is not None:
                 print(f"[upload_jobs] {job.id} started (attempt {job.attempts})", flush=True)
                 execute(s, job)

@@ -43,10 +43,13 @@ def _accession(value: Any, prefix: str) -> str:
     return raw
 
 
-def _enrich_hits_from_ncbi_eutils(hits_df: pd.DataFrame, entrez_email: str) -> pd.DataFrame:
+def _enrich_hits_from_ncbi_eutils(hits_df: pd.DataFrame, entrez_email: str, *,
+                                  should_stop=None) -> pd.DataFrame:
     """Enrich hit rows with GEO metadata via NCBI E-utilities.
 
     This fallback works even without local ARCHS4 H5 metadata or Biopython.
+    `should_stop`, checked before each match, ends the requests early; the
+    matches not reached yet keep their local metadata.
     """
     email = _safe_str(entrez_email)
     if hits_df.empty or not email:
@@ -149,6 +152,8 @@ def _enrich_hits_from_ncbi_eutils(hits_df: pd.DataFrame, entrez_email: str) -> p
 
     rows = []
     for gsm in hits_df["gsm"].astype(str).dropna().unique().tolist():
+        if should_stop is not None and should_stop():
+            break
         rec = {
             "gsm": gsm,
             "gse_ncbi": "",

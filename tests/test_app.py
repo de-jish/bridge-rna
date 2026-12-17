@@ -640,6 +640,49 @@ def test_embed_and_search_refuses_a_path_it_did_not_stage(app, monkeypatch, tmp_
     assert "Upload a counts file first" in str(status)
 
 
+def test_a_file_staged_by_one_worker_is_searched_by_the_other(app, monkeypatch, tmp_path):
+    """Gunicorn runs two workers; the upload and Embed & search may land on either.
+
+    Worker B is stood in for by giving this process a fresh staging directory
+    after the file was staged into worker A's.
+    """
+    from bridge_rna import callbacks as retrieval_callbacks
+    from bridge_rna import upload_jobs
+
+    staged = Path(retrieval_callbacks._stage_upload(b"gene,S\nENSMUSG1,1\n", ".csv"))
+    worker_b = tmp_path / f"{retrieval_callbacks._UPLOAD_DIR_PREFIX}999999_b"
+    worker_b.mkdir()
+    monkeypatch.setattr(retrieval_callbacks, "_UPLOAD_DIR", worker_b)
+    monkeypatch.setattr(retrieval_callbacks.tempfile, "gettempdir",
+                        lambda: str(staged.parent.parent))
+    seen = []
+
+    class _Job:
+        id, cancel_secret, params = "A" * 22, "s" * 22, {"filename": "x.csv", "column": "S"}
+
+    monkeypatch.setattr(upload_jobs, "submit", lambda path, **k: seen.append(path) or _Job())
+    submit = _callback_for(app, "upload-search-button")
+    submit(1, {"path": str(staged), "filename": "x.csv", "columns": ["S"]},
+           "S", 5, None, "", [], None, None, -1, "")
+    assert seen and Path(seen[0]) == staged.resolve()
+    staged.unlink()
+
+
+def test_a_symlink_into_the_staging_dir_is_not_a_staged_file(tmp_path):
+    from bridge_rna import callbacks as retrieval_callbacks
+
+    staged = Path(retrieval_callbacks._stage_upload(b"gene,S\n", ".csv"))
+    link = staged.parent / "upload_link.csv"
+    link.symlink_to(tmp_path / "anything")
+    try:
+        assert retrieval_callbacks._is_staged_upload(str(link)) is None
+        assert retrieval_callbacks._is_staged_upload(str(staged)) == staged.resolve()
+        assert retrieval_callbacks._is_staged_upload(str(staged.parent / ".." / staged.name)) is None
+    finally:
+        link.unlink()
+        staged.unlink()
+
+
 def test_comparison_callback_keeps_independent_matches_for_both_arms(
     app, monkeypatch
 ):

@@ -148,23 +148,40 @@ def _is_lfs_pointer(path: Path) -> bool:
         return False
 
 
-def preflight_retrieval_requirements() -> tuple[list[str], dict[str, Path]]:
-    """Return missing requirements and resolved runtime paths for demo retrieval."""
+# Where each model artifact may live, in preference order. Named so the upload
+# job's vector-reuse fingerprint can hash every candidate without running the
+# selection below, which imports the model module (and so torch) to check a
+# gene list's digest.
+CHECKPOINT_CANDIDATES = (
+    ROOT / "checkpoints_performer" / "r7hnr92k" / "best_model.pt",
+    ROOT / "r7hnr92k" / "best_model.pt",
+)
+ORTHOLOG_CANDIDATES = (ROOT / "data" / "ensembl" / "orthologs_one2one.txt",)
+CANONICAL_GENE_CANDIDATES = (
+    ROOT / "data" / "archs4" / "train_orthologs" / "canonical_genes.csv",
+    ROOT / "data" / "ensembl" / "canonical_genes.inferred.csv",
+    ROOT / "data" / "ensembl" / "protein_coding_genes.csv",
+)
+EXON_LENGTH_CANDIDATES = (ROOT / "data" / "gencode" / "gencode_v49_mouse_gene_exon_lengths.csv",)
+
+
+def preflight_retrieval_requirements(
+    *, inspect_checkpoint: bool = True,
+) -> tuple[list[str], dict[str, Path]]:
+    """Return missing requirements and resolved runtime paths for demo retrieval.
+
+    `inspect_checkpoint=False` skips reading the checkpoint's attention config,
+    which imports torch and loads the whole checkpoint. The upload paths pass
+    it: `embed_upload.py` reads that config itself from the checkpoint it
+    loads, and the job consumer must stay light while it decides which stage
+    to show.
+    """
     missing: list[str] = []
 
     resolved_paths: dict[str, Path] = {}
-    resolved_paths["checkpoint"] = _find_first_existing(
-        [
-            ROOT / "checkpoints_performer" / "r7hnr92k" / "best_model.pt",
-            ROOT / "r7hnr92k" / "best_model.pt",
-        ]
-    )
-    resolved_paths["orthologs"] = _find_first_existing([ROOT / "data" / "ensembl" / "orthologs_one2one.txt"])
-    canonical_candidates = [
-        ROOT / "data" / "archs4" / "train_orthologs" / "canonical_genes.csv",
-        ROOT / "data" / "ensembl" / "canonical_genes.inferred.csv",
-        ROOT / "data" / "ensembl" / "protein_coding_genes.csv",
-    ]
+    resolved_paths["checkpoint"] = _find_first_existing(list(CHECKPOINT_CANDIDATES))
+    resolved_paths["orthologs"] = _find_first_existing(list(ORTHOLOG_CANDIDATES))
+    canonical_candidates = list(CANONICAL_GENE_CANDIDATES)
 
     # Prefer a list whose ordering actually matches the index over one that
     # merely exists at the right path. Previously this took the first existing
@@ -188,9 +205,7 @@ def preflight_retrieval_requirements() -> tuple[list[str], dict[str, Path]]:
         canonical_candidate = _infer_canonical_genes_from_checkpoint(resolved_paths["checkpoint"])
 
     resolved_paths["canonical_genes"] = canonical_candidate
-    resolved_paths["mouse_exon_lengths"] = _find_first_existing(
-        [ROOT / "data" / "gencode" / "gencode_v49_mouse_gene_exon_lengths.csv"]
-    )
+    resolved_paths["mouse_exon_lengths"] = _find_first_existing(list(EXON_LENGTH_CANDIDATES))
 
     if importlib.util.find_spec("torch") is None:
         missing.append("python module: torch")
@@ -202,7 +217,7 @@ def preflight_retrieval_requirements() -> tuple[list[str], dict[str, Path]]:
         missing.append(f"file: {OSDR_METADATA_PATH}")
     if not (ROOT / "generate_archs4_embeddings.py").exists():
         missing.append(f"file: {ROOT / 'generate_archs4_embeddings.py'}")
-    if resolved_paths["checkpoint"] is not None:
+    if resolved_paths["checkpoint"] is not None and inspect_checkpoint:
         feature_type, compute_type = _checkpoint_attention_config(resolved_paths["checkpoint"])
         resolved_paths["feature_type"] = feature_type
         resolved_paths["compute_type"] = compute_type
