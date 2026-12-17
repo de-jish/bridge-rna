@@ -24,7 +24,10 @@ import sys
 from dash import Dash, Input, Output, State, dcc, html, no_update
 
 from bridge_rna import callbacks as rna_callbacks
+from bridge_rna import guide as rna_guide
+from bridge_rna import help as rna_help
 from bridge_rna import layout as rna_layout
+from bridge_rna import upload_job_view
 from bridge_rna.config import ROOT
 from bridge_rna.util import _format_count
 
@@ -123,6 +126,7 @@ def header(active: str) -> html.Header:
                     ),
                 ],
             ),
+            rna_guide.guide_button(),
         ],
     )
 
@@ -130,6 +134,7 @@ def header(active: str) -> html.Header:
 def map_unavailable_view() -> html.Div:
     """What `/map` shows on a clone whose precompute has not been run."""
     return html.Div(
+        id="map-unavailable",
         className="app-root",
         children=[
             html.Div(
@@ -214,6 +219,25 @@ def build_app() -> Dash:
                 # above. The router compares against this so it can decline to
                 # repaint a view that is already on screen - see `render_page`.
                 dcc.Store(id="route-store", data=route["key"]),
+                # Upload jobs (`bridge_rna/upload_job_view.py`). They live on the
+                # shell for the same reason as hits-store: a job keeps running,
+                # and its result keeps arriving, while the reader is on the map.
+                # job-store is the job this tab follows, with its cancel secret,
+                # so it is session storage and never leaves this tab; the
+                # history is local storage, so a closed tab with a lost link is
+                # still one click away; the result store is memory, because it
+                # carries one whole payload for exactly one hand-off.
+                dcc.Store(id="job-store", storage_type="session"),
+                dcc.Store(id="job-history", storage_type="local"),
+                dcc.Store(id="job-result-store"),
+                dcc.Interval(id="job-poll", interval=upload_job_view.POLL_MS, disabled=True),
+                # In-app help. Both sit beside the two replaceable slots rather
+                # than in them, so a route change cannot destroy an open guide
+                # or the explanations an open popover was copied from. Neither
+                # is touched by a callback; `assets/info-popover.js` and
+                # `assets/guide.js` own everything about them that changes.
+                rna_help.library(),
+                rna_guide.build_guide(),
             ],
         )
 
@@ -269,6 +293,15 @@ def build_app() -> Dash:
     return app
 
 
+# The page Dash serves before its JavaScript has mounted anything. Dash's own
+# placeholder is the word "Loading..." in the top-left corner of a blank page,
+# which on the NASA server can sit there for a second or two while the bundles
+# arrive. The skeleton below draws the shell the app is about to become -
+# header, control rail, and the route's main area (the navy map canvas, or the
+# results and inspector panels) - so the first paint is already the layout.
+# It is shown only while Dash's loading node exists (`body:has(._dash-loading)`
+# in 01-shell.css) and is never touched by React. The one-line script picks the
+# route before first paint; without it the retrieval shape is the default.
 INDEX_STRING = """<!DOCTYPE html>
 <html>
     <head>
@@ -276,8 +309,48 @@ INDEX_STRING = """<!DOCTYPE html>
         <title>{%title%}</title>
         {%favicon%}
         {%css%}
+        <script>document.documentElement.dataset.bootRoute = location.pathname.replace(/[/]+$/, "").endsWith("/map") ? "map" : "retrieve";</script>
     </head>
     <body>
+        <div class="boot-skeleton" aria-hidden="true">
+            <div class="boot-header">
+                <span class="sk sk-mark"></span>
+                <span class="boot-brand">Bridge RNA</span>
+                <span class="sk sk-nav"></span>
+                <span class="sk sk-nav"></span>
+                <span class="sk sk-meta"></span>
+                <span class="sk sk-meta"></span>
+            </div>
+            <div class="boot-body">
+                <div class="boot-rail">
+                    <span class="sk sk-label"></span><span class="sk sk-control"></span>
+                    <span class="sk sk-label"></span><span class="sk sk-control"></span>
+                    <span class="sk sk-label"></span><span class="sk sk-control"></span>
+                    <span class="sk sk-label"></span><span class="sk sk-control"></span>
+                    <span class="sk sk-label"></span><span class="sk sk-control"></span>
+                    <span class="sk sk-label"></span><span class="sk sk-control"></span>
+                </div>
+                <div class="boot-main">
+                    <div class="boot-panel">
+                        <span class="sk sk-heading"></span>
+                        <span class="sk sk-line"></span>
+                        <span class="sk sk-row"></span><span class="sk sk-row"></span>
+                        <span class="sk sk-row"></span><span class="sk sk-row"></span>
+                        <span class="sk sk-row"></span>
+                    </div>
+                    <div class="boot-inspector">
+                        <span class="sk sk-heading"></span>
+                        <span class="sk sk-line"></span><span class="sk sk-line"></span>
+                        <span class="sk sk-line"></span>
+                    </div>
+                    <div class="boot-key">
+                        <span class="sk sk-key-row"></span><span class="sk sk-key-row"></span>
+                        <span class="sk sk-key-row"></span><span class="sk sk-key-row"></span>
+                        <span class="sk sk-key-row"></span><span class="sk sk-key-row"></span>
+                    </div>
+                </div>
+            </div>
+        </div>
         {%app_entry%}
         <footer>
             {%config%}

@@ -1,0 +1,34 @@
+block,pairs,animals,flight_animals,labelings,enumerated,rule,permutations
+0,OSD-100|left eye;OSD-101|Left gastrocnemius;OSD-102|Left kidney;OSD-103|Left quadriceps femoris;OSD-104|Soleus-both sides;OSD-105|Left tibialis anterior;OSD-137|Liver;OSD-161|adrenal gland;OSD-162|eye;OSD-163|Left kidney;OSD-168|Liver;OSD-194|Retina;OSD-240|dorsal skin;OSD-241|femoral lateral skin;OSD-270|Heart;OSD-352|Brain;OSD-419|Right gastrocnemius;OSD-48|Liver;OSD-98|Adrenal glands- both sides;OSD-99|Extensor digitorum longus- both sides,40,20,,False,shared priority,200
+1,OSD-164|Liver;OSD-164|Spleen,6,3,,False,shared priority,200
+2,OSD-173|Liver,4,2,6,True,all labelings,6
+3,OSD-238|dorsal skin;OSD-239|femoral skin,18,12,,False,shared priority,200
+4,OSD-242|Liver,9,5,126,True,all labelings,126
+5,OSD-243|dorsal skin;OSD-244|thymus;OSD-245|Liver;OSD-246|Spleen;OSD-247|descending colon;OSD-248|Left Lung,39,20,,False,shared priority,200
+6,OSD-253|Left kidney;OSD-254|dorsal skin,40,20,,False,shared priority,200
+7,OSD-255|Retina,16,8,12870,False,random labelings,200
+8,OSD-288|Spleen,9,6,84,True,all labelings,84
+9,OSD-289|thymus,15,12,455,False,random labelings,200
+10,OSD-326|Gastrocnemius and quadriceps,8,4,70,True,all labelings,70
+11,OSD-379|Left Lobe of the Liver,70,35,112186277816662845432,False,random labelings,200
+12,OSD-397|Retina,16,9,11440,False,random labelings,200
+13,OSD-401|Gastrocnemius and quadriceps,12,6,924,False,random labelings,200
+14,OSD-420|Spleen-distal;OSD-421|thymus,20,10,,False,shared priority,200
+15,OSD-457|Cerebrum,24,12,2704156,False,random labelings,200
+16,OSD-457|Kidney,12,6,924,False,random labelings,200
+17,OSD-457|Liver,24,12,2704156,False,random labelings,200
+18,OSD-457|Mandible,12,6,924,False,random labelings,200
+19,OSD-457|Spleen,24,12,2704156,False,random labelings,200
+20,OSD-457|Temporal Bone,24,12,2704156,False,random labelings,200
+21,OSD-457|brown adipose tissue,24,12,2704156,False,random labelings,200
+22,OSD-457|thymus,24,12,2704156,False,random labelings,200
+23,OSD-457|white adipose tissue,24,12,2704156,False,random labelings,200
+24,OSD-463|Left Lobe of the Liver;OSD-464|Left Lung;OSD-506|Spleen;OSD-512|adrenal gland;OSD-513|Left kidney;OSD-515|thymus;OSD-525|Cerebellum;OSD-576|Right tibialis anterior;OSD-665|Right extensor digitorum longus;OSD-666|Right quadriceps femoris;OSD-770|Right soleus,18,9,,False,shared priority,200
+25,OSD-47|Liver,6,3,20,True,all labelings,20
+26,OSD-511|mammary gland,25,10,3268760,False,random labelings,200
+27,OSD-561|right hemisphere of cerebellum;OSD-562|Right hippocampus;OSD-580|Heart;OSD-613|Left cerebral hemisphere;OSD-771|Right kidney,45,26,,False,shared priority,200
+28,OSD-563|right hemisphere of cerebellum;OSD-564|Right hippocampus;OSD-612|Left cerebral hemisphere;OSD-667|Colon,25,12,,False,shared priority,200
+29,OSD-599|Heart,6,3,20,True,all labelings,20
+30,OSD-686|Liver,9,6,84,True,all labelings,84
+31,OSD-690|Bone Marrow,24,12,2704156,False,random labelings,200
+32,OSD-714|Soleus,21,12,293930,False,random labelings,200

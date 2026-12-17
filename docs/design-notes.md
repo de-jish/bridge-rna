@@ -29,6 +29,7 @@ The last of those is the part worth keeping: several of the features below were 
 | [File ingestion](#file-ingestion) | embedding an uploaded counts file and retrieving against it |
 | [Retrieval neighborhood explorer](#retrieval-neighborhood-explorer) | inspecting exact 512-D evidence without mistaking the projection for similarity |
 | [README screenshots](#readme-screenshots) | capturing the two images by measurement rather than by eye |
+| [Network labels](#network-labels) | where each label of the retrieval network goes, so no edge strikes through text |
 
 ---
 
@@ -277,6 +278,8 @@ The UI shows it as a pinned chip that cannot be removed, with the reason on hove
 
 #### What the user controls
 
+**Superseded on 2026-10-22: the definition is now `(study, organ, spaceflight arm)` and Spaceflight arm is the only chip.** See "Organ replaces the Tissue chip" below; the table here is the original design.
+
 Three facets are available, drawn from `cache/osdr_metadata.parquet`, which is exactly the table of the 2,108 samples that have a cached embedding.
 
 | facet | default | note |
@@ -287,6 +290,45 @@ Three facets are available, drawn from `cache/osdr_metadata.parquet`, which is e
 
 Unticking one merges cohorts and makes them larger: dropping Tissue pools a study's organs, dropping Spaceflight arm pools its flight animals with its controls.
 The cohort count and the size distribution update live under the chips.
+
+#### Organ replaces the Tissue chip (2026-10-22)
+
+Joshua removed the Tissue chip after reading what it bought on the definition line under the chips: Study + Tissue made 83 cohorts against 70 for Study alone.
+Most of those 13 splits were cosmetic: left from right retina, heart from right ventricle, gastrocnemius from quadriceps.
+He wants cohorts to be about the spaceflight arm.
+
+Removing tissue from the definition outright was measured first and rejected with him.
+It would have pooled different tissues into one query in two studies: OSD-457's 96 animals per arm span nine tissues, and OSD-164 pairs liver with spleen.
+The mean of a liver and a brain embedding resembles no real sample, so the matches for such a cohort answer no question.
+
+So a pinned, hidden facet, **organ**, keeps different organs apart.
+The first version took organ from the shared tissue vocabulary (`manifold.tissue.canonical_tissue`), and measurement rejected it before it shipped.
+The vocabulary is built to color a map, and its buckets are too coarse for pooling: it puts temporal bone with mandible and brown fat with white.
+
+| study | tissues | within each | between the two |
+| --- | --- | --- | --- |
+| OSD-401 | gastrocnemius / quadriceps | 0.9997-0.9998 | 0.9994-0.9995 |
+| OSD-580 | heart / right ventricle | 0.9964-0.9996 | 0.9969-0.9986 |
+| OSD-397, OSD-194 | left / right retina | 0.9852-0.9990 | 0.9894-0.9981 |
+| OSD-457 | brown / white adipose | 0.9981-0.9997 | 0.9581-0.9659 |
+| OSD-164 | liver / spleen | 0.9915-0.9999 | 0.8733-0.9102 |
+| OSD-457 | temporal bone / mandible | 0.9772-0.9978 | 0.8549-0.8763 |
+| OSD-457 | liver / cerebrum, for reference | - | 0.8774 |
+
+Mean pairwise cosine of the cached embeddings, per arm.
+The first three pairs are interchangeable: the cosine between them sits inside the range within each.
+The bone pair is as far apart as liver and cerebrum.
+
+So organ is OSDR's raw tissue value, except for the measured pairs in `bridge_rna/cohorts.SAME_ORGAN`.
+A value nobody has measured is its own organ and can never be merged by accident.
+A merged cohort's label names what it holds, "Left retina + Right retina · Space Flight", alphabetically so every arm of a study reads the same.
+
+Organ siblings are not offered as a comparison: organ is pinned so that organs never pool, not so that two can be contrasted, and Joshua asked for comparisons about the arm.
+Unticking Spaceflight arm still merges a study's arms, now into one cohort per organ: 79 cohorts.
+
+Under the new definition there are 204 cohorts across 70 studies (median 10, max 38) grouping 2,107 of 2,108 samples, against 212 grouping 2,105.
+The full `validate_cohorts.py` sweep passes all six checks: leave-one-out top-5 stability 0.747 against 0.158 for single samples (4.7x, was 0.738 and 4.6x), and the size knee is still 5.
+Numbers in `REFERENCE.md` section 13.
 
 **Six further facets were offered and were removed on 2026-08-05: sex, strain, genotype, habitat, mission duration, diet.**
 They came from the same parquet and cost nothing to offer, which is exactly why they were there, and that turned out to be the wrong reason.
@@ -1434,7 +1476,7 @@ The fix is structural: the family's input moved to `choose_suggestion`, which wr
 A third, smaller one is recorded because it looks like a defect and is not. `page.fill` followed immediately by `page.press("Enter")` commits the *previous* text, because the two are CDP calls with no event-loop tick between them and Dash's Input publishes `value` one tick after the change. Measured: a gap of 0 ms is stale and **every gap from 5 ms up is correct**, against a fastest realistic keypress-to-keypress of tens of milliseconds. It is not reachable from a keyboard, and the harness now reproduces the ordering a real one has.
 
 **Whether the list is open is the browser's business; what is in it is the server's.** Two independent facts, one owner each, composed by CSS into a single `display`: `offer_suggestions` renders the rows and `.bm-suggest:empty` hides an empty list, while one `is-closed` class on the group records that the reader dismissed it. No callback writes a `style` here and `assets/find-suggest.js` never removes a row, so the two cannot race over one property.
-That file is the map's only JavaScript, and it exists for the one thing Dash cannot express: a keystroke. Selection goes **through** Dash rather than around it - a row is a real component with a pattern-matching id carrying its own identifier, so a click, a tap and Enter all end in the same `n_clicks` and the same server callback, and Enter is implemented as `activeRow.click()` for exactly that reason.
+That file exists for the one thing Dash cannot express here: a keystroke. Selection goes **through** Dash rather than around it - a row is a real component with a pattern-matching id carrying its own identifier, so a click, a tap and Enter all end in the same `n_clicks` and the same server callback, and Enter is implemented as `activeRow.click()` for exactly that reason.
 Two smaller decisions in that file are load-bearing. `mousedown` inside the list is `preventDefault`ed, because without it the mousedown blurs the input, `n_blur` commits the fragment in the box, and the click commits the real identifier a moment later - two searches for one gesture, the first of them wrong. And Enter is stopped in the **capture** phase when a row is active, so Dash's own Enter handler never sees it; with no row active it is left alone and Enter means what it always did.
 
 **The row is two lines, and that was measured.** Side by side on a 268 px rail the identifier and its detail compete for about 220 px, and which one loses is decided by CSS rather than by which matters: with both at the default shrink the accession itself ellipsed, and `flex-shrink: 0` instead spent the detail down to `OSD-100 · l…`.
@@ -1600,6 +1642,14 @@ The embedder is a subprocess and takes a path, so an upload has to reach disk an
 
 ## The retrieval neighborhood explorer
 
+**Superseded on 2026-10-22: the explorer is now the retrieved matches, and the fixed 250-deep prefix is gone.**
+When this was built the reader could request only 3 to 30 hits, so a wider 250-deep evidence set added context.
+Once k could reach 1,000 the two sets stopped nesting: at k=100 the map drew 250 teal evidence marks under 100 large white hit rings, most matches wore two rings, and the explorer described 150 samples the table did not list; at k=1,000 it explored only a quarter of the matches.
+Joshua asked for one set, drawn as the small teal marks, and for the explorer and the retrieved count to agree.
+So the retrieval view stores only an availability marker, the map builds the explorer's rows from the stored hits, and the white hit rings are gone; matches are `theme.MATCH_*` open teal marks carrying the explorer's click data.
+Teal against every tissue hue at the retrieval dimming measures 5.83:1 at worst (10.28:1 against the plot background).
+The text below records the original design.
+
 A retrieval used to arrive on the map as the query and only the 3–30 hits the reader requested.
 That answered where the result landed, but not what biological and study context surrounded it.
 The explorer widens the evidence to the exact nearest **250 ARCHS4 samples in the original 512-dimensional embedding**, then makes that fixed set inspectable without pretending that nearby projected dots are equivalent evidence.
@@ -1643,6 +1693,78 @@ Plotly's equal-axis constraint compressed the numeric range when the canvas narr
 The figure callback also used to restate `autorange` on every neighborhood-only update, which let a responsive relayout choose a fresh window.
 Neighborhood open, arm and focus updates now leave unframed axes untouched.
 The browser regression compares the Plotly x range before first open and after reopen, in addition to checking that explicit **Frame retrieval** still narrows the view.
+
+### Browser finding: a framed map held its frame only when the race went its way (2026-10-21)
+
+`constrain="domain"` fixed the unframed map and was believed to fix framed ones too.
+It does not, and `tests/e2e_cohort_check.py` section 8c had been failing intermittently because of it, on main as well as on later branches.
+
+**What happened.**
+Fit results writes `viewport-store` and opens the drawer in the same click.
+The drawer's callback answers in tens of milliseconds and docks the drawer, which narrows the plot from 1412 px to 1022 px; the framed figure takes about two seconds to build.
+The axes are scale-anchored, so Plotly fits a window by widening one of its ranges, and it writes the widened range back into the layout (`ax._input.range`).
+When the resize landed first, the figure was fitted to 1022 px and the docked map was right.
+When the figure landed first, it was fitted to 1412 px, and the 100 ms-debounced `Plots.resize` then narrowed the canvas starting from the widened range: Plotly kept it and widened the other axis instead.
+Measured on the OSD-137 comparison, the stored window was 1.139 by 1.107 in UMAP units in every cycle.
+The right docked view is 0.001173 units per pixel; the wrong one was 0.00162, the same frame shown 1.38x further out.
+It reproduced 3 times in 4 on this branch.
+
+`constrain="domain"` cannot prevent this, because Plotly 3.6 abandons the domain branch for any range zoomed in from the one it first constrained (`_inputRange`, the whole-corpus range).
+That is every framed view.
+
+**Why the check was wrong too.**
+Section 8c compared the x span before and after closing the drawer.
+For a window bound by its height, the x span at one scale has to grow with the canvas, from 1.198 at 1022 px to 1.656 at 1412 px.
+So the spans matched only when the docked map was carrying the stale full-width range.
+The check passed on the bug and failed on the correct frame.
+It now checks what a frame owes the reader: the docked scale equals the scale that fits the stored window; closing the drawer keeps that scale and centre; the whole stored window stays on screen; and `viewport-store` is untouched.
+It also forces both orders of the race by holding one callback's response, instead of waiting for the race to come up.
+
+**The fix.**
+A framed figure states its window in `layout.meta.viewport` (`callbacks.viewport_axes`), because the axis ranges stop saying it once Plotly has drawn them.
+`assets/map-frame.js` holds that window centred at the scale it was first fitted at, and never at a smaller one than containing all of it needs.
+A wider canvas reveals more around the frame, and a narrower one zooms out only as far as containing it requires.
+So the docked view is the same whichever response lands first, closing the drawer is not a zoom, and docking it cannot hide a result.
+The asset issues a relayout with whole-range keys, which `_viewport_from_relayout` reads as unchanged, so the stored frame is never rewritten by a resize.
+
+**A second defect, found while forcing the race.**
+`_viewport_from_relayout` read `{"autosize": true}` as "back to the whole map".
+dcc.Graph forwards that event on every responsive resize, and does not resend an unchanged value.
+That kept the bug hidden only until `relayoutData` held anything else, which happens at the first scroll-zoom.
+After that, Fit results framed the map, the drawer docked, and the resize put the whole corpus back.
+It reproduced 3 times in 3 on unmodified main.
+A resize is not a zoom, so it now reads as unchanged; only an explicit `autorange` resets.
+
+**A third, found by the primary suite once the first two were fixed.**
+`uirevision="keep"` keeps a GUI zoom unless the figure moves the attribute away from its value before the zoom.
+A scroll-zoom of the whole map starts from `autorange: true`, which is exactly what a reset restates, so Reset view held only if a framed figure with explicit ranges had painted in between.
+Four quick wheel steps queue four viewport responses; when they land together Dash supersedes every zoomed figure, and a Reset pressed then left the map zoomed while `viewport-store`, and the hidden Reset button, said it was not.
+It reproduced 3 times in 8 on unmodified main.
+Each 2-D axis now carries its own `uirevision` from `callbacks.axis_revision(method, dims, reset clicks)`: it changes exactly when a frame is released on purpose, so Plotly drops the GUI zoom then, and it is restated unchanged by every other update, the preserving drawer updates included.
+10 of 10 resets held afterwards, 8 of them on the race path.
+
+**Alternatives rejected.**
+Fitting the frame afresh on every resize is simpler, but closing the drawer would then zoom in on any frame that is bound by its width, and this section exists because a drawer must not be a hidden zoom.
+Letterboxing the frame inside a shrunken domain, which is what `constrain="domain"` was meant to do, would keep the x span exactly, but it clips the points beyond the frame at an invisible edge and leaves empty bands on a map you can still pan.
+Making the dock and the figure one callback response removes the race only for the drawer, delays the drawer by the two seconds the figure takes to build, and still leaves the frame to the order of any other resize.
+
+**Painting the frame once.**
+Every drawer toggle restates the stored frame, and on a close the figure usually lands after the 100 ms-debounced resize.
+Plotly would then fit the stored window to the wider canvas, which zooms a frame bound by its width, and paint that before the asset could put the held scale back.
+So the asset wraps `Plotly.react` for this one graph: when the incoming figure restates the frame already held, it is handed over with the held window in place of the stored one.
+The window is fitted to Plotly's current canvas, not the container's new size, because a react does not re-measure the container; the debounced resize does that next.
+A new frame passes through untouched and is adopted after Plotly fits it.
+
+A framed figure also switches both axes to `constrain="range"`, and the whole map keeps `domain`.
+Plotly's relayout of an axis range resets the reference range its domain mode compares against, so after the asset's first relayout the next wider canvas letterboxed the frame for one paint: the frame inside empty navy bands, its neighbours clipped at an invisible edge.
+That was measured as an off-scale paint on 3 of 5 drawer closes before the switch, and on 0 of 9 after it.
+It also changes how a scroll-zoom from the whole map looks.
+The whole map is letterboxed in a shrunken x domain (1012 of 1412 px), and a scroll-zoom used to keep that letterbox, because the user's relayout reset the same reference range; now the zoomed map fills the canvas, as a Fit results frame always did.
+So a scroll-zoom can widen the x span on screen while every mark gets bigger, and `e2e_check.py` judges it by units per pixel.
+
+**Known limit.**
+When a new frame paints before the drawer docks, the resize paints Plotly's widened range once before the asset's relayout corrects it.
+That is the order that used to stick; with natural timing it is rare, because the framed figure takes about two seconds to build and the dock about a tenth of one.
 
 ---
 
@@ -1766,3 +1888,76 @@ Do not widen the rail to make it go away.
 
 It boots `app.py` against the real `cache/`, so it needs the artifacts and the LFS objects, and it takes about three minutes.
 It exits non-zero if either frame ends up with a clipped panel, a figure touching its canvas edge, or a console error, so a layout change that breaks the images fails the capture rather than shipping a cut one.
+
+## Loading skeletons (2026-10-22)
+
+Joshua asked for the map's loading to be a skeleton.
+Measured on the real corpus at 1,440 px, a visit to `/map` passed through two states before the map.
+For about 0.3 s locally, and longer on the NASA server while the bundles download, Dash showed the word "Loading..." in the top-left corner of a blank page.
+Then, from about 0.8 s to 2.5 s, the shell appeared around an empty Plotly chart: a white canvas with default axes from -1 to 6, inside a view whose canvas is navy everywhere else.
+
+Both are now skeletons of the layout that replaces them.
+
+**Boot.** `app.INDEX_STRING` draws a static shell before `{%app_entry%}`: the black header with the brand, two tab placeholders and two count placeholders, the control rail, and the route's main area.
+A one-line inline script sets `data-boot-route` before first paint so `/map` draws its 268 px rail beside the navy canvas and its key, while `/` draws the 288 px rail, the results panel and the inspector at the same breakpoints as the real grid.
+CSS shows it only while Dash's own `._dash-loading` node exists (`body:has(._dash-loading)`), so React never has to remove it and it cannot outlive the app; Dash's text stays in the accessibility tree.
+Every placeholder was positioned from measurements of the live shell, so the swap is a fill-in rather than a jump.
+
+**First figure.** The graph starts on `placeholder_figure()`, the plot's own navy with hidden axes and `meta.placeholder`, so Plotly's white default never paints.
+`map_skeleton()` draws the two badges, the floating key (title, filter, ten rows) and the line "Drawing 942,563 samples" (the real count) over it, under the real badges and key.
+A clientside callback on the figure adds `is-done` once a figure without the placeholder marker arrives; the skeleton fades in 180 ms and stops taking pointer events.
+It is clientside so a 942,563-point figure is never posted back to the server to flip one class.
+Later rebuilds (a color-by change, a zoom step) keep the map on screen with the existing 600 ms delayed spinner, because by then there is a real map to look at.
+
+One slow sweep of light is the only motion, and it stops under `prefers-reduced-motion`.
+
+---
+
+<a id="network-labels"></a>
+
+## Labels in the retrieval network
+
+Measured and built on 2026-10-21.
+Code: `bridge_rna/network_labels.py`; tests: `tests/test_network_labels.py` and the label checks in `tests/e2e_network_style.py`.
+
+### The defect
+
+Every label sat centered above its node (`textposition="top center"`).
+The network is three columns, query -> hits -> studies, with every edge running left to right, so a label centered over a node straddles the very edges that leave it.
+In the README capture (OSD-100, `Mmus_C57-6J_EYE_FLT_Rep1_M23`, k = 5) the query's name sat on its two upper edges and the edges struck through `GSE210492`, `GSE205070`, `GSM6431234` and `GSM4256053`.
+Measured per glyph in the browser, the default search drew **9** edge-through-text crossings at 1440 px and 13 at 390 px; k = 12 drew 27 at 1440 px.
+
+### What was built
+
+Two of the three label kinds have an answer that holds for any result.
+Nothing leaves the query to the left, so its name sits on its left (`middle left`), wrapped after an underscore so a line ends on a field boundary.
+Nothing leaves a study to the right, so its accession sits on its right (`middle right`).
+
+A hit has an edge on each side, and which of its six candidate spots is clear depends on where its neighbors' edges run.
+`network_labels.place` scores each spot in pixels against every edge, every marker and every label already placed, and never accepts a spot one of the hit's own edges crosses.
+The figure does not know the canvas it will be drawn on, so a spot is scored on each canvas the retrieval view actually produces - measured at 1680, 1440 and 1280 px wide, and on the 320 px strip the view becomes below its 1180 px breakpoint - and the lowest total wins.
+Ties go to centered, then to the fan of query edges, then toward the studies.
+
+The pixel model reproduces Plotly rather than approximating it: label boxes are Plotly's `textPointPosition` offsets (text sits `size / 1.6 + 1` px from a marker's center), and the data-to-pixel map is its autorange, which keeps each outermost marker `size / 1.6` plus 5% of the axis inside the plot.
+Checked against the rendered figure, every node lands within 1.5 px of the model.
+Room for the side labels is a pixel margin; the old data-unit padding shrank with the canvas, exactly when a label needed it.
+
+Labels are set in DM Mono, the face the rail already uses for identifiers and the comparison network already uses for its accessions, which is also what makes a label's width predictable (0.6 em per character).
+
+Where a crowded result leaves a hit no clear spot, each label carries a solid knockout: sixteen unblurred `text-shadow`s in a 3 px ring of the canvas color, so an edge stops short of the glyphs and visibly passes behind them.
+It lives in the trace's own `textfont.shadow`, so it survives PNG export.
+
+### Result
+
+Measured per glyph on the rendered figure, at k = 5: no edge touches any label at 1680 (the README), 1440 or 1024 px; at 1280 px two hit labels and on a phone four have a neighbor's edge pass behind their knockout.
+On every canvas and at k = 3, 5 and 12, no label sits on its own node's edges, the query and study labels touch no edge at all, no label overlaps another or covers another node, and nothing leaves the canvas.
+On a phone this also removed a real collision: the query's name used to overlap the middle hit's label.
+
+### Rejected
+
+- **A blurred halo.** Tried first: a 3 px edge showed through the glyphs at full strength.
+- **Every hit label on its right.** Removed every crossing with the hit's own edges but left it in the hit-to-study band, where edges run at any slope and cross each other; neighbor crossings stayed at 2 to 25.
+- **Every hit label inside the query fan.** Better, because the fan's edges never cross, but the outer hits' fan edges still cut their neighbors' labels at 1280 px, and on a phone the middle hit's label ran into the query.
+- **Axes fitted exactly to the nodes.** Made the pixel model trivial and was shipped for one capture: Plotly hit-tests clicks and hover only inside the plot area, so the top hit, the query and every study lost half their target. Autorange is kept and modeled instead; a test pins it.
+- **Label plates (annotations with a background).** A rectangle hides a whole stretch of edge where the knockout hides only what lies under the glyphs, and annotations would separate the labels from the node trace that carries their hover and click data.
+

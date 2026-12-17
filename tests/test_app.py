@@ -94,6 +94,36 @@ def mounted_ids(app):
          "tissue": "Eye", "species": "mouse", "score": 0.9,
          "archs4_index": 1},
     ], None)))
+    # The match table exists only once a search has rows: its accession buttons
+    # carry their GSM and its sort headers their column, both pattern-matched.
+    from bridge_rna import results_view
+
+    row = {"gsm": "GSM1", "gse": "GSE1", "title": "Eye", "source_name": "",
+           "tissue": "Eye", "species": "Mus musculus", "archs4_index": 1,
+           "rank_a": 1, "score_a": 0.9, "rank_b": None, "score_b": None,
+           "identical": []}
+    trees.append(html.Div(results_view.render_table(
+        [row], {"k": 1, "comparison": False, "rows": [row]},
+        results_view.DEFAULT_SORT)))
+    # The upload job card exists only while a job is followed, and its buttons
+    # only in the states that offer them, so each state is mounted through the
+    # renderer the callback uses.
+    from bridge_rna import upload_job_view
+
+    job = {"id": "J" * 22, "secret": "s", "origin": "submitted"}
+    trees.append(html.Div(upload_job_view.render_card(
+        {**job, "snap": {"status": "running", "stage": "encode", "stages": []}})))
+    trees.append(html.Div(upload_job_view.render_card(
+        {**job, "handoff": "waiting", "snap": {"status": "succeeded", "stages": []}})))
+    # The Shared terms row exists only once a search returns: each word is a
+    # button whose id carries the word, so it is mounted through its builder.
+    from bridge_rna import digest
+
+    children, _style = results_view.render_digest(results_view.describe_payload(
+        {"hits": [{"gsm": "GSM1", "gse": "GSE1", "title": "retina"},
+                  {"gsm": "GSM2", "gse": "GSE2", "title": "retina"}]},
+        digest.TermTable({"retina": 2}, 1000)))
+    trees.append(html.Div(children))
     # The shell itself, built outside a request so it takes the default route.
     trees.append(app.layout() if callable(app.layout) else app.layout)
     for tree in trees:
@@ -117,18 +147,225 @@ def _id_key(component_id):
     return component_id
 
 
-def test_new_results_clear_ai_text_without_requesting_a_summary(app, monkeypatch):
+@pytest.mark.parametrize("trigger", ["hits-store", "results-visible-store"])
+def test_new_results_clear_ai_text_without_requesting_a_summary(app, monkeypatch,
+                                                                trigger):
+    """A new result, filter or sort clears the summary; only a request writes one."""
     from types import SimpleNamespace
     from bridge_rna import callbacks as retrieval_callbacks
 
     monkeypatch.setattr(retrieval_callbacks, "ctx",
-                        SimpleNamespace(triggered_id="hits-store"))
+                        SimpleNamespace(triggered_id=trigger))
     def unexpected_request():
         pytest.fail("Changing results must not request an AI service")
     monkeypatch.setattr(retrieval_callbacks, "unavailable_reason", unexpected_request)
-    callback = _callback_for(app, "ai-summary-button")
-    assert callback(1, {"sample_id": "new query", "hits": []}) == ("", "")
-    assert callback(1, None) == ("", "")
+    callback = _callback_for(app, "ai-request-store")
+    request = {"query": {"sample_id": "q"}, "hits": [{"gsm": "GSM1"}], "total": 1}
+    assert callback(request, 1, ["GSM1"]) == ("", "")
+    assert callback(None, 1, None) == ("", "")
+
+
+def test_an_ai_request_with_nothing_in_view_says_so(app, monkeypatch):
+    from types import SimpleNamespace
+    from bridge_rna import callbacks as retrieval_callbacks
+
+    monkeypatch.setattr(retrieval_callbacks, "ctx",
+                        SimpleNamespace(triggered_id="ai-request-store"))
+    callback = _callback_for(app, "ai-request-store")
+    assert callback({"query": None}, 1, [])[1].startswith("Run a search")
+    _, status = callback({"query": {"sample_id": "q"}, "hits": [], "total": 0}, 1, [])
+    assert status == "No matches pass the current filters."
+
+
+class _Tags:
+    """A stand-in for Ollama's `/api/tags` answer."""
+
+    def __init__(self, names, status=200):
+        self.status_code = status
+        self._names = names
+        self.text = "{}"
+
+    def json(self):
+        return {"models": [{"name": n} for n in self._names]}
+
+
+def _ai_request():
+    return {"query": {"sample_id": "OSD-100|eye", "study_id": "OSD-100"},
+            "hits": [{"gsm": "GSM1", "gse": "GSE1", "title": "retina",
+                      "geo_summary": ""}],
+            "total": 1}
+
+
+def test_ollama_running_with_no_model_is_answered_before_any_work(app, monkeypatch):
+    """Reproduced on 2026-11-10: Ollama running with nothing pulled, which is a
+    fresh install, made the click fetch GEO abstracts for 30 to 90 s and only
+    then say "no models are installed", beside a status line claiming a
+    summary of the matches. The precondition is one local request away."""
+    from types import SimpleNamespace
+    from bridge_rna import ai
+    from bridge_rna import callbacks as retrieval_callbacks
+
+    monkeypatch.setattr(ai, "AI_SUMMARY_PROVIDER", "ollama")
+    monkeypatch.setattr(ai, "OLLAMA_BASE_URL", "http://127.0.0.1:11434")
+    monkeypatch.setattr(ai.requests, "get", lambda *a, **k: _Tags([]))
+    monkeypatch.setattr(retrieval_callbacks, "ctx",
+                        SimpleNamespace(triggered_id="ai-request-store"))
+
+    def no_network(*_a, **_k):
+        pytest.fail("a summary that cannot be sent must not fetch anything")
+    monkeypatch.setattr(retrieval_callbacks, "_enrich_hits_from_ncbi_eutils", no_network)
+    monkeypatch.setattr(ai, "_fetch_osdr_study_summary", no_network)
+    monkeypatch.setattr(ai.requests, "post", no_network)
+
+    callback = _callback_for(app, "ai-request-store")
+    summary, status = callback(_ai_request(), 1, ["GSM1"])
+    assert "no models are installed" in summary
+    assert f"ollama pull {ai.OLLAMA_MODEL}" in summary
+    assert status == "", "no summary was produced, so no status may claim one"
+
+
+def test_ollama_with_a_model_installed_is_not_blocked(monkeypatch):
+    from bridge_rna import ai
+
+    monkeypatch.setattr(ai, "AI_SUMMARY_PROVIDER", "ollama")
+    monkeypatch.setattr(ai, "OLLAMA_BASE_URL", "http://127.0.0.1:11434")
+    monkeypatch.setattr(ai.requests, "get", lambda *a, **k: _Tags([ai.OLLAMA_MODEL]))
+    assert ai.unavailable_reason() is None
+    # Another model is enough: the call falls back to it, as it always has.
+    monkeypatch.setattr(ai.requests, "get", lambda *a, **k: _Tags(["llama3:8b"]))
+    assert ai.unavailable_reason() is None
+    # An answer that cannot be read is not evidence of "no models".
+    monkeypatch.setattr(ai.requests, "get", lambda *a, **k: _Tags([], status=500))
+    assert ai.unavailable_reason() is None
+
+
+def test_a_failed_summary_never_carries_a_summary_status(app, monkeypatch):
+    """Every failure the provider reports is a SummaryFailure, and the status
+    line beside it stays empty."""
+    from types import SimpleNamespace
+    from bridge_rna import ai
+    from bridge_rna import callbacks as retrieval_callbacks
+
+    monkeypatch.setattr(retrieval_callbacks, "ctx",
+                        SimpleNamespace(triggered_id="ai-request-store"))
+    monkeypatch.setattr(retrieval_callbacks, "unavailable_reason", lambda: None)
+    monkeypatch.setattr(ai, "_fetch_osdr_study_summary", lambda _sid: {})
+    callback = _callback_for(app, "ai-request-store")
+
+    monkeypatch.setattr(retrieval_callbacks, "_call_ai_summary",
+                        lambda _p: ai.SummaryFailure("AI Summary call failed: HTTP 500"))
+    summary, status = callback(_ai_request(), 1, ["GSM1"])
+    assert summary.startswith("AI Summary call failed") and status == ""
+
+    monkeypatch.setattr(retrieval_callbacks, "_call_ai_summary", lambda _p: "A real summary.")
+    summary, status = callback(_ai_request(), 1, ["GSM1"])
+    assert summary == "A real summary." and status == "Summary of the 1 matches shown."
+
+
+def test_the_precheck_never_blocks_a_setup_that_might_work(monkeypatch):
+    """Found in review: only an explicit empty list means "no models"."""
+    import requests
+    from bridge_rna import ai
+
+    monkeypatch.setattr(ai, "AI_SUMMARY_PROVIDER", "ollama")
+    monkeypatch.setattr(ai, "OLLAMA_BASE_URL", "http://127.0.0.1:11434")
+
+    class Unnamed(_Tags):
+        def json(self):
+            return {"models": [{}, {"model": "working:latest"}]}
+    monkeypatch.setattr(ai.requests, "get", lambda *a, **k: Unnamed([]))
+    assert ai.unavailable_reason() is None
+
+    def slow(*_a, **_k):
+        raise requests.exceptions.ReadTimeout("busy")
+    monkeypatch.setattr(ai.requests, "get", slow)
+    assert ai.unavailable_reason() is None, "a busy Ollama is not an absent one"
+
+    def no_route(*_a, **_k):
+        raise requests.exceptions.ConnectTimeout("no route")
+    monkeypatch.setattr(ai.requests, "get", no_route)
+    assert "Could not reach Ollama" in (ai.unavailable_reason() or "")
+
+
+class _Reply:
+    def __init__(self, text, status=200):
+        self.status_code = status
+        self.text = text
+
+    def json(self):
+        import json
+        return json.loads(self.text)
+
+
+@pytest.mark.parametrize("body", ['{"response": "", "done": true}',
+                                  '{"error": "model failed to load"}', ""])
+def test_an_ollama_reply_without_text_is_a_failure_not_a_summary(monkeypatch, body):
+    from bridge_rna import ai
+
+    monkeypatch.setattr(ai, "OLLAMA_BASE_URL", "http://127.0.0.1:11434")
+    monkeypatch.setattr(ai.requests, "get", lambda *a, **k: _Tags([ai.OLLAMA_MODEL]))
+    monkeypatch.setattr(ai.requests, "post", lambda *a, **k: _Reply(body))
+    out = ai._call_ollama_summary("p")
+    assert isinstance(out, ai.SummaryFailure)
+    if "error" in body:
+        assert "model failed to load" in out
+
+    monkeypatch.setattr(ai.requests, "post",
+                        lambda *a, **k: _Reply('{"response": "A summary."}'))
+    out = ai._call_ollama_summary("p")
+    assert out == "A summary." and not isinstance(out, ai.SummaryFailure)
+
+
+def test_the_ollama_fallback_model_is_held_to_the_same_rule(monkeypatch):
+    from bridge_rna import ai
+
+    monkeypatch.setattr(ai, "OLLAMA_BASE_URL", "http://127.0.0.1:11434")
+    monkeypatch.setattr(ai.requests, "get", lambda *a, **k: _Tags(["llama3:8b"]))
+    replies = iter([_Reply('{"error": "model not found"}', status=404),
+                    _Reply('{"response": ""}')])
+    monkeypatch.setattr(ai.requests, "post", lambda *a, **k: next(replies))
+    out = ai._call_ollama_summary("p")
+    assert isinstance(out, ai.SummaryFailure) and "fallback model: llama3:8b" in out
+
+    replies = iter([_Reply('{"error": "model not found"}', status=404),
+                    _Reply('{"response": "Fine."}')])
+    out = ai._call_ollama_summary("p")
+    assert out == "[Using fallback model: llama3:8b]\n\nFine."
+    assert not isinstance(out, ai.SummaryFailure)
+
+
+@pytest.mark.parametrize("body,ok", [('{"summary": "Text."}', True),
+                                     ('{"message": "Internal error"}', False),
+                                     ("plain text summary", True), ("", False)])
+def test_a_bedrock_reply_without_text_is_a_failure_not_a_summary(monkeypatch, body, ok):
+    from bridge_rna import ai
+
+    monkeypatch.setattr(ai, "BEDROCK_API_URL", "https://example.invalid/q")
+    monkeypatch.setattr(ai.requests, "post", lambda *a, **k: _Reply(body))
+    out = ai._call_bedrock_summary("p")
+    assert isinstance(out, ai.SummaryFailure) is (not ok)
+
+
+def test_every_provider_failure_is_marked(monkeypatch):
+    import requests
+    from bridge_rna import ai
+
+    monkeypatch.setattr(ai, "OLLAMA_BASE_URL", "http://127.0.0.1:11434")
+    # No real request: model discovery is answered here, not by a local Ollama.
+    monkeypatch.setattr(ai.requests, "get", lambda *a, **k: _Tags([ai.OLLAMA_MODEL]))
+
+    def refused(*_a, **_k):
+        raise requests.exceptions.ConnectionError("refused")
+    monkeypatch.setattr(ai.requests, "post", refused)
+    assert isinstance(ai._call_ollama_summary("p"), ai.SummaryFailure)
+
+    monkeypatch.setattr(ai, "BEDROCK_API_URL", "")
+    assert isinstance(ai._call_bedrock_summary("p"), ai.SummaryFailure)
+    monkeypatch.setattr(ai, "BEDROCK_API_URL", "https://example.invalid/q")
+    assert isinstance(ai._call_bedrock_summary("p"), ai.SummaryFailure)
+
+    monkeypatch.setattr(ai, "AI_SUMMARY_PROVIDER", "nonsense")
+    assert isinstance(ai._call_ai_summary("p"), ai.SummaryFailure)
 
 
 def test_source_identifiers_link_to_the_record_without_changing_metadata(monkeypatch):
@@ -189,7 +426,9 @@ def test_app_builds(app):
     assert app.title == "Bridge RNA"
 
 
-def test_evidence_payload_is_json_safe_and_uses_the_fixed_depth():
+def test_evidence_payload_is_a_json_safe_marker_without_rows():
+    """The retrieval view stores whether the matches can be explored and their
+    label; the map builds the rows from the stored hits (since 2026-10-22)."""
     import numpy as np
     import pandas as pd
 
@@ -198,15 +437,11 @@ def test_evidence_payload_is_json_safe_and_uses_the_fixed_depth():
     frame = pd.DataFrame([
         {"gsm": "GSM1", "score": np.float32(0.9),
          "archs4_index": np.int64(7)},
-        {"gsm": "GSM2", "score": np.float32(0.8),
-         "archs4_index": np.int64(8)},
     ])
     payload = retrieval_callbacks._evidence_payload(frame, label="Cohort A")
 
-    assert payload["depth_requested"] == 250
-    assert payload["depth_returned"] == 2
-    assert [row["rank"] for row in payload["hits"]] == [1, 2]
-    assert all(type(row["rank"]) is int for row in payload["hits"])
+    assert payload == {"available": True, "reason": "", "label": "Cohort A",
+                       "from_hits": True}
     assert json.loads(json.dumps(payload)) == payload
 
 
@@ -216,10 +451,9 @@ def test_missing_supported_evidence_payload_requires_rerunning_the_retrieval():
     payload = retrieval_callbacks._evidence_payload(None, label="ignored")
 
     assert payload["available"] is False
-    assert payload["depth_requested"] == 250
     assert payload["depth_returned"] == 0
-    assert "saved retrieval predates evidence neighborhoods" in payload["reason"]
-    assert "Run this supported retrieval again" in payload["reason"]
+    assert "saved retrieval predates the neighborhood explorer" in payload["reason"]
+    assert "Run this retrieval again" in payload["reason"]
 
 
 @pytest.mark.parametrize("mode", ["demo", "precomputed"])
@@ -230,7 +464,7 @@ def test_fresh_unsupported_evidence_payload_does_not_invite_the_same_rerun(mode)
         None, label="ignored", mode=mode)
 
     assert payload["available"] is False
-    assert f"{mode} mode cannot provide" in payload["reason"]
+    assert f"{mode} mode cannot place its matches" in payload["reason"]
     assert "Rerunning that same mode will not add it" in payload["reason"]
     assert "cached OSDR sample, uploaded counts, or cohort retrieval" \
         in payload["reason"]
@@ -265,36 +499,52 @@ def _retrieval_frame(prefix, count, start=0):
     ])
 
 
-def test_cached_sample_callback_carries_its_evidence_neighborhood(
+def test_cached_sample_callback_marks_its_matches_explorable(
     app, monkeypatch
 ):
+    """The stored neighborhood is a marker; the map explores the stored hits.
+
+    The scan's wider evidence frame is ignored: since 2026-10-22 the explorer
+    is the retrieved matches, so its rows are exactly `payload["hits"]`.
+    """
     from bridge_rna import callbacks as retrieval_callbacks
+    from manifold import callbacks as map_callbacks
 
     hits = _retrieval_frame("GSM-A-", 2)
     neighborhood = _retrieval_frame("GSM-A-", 4)
     monkeypatch.setattr(
         retrieval_callbacks,
         "search_hits_with_neighborhood",
-        lambda **_kwargs: (hits, neighborhood, "cached"),
-    )
-    monkeypatch.setattr(
-        retrieval_callbacks,
-        "build_network_figure",
-        lambda *, query, hits_df: {"requested_count": len(hits_df)},
+        lambda **_kwargs: (hits, neighborhood, "cached", [0.9, 0.8]),
     )
     query = retrieval_callbacks.samples_df.iloc[0]
 
-    network, payload, _status = _callback_for(app, "search-button")(
-        1, query["sample_id"], 2, "", []
+    payload, _status = _callback_for(app, "search-button")(
+        1, query["sample_id"], 2, None, "", []
     )
 
-    assert network["requested_count"] == 2
     assert len(payload["hits"]) == 2
-    assert payload["neighborhood"]["available"] is True
-    assert payload["neighborhood"]["label"] == query["sample_name"]
-    assert [row["gsm"] for row in payload["neighborhood"]["hits"]] == [
-        "GSM-A-0", "GSM-A-1", "GSM-A-2", "GSM-A-3"
-    ]
+    assert payload["score_profile"] == [0.9, 0.8]
+    assert payload["neighborhood"] == {
+        "available": True, "reason": "", "label": query["sample_name"],
+        "from_hits": True,
+    }
+    explored = map_callbacks._neighborhood_payload_for_arm(payload, "a")
+    assert [row["gsm"] for row in explored["hits"]] == ["GSM-A-0", "GSM-A-1"]
+    assert explored["label"] == query["sample_name"]
+
+
+def test_mounting_the_view_never_clears_the_sessions_results(app):
+    """The search fires when the view mounts; only a click may write hits-store.
+
+    Answering the mount with None wiped the retrieval every time a user came
+    back from the map, so the view that ran it showed nothing.
+    """
+    from dash import no_update
+
+    search = _callback_for(app, "search-button")
+    assert search(0, None, 5, None, "", []) == (no_update, no_update)
+    assert search(None, "OSD-100|x", 5, None, "", []) == (no_update, no_update)
 
 
 def test_demo_sample_callback_keeps_hits_and_marks_evidence_unavailable(
@@ -306,78 +556,157 @@ def test_demo_sample_callback_keeps_hits_and_marks_evidence_unavailable(
     monkeypatch.setattr(
         retrieval_callbacks,
         "search_hits_with_neighborhood",
-        lambda **_kwargs: (hits, None, "demo"),
-    )
-    monkeypatch.setattr(
-        retrieval_callbacks,
-        "build_network_figure",
-        lambda *, query, hits_df: {"requested_count": len(hits_df)},
+        lambda **_kwargs: (hits, None, "demo", [0.9, 0.8]),
     )
     query = retrieval_callbacks.samples_df.iloc[0]
 
-    network, payload, _status = _callback_for(app, "search-button")(
-        1, query["sample_id"], 2, "", []
+    payload, _status = _callback_for(app, "search-button")(
+        1, query["sample_id"], 2, None, "", []
     )
 
-    assert network["requested_count"] == 2
     assert [row["gsm"] for row in payload["hits"]] == ["GSM-D-0", "GSM-D-1"]
     assert payload["neighborhood"]["available"] is False
-    assert "demo mode cannot provide" in payload["neighborhood"]["reason"]
+    assert "demo mode cannot place its matches" in payload["neighborhood"]["reason"]
     assert "Rerunning that same mode will not add it" \
         in payload["neighborhood"]["reason"]
 
 
-def test_upload_callback_carries_evidence_without_expanding_the_network(
-    app, monkeypatch
-):
-    from bridge_rna import callbacks as retrieval_callbacks
+def test_an_uploaded_result_marks_its_matches_explorable_and_keeps_its_profile():
+    """The payload an upload job saves, read the way the map reads it."""
+    from bridge_rna import upload_jobs
+    from manifold import callbacks as map_callbacks
 
     hits = _retrieval_frame("GSM-U-", 2)
     neighborhood = _retrieval_frame("GSM-U-", 4)
-    monkeypatch.setattr(
-        retrieval_callbacks,
-        "run_uploaded_retrieval_with_neighborhood",
-        lambda **_kwargs: (hits, neighborhood),
-    )
-    monkeypatch.setattr(
-        retrieval_callbacks,
-        "build_network_figure",
-        lambda *, query, hits_df: {"requested_count": len(hits_df)},
-    )
+    payload, _message = upload_jobs.build_upload_payload(
+        "A" * 22, filename="counts.csv", column="Sample A", scoring="cosine",
+        enriched=False, hits=hits, neighborhood=neighborhood, profile=[0.9, 0.8])
 
-    network, payload, _status = _callback_for(app, "upload-search-button")(
-        1,
-        {"path": "counts.csv", "filename": "counts.csv", "columns": ["Sample A"]},
-        "Sample A",
-        2,
-        "",
-        [],
-    )
-
-    assert network["requested_count"] == 2
     assert len(payload["hits"]) == 2
+    assert payload["score_profile"] == [0.9, 0.8]
     assert payload["neighborhood"]["label"] == "Sample A"
-    assert payload["neighborhood"]["depth_returned"] == 4
+    assert payload["neighborhood"]["from_hits"] is True
+    assert "hits" not in payload["neighborhood"]
+    explored = map_callbacks._neighborhood_payload_for_arm(payload, "a")
+    assert explored["depth_returned"] == 2
+    assert [row["gsm"] for row in explored["hits"]] == ["GSM-U-0", "GSM-U-1"]
 
 
-def test_comparison_callback_keeps_independent_evidence_for_both_arms(
+def test_embed_and_search_queues_a_job_and_puts_its_link_in_the_url(app, monkeypatch):
+    """The click returns at once with a job; nothing is embedded in the request."""
+    from types import SimpleNamespace
+
+    from bridge_rna import callbacks as retrieval_callbacks
+    from bridge_rna import upload_jobs
+
+    staged = retrieval_callbacks._stage_upload(b"gene,S\nENSMUSG1,1\n", ".csv")
+    seen = {}
+
+    def fake_submit(path, **kwargs):
+        seen.update(kwargs, path=path)
+        return SimpleNamespace(id="J" * 22, cancel_secret="secret",
+                               params={"filename": kwargs["filename"],
+                                       "column": kwargs["column"]})
+
+    monkeypatch.setattr(upload_jobs, "submit", fake_submit)
+    submit = _callback_for(app, "upload-search-button")
+    state, history, search, poll_disabled, status = submit(
+        1, {"path": staged, "filename": "counts.csv", "columns": ["Sample A"]},
+        "Sample A", 7, None, "", ["on"], None, None, 12345, "?q=OSD-1|x",
+        {"id": "B" * 22, "secrets": {"B" * 22: "older"}})
+
+    assert str(seen["path"]) == str(Path(staged).resolve())
+    assert seen["column"] == "Sample A" and seen["topk"] == 7 and seen["enrich"] is True
+    assert seen["entrez_email"] == retrieval_callbacks.GENERIC_ENTREZ_EMAIL
+    # Reuse is claimed with this tab's secrets, never with its list of ids.
+    assert seen["reuse_from"] == {"B" * 22: "older"}
+    assert state == {"id": "J" * 22, "secret": "secret", "origin": "submitted",
+                     "hits_stamp": 12345,
+                     # The older job's secret survives, so it can still be cancelled.
+                     "secrets": {"B" * 22: "older", "J" * 22: "secret"}}
+    assert history[0]["id"] == "J" * 22
+    assert "job=" + "J" * 22 in search and "q=OSD-1" in search
+    assert poll_disabled is False and status is None
+
+
+def test_embed_and_search_refuses_a_path_it_did_not_stage(app, monkeypatch, tmp_path):
+    """upload-store is the browser's claim; a path outside the staging dir is no file."""
+    from bridge_rna import upload_jobs
+
+    called = []
+    monkeypatch.setattr(upload_jobs, "submit", lambda *a, **k: called.append(a))
+    elsewhere = tmp_path / "secret.csv"
+    elsewhere.write_text("gene,S\nENSMUSG1,1\n")
+    submit = _callback_for(app, "upload-search-button")
+    *_ignored, status = submit(
+        1, {"path": str(elsewhere), "filename": "x.csv", "columns": ["S"]},
+        "S", 5, None, "", [], None, None, -1, "", None)
+    assert called == []
+    assert "Upload a counts file first" in str(status)
+
+
+def test_a_file_staged_by_one_worker_is_searched_by_the_other(app, monkeypatch, tmp_path):
+    """Gunicorn runs two workers; the upload and Embed & search may land on either.
+
+    Worker B is stood in for by giving this process a fresh staging directory
+    after the file was staged into worker A's.
+    """
+    from bridge_rna import callbacks as retrieval_callbacks
+    from bridge_rna import upload_jobs
+
+    staged = Path(retrieval_callbacks._stage_upload(b"gene,S\nENSMUSG1,1\n", ".csv"))
+    worker_b = tmp_path / f"{retrieval_callbacks._UPLOAD_DIR_PREFIX}999999_b"
+    worker_b.mkdir()
+    monkeypatch.setattr(retrieval_callbacks, "_UPLOAD_DIR", worker_b)
+    monkeypatch.setattr(retrieval_callbacks.tempfile, "gettempdir",
+                        lambda: str(staged.parent.parent))
+    seen = []
+
+    class _Job:
+        id, cancel_secret, params = "A" * 22, "s" * 22, {"filename": "x.csv", "column": "S"}
+
+    monkeypatch.setattr(upload_jobs, "submit", lambda path, **k: seen.append(path) or _Job())
+    submit = _callback_for(app, "upload-search-button")
+    submit(1, {"path": str(staged), "filename": "x.csv", "columns": ["S"]},
+           "S", 5, None, "", [], None, None, -1, "", None)
+    assert seen and Path(seen[0]) == staged.resolve()
+    staged.unlink()
+
+
+def test_a_symlink_into_the_staging_dir_is_not_a_staged_file(tmp_path):
+    from bridge_rna import callbacks as retrieval_callbacks
+
+    staged = Path(retrieval_callbacks._stage_upload(b"gene,S\n", ".csv"))
+    link = staged.parent / "upload_link.csv"
+    link.symlink_to(tmp_path / "anything")
+    try:
+        assert retrieval_callbacks._is_staged_upload(str(link)) is None
+        assert retrieval_callbacks._is_staged_upload(str(staged)) == staged.resolve()
+        assert retrieval_callbacks._is_staged_upload(str(staged.parent / ".." / staged.name)) is None
+    finally:
+        link.unlink()
+        staged.unlink()
+
+
+def test_comparison_callback_keeps_independent_matches_for_both_arms(
     app, monkeypatch
 ):
     import numpy as np
 
     from bridge_rna import callbacks as retrieval_callbacks
     from bridge_rna import cohorts as C
+    from manifold import callbacks as map_callbacks
 
-    facets = ("study", "tissue", "spaceflight")
+    facets = ("study", "organ", "spaceflight")
     cohort_a = C.Cohort(
         "COHORT|a", "OSD-1", facets,
-        {"study": "OSD-1", "tissue": "Liver", "spaceflight": "Flight"},
-        ("A1", "A2"),
+        {"study": "OSD-1", "organ": "Liver", "spaceflight": "Flight"},
+        ("A1", "A2"), ("Liver",),
     )
     cohort_b = C.Cohort(
         "COHORT|b", "OSD-1", facets,
-        {"study": "OSD-1", "tissue": "Liver", "spaceflight": "Ground"},
-        ("B1", "B2"),
+        {"study": "OSD-1", "organ": "Liver", "spaceflight": "Ground"},
+        ("B1", "B2"), ("Liver",),
     )
     hits_a = _retrieval_frame("GSM-A-", 2, start=10)
     hits_b = _retrieval_frame("GSM-B-", 2, start=20)
@@ -389,44 +718,39 @@ def test_comparison_callback_keeps_independent_evidence_for_both_arms(
         C, "find_cohort", lambda cohort_id, facets=None: by_id.get(cohort_id)
     )
     results = {
-        cohort_a.members: (hits_a, neighborhood_a, rows),
-        cohort_b.members: (hits_b, neighborhood_b, rows),
+        cohort_a.members: (hits_a, neighborhood_a, rows, [0.9, 0.8]),
+        cohort_b.members: (hits_b, neighborhood_b, rows, [0.7, 0.6]),
     }
     monkeypatch.setattr(
         retrieval_callbacks,
         "run_cohort_retrieval_with_neighborhood",
-        lambda members, topk: results[tuple(members)],
+        lambda members, topk, scoring="cosine": results[tuple(members)],
     )
-    seen = {}
-
-    def comparison_figure(**kwargs):
-        seen.update(kwargs)
-        return {"comparison": True}
-
-    monkeypatch.setattr(
-        retrieval_callbacks, "build_comparison_figure", comparison_figure
-    )
-
-    network, payload, _status = _callback_for(app, "cohort-search-button")(
+    payload, _status = _callback_for(app, "cohort-search-button")(
         1,
         cohort_a.cohort_id,
         list(cohort_a.members),
         cohort_b.cohort_id,
         list(facets),
         2,
+        None,
         "",
         [],
     )
 
-    assert network == {"comparison": True}
-    assert len(seen["hits_a"]) == len(seen["hits_b"]) == 2
     assert len(payload["hits"]) == len(payload["comparison"]["hits_b"]) == 2
+    assert payload["score_profile"] == [0.9, 0.8]
+    assert payload["comparison"]["score_profile_b"] == [0.7, 0.6]
     assert payload["neighborhood"]["label"] == cohort_a.label
     assert payload["comparison"]["neighborhood_b"]["label"] == cohort_b.label
-    assert payload["neighborhood"]["depth_returned"] == 4
-    assert payload["comparison"]["neighborhood_b"]["depth_returned"] == 5
-    assert payload["neighborhood"]["hits"][0]["gsm"] == "GSM-A-0"
-    assert payload["comparison"]["neighborhood_b"]["hits"][0]["gsm"] == "GSM-B-0"
+    assert payload["neighborhood"]["from_hits"] is True
+    assert payload["comparison"]["neighborhood_b"]["from_hits"] is True
+    explored_a = map_callbacks._neighborhood_payload_for_arm(payload, "a")
+    explored_b = map_callbacks._neighborhood_payload_for_arm(payload, "b")
+    assert [row["gsm"] for row in explored_a["hits"]] == ["GSM-A-0", "GSM-A-1"]
+    assert [row["gsm"] for row in explored_b["hits"]] == ["GSM-B-0", "GSM-B-1"]
+    assert explored_a["label"] == cohort_a.label
+    assert explored_b["label"] == cohort_b.label
 
 
 def test_every_callback_target_exists_in_some_view(app, mounted_ids):
@@ -514,7 +838,8 @@ def test_both_halves_register_their_callbacks(app):
     a control is touched. Assert one signature callback from each half."""
     keys = " ".join(app.callback_map)
     assert "manifold-graph.figure" in keys, "the map's render callback is missing"
-    assert "network-graph.figure" in keys, "the retrieval's search callback is missing"
+    assert "hits-store.data" in keys, "the retrieval's search callback is missing"
+    assert "results-table-wrap.children" in keys, "the results table callback is missing"
     assert "page-content.children" in keys, "the router callback is missing"
 
 
@@ -699,11 +1024,10 @@ def test_unassigned_study_button_focuses_rows_with_blank_gse():
     )) if type(c).__name__ == "Button")
 
     focus = callbacks.next_neighborhood_focus(button.id, 1)
-    payload = {"neighborhood": {
-        "available": True, "label": "A", "depth_returned": 1,
-        "hits": [{"rank": 1, "gsm": "GSM1", "gse": "",
-                  "score": 0.99, "archs4_index": 4}],
-    }}
+    payload = {
+        "hits": [{"gsm": "GSM1", "gse": "", "score": 0.99, "archs4_index": 4}],
+        "neighborhood": {"available": True, "label": "A", "from_hits": True},
+    }
     overlay = callbacks._neighborhood_overlay(payload, "a", focus)
 
     assert "No GSE recorded" in _text(button)
@@ -804,8 +1128,8 @@ def test_drawer_distinguishes_stale_supported_from_fresh_unsupported_results():
         {"mode": "cached", "hits": [{"gsm": "GSM1"}]},
         "a", "overview", "", None)
     unsupported_reason = (
-        "The demo mode cannot provide an exact top-250 cosine neighborhood in "
-        "512-D. Rerunning that same mode will not add it. Use a cached OSDR "
+        "The demo mode cannot place its matches on the map, so there is nothing "
+        "to explore. Rerunning that same mode will not add it. Use a cached OSDR "
         "sample, uploaded counts, or cohort retrieval instead."
     )
     unsupported = callbacks.neighborhood_drawer_state(
@@ -815,9 +1139,9 @@ def test_drawer_distinguishes_stale_supported_from_fresh_unsupported_results():
 
     stale_text = _text(stale["body"])
     unsupported_text = _text(unsupported["body"])
-    assert "saved retrieval predates evidence neighborhoods" in stale_text
-    assert "Run this supported retrieval again" in stale_text
-    assert "demo mode cannot provide" in unsupported_text
+    assert "saved retrieval predates the neighborhood explorer" in stale_text
+    assert "Run this retrieval again" in stale_text
+    assert "demo mode cannot place its matches" in unsupported_text
     assert "Rerunning that same mode will not add it" in unsupported_text
     assert stale_text != unsupported_text
 
@@ -905,7 +1229,10 @@ def test_one_callback_owns_neighborhood_focus_state(app):
     inputs = {(str(i["id"]), i["property"])
               for i in app.callback_map[writers[0]]["inputs"]}
     assert ("manifold-graph", "clickData") in inputs
-    assert ("hits-store", "data") in inputs
+    # A new retrieval resets the focus, and its arrival is all this reads:
+    # the timestamp, never the 472 KB payload.
+    assert ("hits-store", "modified_timestamp") in inputs
+    assert ("hits-store", "data") not in inputs
     assert any("neighborhood-study" in component_id
                for component_id, _property in inputs)
     assert any("neighborhood-sample" in component_id
@@ -939,17 +1266,17 @@ def test_map_neighborhood_click_reveals_samples_without_clearing_controls():
 
 
 def test_selected_sample_detail_ignores_filter_but_list_keeps_filter():
-    payload = {"neighborhood": {
-        "available": True, "label": "A", "depth_returned": 2,
+    payload = {
         "hits": [
-            {"rank": 1, "gsm": "GSM1", "gse": "GSE1",
+            {"gsm": "GSM1", "gse": "GSE1",
              "title": "Retina sample", "tissue": "Eye",
              "species": "mouse", "score": 0.99, "archs4_index": 1},
-            {"rank": 2, "gsm": "GSM2", "gse": "GSE2",
+            {"gsm": "GSM2", "gse": "GSE2",
              "title": "Brain sample", "tissue": "Brain",
              "species": "mouse", "score": 0.98, "archs4_index": 2},
         ],
-    }}
+        "neighborhood": {"available": True, "label": "A", "from_hits": True},
+    }
 
     state = callbacks.neighborhood_drawer_state(
         payload, "a", "samples", "GSM1",
@@ -965,14 +1292,14 @@ def test_selected_sample_detail_ignores_filter_but_list_keeps_filter():
 
 
 def test_selected_sample_detail_survives_an_empty_filtered_list():
-    payload = {"neighborhood": {
-        "available": True, "label": "A", "depth_returned": 1,
+    payload = {
         "hits": [
-            {"rank": 1, "gsm": "GSM2", "gse": "GSE2",
+            {"gsm": "GSM2", "gse": "GSE2",
              "title": "Brain sample", "tissue": "Brain",
              "species": "mouse", "score": 0.98, "archs4_index": 2},
         ],
-    }}
+        "neighborhood": {"available": True, "label": "A", "from_hits": True},
+    }
 
     state = callbacks.neighborhood_drawer_state(
         payload, "a", "samples", "no matches",
@@ -1184,11 +1511,11 @@ def test_legend_filter_survives_an_empty_store():
     assert callbacks.filtered_legend_rows(None, None) == []
 
 
-def test_retrieval_network_offers_inspection_navigation_and_export_without_selection():
+def test_results_plot_offers_inspection_navigation_and_export_without_selection():
     from bridge_rna import layout as retrieval_layout
 
     graph = next(c for c in _walk(retrieval_layout.build_view())
-                 if getattr(c, "id", None) == "network-graph")
+                 if getattr(c, "id", None) == "results-plot")
     removed = set(graph.config.get("modeBarButtonsToRemove", []))
     assert {"select2d", "lasso2d"} <= removed
     assert removed.isdisjoint({"toImage", "pan2d", "zoom2d", "resetScale2d"})
@@ -1223,9 +1550,34 @@ def test_zoom_event_becomes_a_viewport():
 
 def test_autorange_resets_the_viewport():
     assert callbacks._viewport_from_relayout({"xaxis.autorange": True}) is None
-    assert callbacks._viewport_from_relayout({"autosize": True}) is None
     assert callbacks._viewport_from_relayout(None) is None
     assert callbacks._viewport_from_relayout({}) is None
+
+
+def test_a_resize_is_not_a_reset():
+    """Docking the evidence drawer resizes the graph; it must not unframe it.
+
+    dcc.Graph forwards a responsive resize as `relayoutData = {"autosize":
+    true}`, and reading that as "whole map" made Fit results do nothing after
+    any scroll-zoom: the click framed the map, the drawer docked, and the
+    resize erased the frame. Reproduced on the real corpus 3 times in 3.
+    """
+    assert callbacks._viewport_from_relayout({"autosize": True}) == "unchanged"
+
+
+def test_holding_a_frame_across_a_resize_cannot_rewrite_the_stored_frame():
+    """`assets/map-frame.js` relayouts with whole-range keys to hold a frame.
+
+    The window it puts on screen is derived from the stored frame and the
+    canvas, so storing it would make the frame drift with every resize - the
+    very order-dependence the asset exists to remove. Plotly adds
+    `autorange: false` to the event when a range is set, which must not read
+    as a reset either.
+    """
+    assert callbacks._viewport_from_relayout({
+        "xaxis.range": [1.0, 2.0], "yaxis.range": [3.0, 4.0],
+        "xaxis.autorange": False, "yaxis.autorange": False,
+    }) == "unchanged"
 
 
 def test_non_zoom_events_leave_the_sample_alone():
@@ -1344,6 +1696,10 @@ def test_2d_aspect_constraint_preserves_ranges_when_the_canvas_resizes():
     The x/y scales remain equal, but Plotly must absorb a new canvas aspect
     ratio in the axis domains.  Its default ``range`` constraint instead
     changed the visible x range when the neighborhood drawer narrowed the map.
+
+    This holds for the unframed map only. A framed figure switches to
+    ``range`` and is held across a resize by `assets/map-frame.js` instead -
+    see `test_a_framed_figure_states_the_window_it_framed`.
     """
     layout_2d = theme.base_figure_layout(False)
     assert layout_2d["xaxis"]["constrain"] == "domain"
@@ -1373,6 +1729,82 @@ def test_an_unframed_figure_releases_the_axes_rather_than_omitting_them():
     assert "range" not in freed["xaxis"]
 
     assert callbacks.viewport_axes([1.0, 2.0, 3.0, 4.0], "3d") == {}
+
+
+def test_a_framed_figure_states_the_window_it_framed():
+    """The axis ranges stop naming the frame once Plotly has drawn them.
+
+    Equal-scale axes are fitted by widening one range, and Plotly writes the
+    widened range back into the layout, so a resize after the figure lands
+    starts from the wrong window. `assets/map-frame.js` holds the frame from
+    `meta.viewport` instead; an unframed figure must carry none, or the asset
+    would pin a whole-map view that Plotly's autorange already keeps exact.
+    """
+    framed = callbacks.viewport_axes((1.0, 2.0, 3.0, 4.0), "2d")
+    assert framed["meta"] == {"viewport": [1.0, 2.0, 3.0, 4.0]}
+    # A frame fills the canvas around itself. In domain mode, once the asset
+    # has relayouted a range, Plotly letterboxes the frame on the next wider
+    # canvas - measured as one empty-banded paint on most drawer closes.
+    assert framed["xaxis"]["constrain"] == "range"
+    assert framed["yaxis"]["constrain"] == "range"
+    freed = callbacks.viewport_axes(None, "2d")
+    assert "constrain" not in freed["xaxis"], (
+        "the whole map must keep the theme's domain constraint")
+    assert "meta" not in callbacks.viewport_axes(None, "2d")
+    assert "meta" not in callbacks.viewport_axes(None, "2d", preserve=True)
+    assert callbacks.viewport_axes((1.0, 2.0, 3.0, 4.0), "3d") == {}
+
+    # And it survives Plotly's own layout validation on a real figure, which
+    # is what actually reaches the browser.
+    fig = render.build_figure("pca", "2d", "species", ["archs4", "osdr"],
+                              1500, (1.0, 2.0, 3.0, 4.0))[0]
+    fig.update_layout(**framed)
+    assert fig.to_plotly_json()["layout"]["meta"] == {
+        "viewport": [1.0, 2.0, 3.0, 4.0]}
+
+
+def test_releasing_a_frame_renames_the_axes_revision_and_nothing_else_does(app):
+    """Reset view must win over a scroll-zoom that never got a figure painted.
+
+    `uirevision` keeps a GUI zoom unless the figure moves the attribute away
+    from its value before the zoom, and from the whole map that value is
+    `autorange: true` - the value a reset restates. Scrolling fast enough that
+    Dash superseded every zoomed figure and then pressing Reset left the map
+    zoomed with the store unframed: 3 times in 8 on the real corpus. So each
+    2-D axis carries its own revision, renamed exactly when a frame is
+    released on purpose, and kept by every other update.
+    """
+    first = callbacks.axis_revision("umap", "2d", None)
+    assert callbacks.axis_revision("umap", "2d", 0) == first
+    assert callbacks.axis_revision("umap", "2d", 1) != first
+    assert callbacks.axis_revision("pca", "2d", None) != first
+    assert callbacks.axis_revision("umap", "3d", None) != first
+
+    for vp, preserve in ((None, False), (None, True), ((1.0, 2.0, 3.0, 4.0), False)):
+        axes = callbacks.viewport_axes(vp, "2d", preserve=preserve, revision=first)
+        assert axes["xaxis"]["uirevision"] == first
+        assert axes["yaxis"]["uirevision"] == first
+    # The preserving branch names the revision and still restates no range.
+    kept = callbacks.viewport_axes(None, "2d", preserve=True, revision=first)
+    assert "range" not in kept["xaxis"] and "autorange" not in kept["xaxis"]
+    assert callbacks.viewport_axes(None, "3d", revision=first) == {}
+
+    key = next(k for k in app.callback_map if "manifold-graph.figure" in k)
+    states = {(s["id"], s["property"]) for s in app.callback_map[key]["state"]}
+    assert ("reset-view", "n_clicks") in states
+    inputs = {i["id"] for i in app.callback_map[key]["inputs"]}
+    assert "reset-view" not in inputs, (
+        "the reset already arrives through viewport-store; an Input would "
+        "rebuild the figure twice per click")
+
+
+def test_the_frame_holder_ships_and_reads_the_meta_the_server_writes():
+    """The asset and the server must name the same key, and it must ship."""
+    from deploy import common
+    source = (paths.ASSETS_DIR / "map-frame.js").read_text()
+    assert "meta.viewport" in source
+    assert "plotly_react" in source and "plotly_relayout" in source
+    assert common.runtime_path("assets/map-frame.js")
 
 
 def test_one_callback_owns_the_viewport_and_every_framing_action_feeds_it(app):
@@ -1528,6 +1960,22 @@ def test_the_retrieval_input_rules_cannot_reach_the_map():
     assert ".sidebar .dash-input .dash-input-element" in retrieve
 
 
+def test_an_inspector_disclosure_keeps_its_marker_apart_from_its_title():
+    """"▸GEO summary": the triangle sat flush against the title.
+
+    The marker was `content: "▸ "` on an inline-block, and the trailing space
+    of an inline-block is trimmed at the end of its own line box, so the gap
+    the string asked for never rendered. The gap is now layout, not a
+    character, and the marker turns rather than swapping glyphs.
+    """
+    retrieve = (paths.ASSETS_DIR / "retrieve.css").read_text()
+    summary = re.search(r"\.detail-collapse > summary \{([^}]*)\}", retrieve).group(1)
+    marker = re.search(r"\.detail-collapse > summary::before \{([^}]*)\}", retrieve).group(1)
+    assert "display: flex" in summary and "gap:" in summary
+    assert 'content: ""' in marker and "transform:" in marker
+    assert not re.search(r"\.detail-collapse\[open\] > summary::before \{[^}]*content:", retrieve)
+
+
 def test_the_map_view_has_a_landmark_and_a_heading(map_view):
     """The map had a page title and no structure under it.
 
@@ -1618,13 +2066,16 @@ def test_every_dropdown_and_slider_is_named_by_something(mounted_ids, app):
     # Every control that Dash renders without a usable name of its own.
     for control in ("study-dropdown", "sample-dropdown", "cohort-dropdown",
                     "cohort-compare-dropdown", "upload-sample-column",
-                    "topk-slider", "color-by", "layers", "method", "dims",
+                    "topk-slider", "filter-series", "filter-tissue",
+                    "filter-species", "color-by", "layers", "method", "dims",
                     "budget"):
         assert control in ids, f"{control} is no longer on any view"
 
     for label_id in ("study-dropdown-label", "sample-dropdown-label",
                      "cohort-dropdown-label", "cohort-compare-label",
-                     "upload-column-label", "topk-slider-label",
+                     "upload-column-label", "topk-label",
+                     "filter-series-label", "filter-tissue-label",
+                     "filter-species-label", "filter-retrieved-by-label",
                      "cohort-facets-label", "color-by-label", "layers-label",
                      "projection-label", "dims-label", "budget-label"):
         assert label_id in named, f"no group is labelled by {label_id}"
@@ -1848,7 +2299,7 @@ def _comparison_payload(members_a, members_b):
     def hit(i, gsm):
         return {"gsm": gsm, "score": 0.99, "archs4_index": i}
     return {
-        "sample_id": "COHORT|study=OSD-1|tissue=Liver|spaceflight=Space Flight",
+        "sample_id": "COHORT|study=OSD-1|organ=Liver|spaceflight=Space Flight",
         "mode": "cohort",
         "hits": [hit(0, "GSM1"), hit(1, "GSM2"), hit(2, "GSM3")],
         "query": {"cohort_label": "Liver · Space Flight", "is_cohort": "1"},
@@ -1973,9 +2424,27 @@ def _neighborhood_payload(label="A", offset=0):
     }
 
 
+def _explorable(label="A", offset=0):
+    """One arm as the retrieval view now stores it: hits plus a marker.
+
+    Returns `(hits, marker)`; the explorer's rows are built from the hits.
+    """
+    return (_neighborhood_payload(label, offset)["hits"],
+            {"available": True, "reason": "", "label": label,
+             "from_hits": True})
+
+
+def _explorable_payload(label_a="A", label_b=None, offset_b=10):
+    hits_a, marker_a = _explorable(label_a)
+    payload = {"hits": hits_a, "neighborhood": marker_a}
+    if label_b is not None:
+        hits_b, marker_b = _explorable(label_b, offset_b)
+        payload["comparison"] = {"hits_b": hits_b, "neighborhood_b": marker_b}
+    return payload
+
+
 def test_neighborhood_overlay_selects_an_arm_and_focus_points():
-    payload = {"neighborhood": _neighborhood_payload("A"),
-               "comparison": {"neighborhood_b": _neighborhood_payload("B", 10)}}
+    payload = _explorable_payload("A", "B")
     overlay = callbacks._neighborhood_overlay(
         payload, "a", {"kind": "study", "value": "GSE1"})
     assert overlay["label"] == "A"
@@ -1989,17 +2458,59 @@ def test_neighborhood_overlay_selects_an_arm_and_focus_points():
     assert sample["focus_points"] == [2]
 
 
-def test_neighborhood_overlay_omits_non_integer_map_indices():
-    neighborhood = _neighborhood_payload()
-    neighborhood["hits"][0]["archs4_index"] = "1"
-    neighborhood["hits"][1]["archs4_index"] = 2.0
+def test_neighborhood_overlay_omits_malformed_map_indices():
+    """A boolean, a fractional or a non-numeric index is not a coordinate.
 
-    overlay = callbacks._neighborhood_overlay(
-        {"neighborhood": neighborhood}, "a", None)
+    The explorer's rows are rebuilt from the stored hits by
+    `neighborhoods.build_payload`, whose `_index` refuses all three, so none of
+    them is drawn or focused. The row is still returned, so the count of
+    matches never silently changes.
+    """
+    payload = _explorable_payload()
+    payload["hits"][0]["archs4_index"] = True
+    payload["hits"][1]["archs4_index"] = 1.5
+    payload["hits"][2]["archs4_index"] = "not an index"
+
+    overlay = callbacks._neighborhood_overlay(payload, "a", None)
 
     assert overlay["points"] == []
     assert overlay["rows"] == []
     assert overlay["returned"] == 3 and overlay["locatable"] == 0
+
+
+def test_the_explorer_rows_are_exactly_the_stored_hits_not_a_legacy_list():
+    """A session saved while the neighborhood was a separate 250-deep list
+    still stores those 250 rows. They are ignored: the explorer reads each
+    arm's own hits, so it lists exactly what the table and the map marks do.
+    """
+    def hit(prefix, i, start):
+        return {"gsm": f"{prefix}{i}", "gse": f"GSE{i}", "score": 0.9 - i / 1e4,
+                "archs4_index": start + i}
+
+    legacy = {
+        "available": True, "label": "", "depth_requested": 250,
+        "depth_returned": 250, "metric": "cosine", "space": "embedding-512d",
+        "hits": [{"rank": i + 1, **hit("GSM-LEGACY-", i, 500)}
+                 for i in range(250)],
+    }
+    hits_a = [hit("GSM-A-", i, 0) for i in (3, 1, 7)]
+    hits_b = [hit("GSM-B-", i, 100) for i in (2, 9)]
+    payload = {
+        "hits": hits_a,
+        "neighborhood": {**legacy, "label": "Flight"},
+        "comparison": {"hits_b": hits_b,
+                       "neighborhood_b": {**legacy, "label": "Ground"}},
+    }
+
+    for arm, hits, label in (("a", hits_a, "Flight"), ("b", hits_b, "Ground")):
+        explored = callbacks._neighborhood_payload_for_arm(payload, arm)
+        assert explored["label"] == label
+        assert explored["depth_returned"] == len(hits)
+        assert len(explored["hits"]) == len(hits)
+        assert [row["gsm"] for row in explored["hits"]] == \
+            [hit["gsm"] for hit in hits]
+        assert [row["rank"] for row in explored["hits"]] == \
+            list(range(1, len(hits) + 1))
 
 
 def test_unavailable_neighborhood_draws_nothing():
@@ -2010,7 +2521,7 @@ def test_unavailable_neighborhood_draws_nothing():
 # --- The key on the plot -----------------------------------------------------
 #
 # The map draws four encodings at once - corpus tissue hue, member fill hue,
-# hit ring shape, and corpus glyph shape - and until this key existed it
+# match mark shape, and corpus glyph shape - and until this key existed it
 # explained exactly one of them. These pin the structure, not the wording.
 
 
@@ -2039,13 +2550,13 @@ def _key_shapes(children) -> list[str]:
 def test_a_plain_search_gets_a_two_row_key_and_no_headings(corpus):
     """The single-query state must not pay for the comparison. With one query
     on screen there is nothing for a name or a group heading to distinguish it
-    from, so the key is the query mark, the hit mark, and nothing else."""
+    from, so the key is the query mark, the match mark, and nothing else."""
     key = str(data.osdr_metadata()["sample_key"].iloc[0])
     overlay = callbacks._retrieval_overlay(
         {"sample_id": key, "hits": [{"gsm": "GSM1", "score": 0.9,
                                      "archs4_index": 0}]})
     children = layout.retrieval_key_children(overlay, ("a", "b"), "2d")
-    assert _key_shapes(children) == ["star", "hit-a"]
+    assert _key_shapes(children) == ["star", "match"]
     assert "bm-key bm-key--retrieval" in _classes(children)
     assert "bm-key-head" not in _classes(children)
     assert "the query sample" in _text(children)
@@ -2053,63 +2564,58 @@ def test_a_plain_search_gets_a_two_row_key_and_no_headings(corpus):
         "one sample is not a pool; the phrase is earned by k >= 2")
 
 
-def test_drawn_evidence_neighborhood_adds_its_open_dot_to_the_key(corpus):
+def test_the_match_row_wears_the_teal_open_mark_and_no_evidence_row(corpus):
+    """The matches are the neighborhood, so the key has one row for them, in
+    the teal the plot draws them in, and no separate evidence row."""
     key = str(data.osdr_metadata()["sample_key"].iloc[0])
     retrieval = callbacks._retrieval_overlay(
         {"sample_id": key, "hits": [{"gsm": "GSM1", "score": 0.9,
                                       "archs4_index": 0}]})
-    neighborhood = callbacks._neighborhood_overlay(
-        {"neighborhood": _neighborhood_payload()}, "a", None)
 
-    children = layout.retrieval_key_children(
-        retrieval, ("a",), "2d", neighborhood=neighborhood)
+    children = layout.retrieval_key_children(retrieval, ("a",), "2d")
 
-    assert _key_shapes(children) == ["star", "neighborhood", "hit-a"]
-    assert "512-D evidence neighbor" in _text(children)
-    neighborhood_glyph = next(
+    assert _key_shapes(children) == ["star", "match"]
+    assert "retrieved match" in _text(children)
+    assert "512-D evidence neighbor" not in _text(children)
+    match_glyph = next(
         c for child in children for c in _walk(child)
-        if getattr(c, "className", "") == "bm-key-glyph is-neighborhood")
-    assert theme.NEIGHBORHOOD_COLOR in str(neighborhood_glyph.style)
-
-    without_marks = layout.retrieval_key_children(
-        retrieval, ("a",), "2d",
-        neighborhood={**neighborhood, "points": [], "locatable": 0})
-    assert "neighborhood" not in _key_shapes(without_marks)
+        if getattr(c, "className", "") == "bm-key-glyph is-match")
+    assert match_glyph.style == {"--glyph-color": theme.MATCH_COLOR}
 
 
-def test_evidence_key_counts_only_indices_the_current_map_can_draw(corpus):
-    payload = _neighborhood_payload()
-    payload["hits"][1]["archs4_index"] = corpus["n_archs4"] + 10
-    neighborhood = callbacks._neighborhood_overlay(
-        {"neighborhood": payload}, "a", None)
+def test_match_key_counts_only_indices_the_current_map_can_draw(corpus):
+    retrieval = callbacks._retrieval_overlay(
+        {"sample_id": "UPLOAD|counts.csv::S1",
+         "hits": [{"gsm": "GSM1", "score": 0.9, "archs4_index": 1},
+                  {"gsm": "GSM2", "score": 0.8,
+                   "archs4_index": corpus["n_archs4"] + 10}]})
 
-    children = layout.retrieval_key_children(
-        None, ("a",), "2d", neighborhood=neighborhood)
+    children = layout.retrieval_key_children(retrieval, ("a",), "2d")
     row = next(
         c for child in children for c in _walk(child)
         if getattr(c, "className", "") == "bm-key-row")
 
-    assert neighborhood["locatable"] == 1
-    assert _text(row).strip() == "512-D evidence neighbor 1"
+    assert retrieval["cohorts"][0]["hit_points"] == [1]
+    assert _text(row).strip() == "retrieved match 1"
 
 
-def test_all_stale_evidence_indices_draw_no_key(corpus):
-    payload = _neighborhood_payload()
-    payload["hits"][0]["archs4_index"] = corpus["n_archs4"] + 10
-    payload["hits"][1]["archs4_index"] = corpus["n_archs4"] + 11
-    neighborhood = callbacks._neighborhood_overlay(
-        {"neighborhood": payload}, "a", None)
+def test_all_stale_match_indices_draw_no_key(corpus):
+    """An uploaded query has no member mark, so with every match out of range
+    there is nothing on the map for a key row to name."""
+    payload = {"sample_id": "UPLOAD|counts.csv::S1",
+               "hits": [{"gsm": "GSM1", "score": 0.9,
+                         "archs4_index": corpus["n_archs4"] + 10},
+                        {"gsm": "GSM2", "score": 0.8,
+                         "archs4_index": corpus["n_archs4"] + 11}]}
+    retrieval = callbacks._retrieval_overlay(payload)
 
-    children = layout.retrieval_key_children(
-        None, ("a",), "2d", neighborhood=neighborhood)
-
-    assert neighborhood["locatable"] == 0
-    assert children == []
+    assert retrieval is None
+    assert layout.retrieval_key_children(retrieval, ("a",), "2d") == []
 
 
 def test_a_comparison_key_is_grouped_by_role_not_by_cohort(two_cohorts):
     """The encoding has two factors and they do not share a channel: hue names
-    the cohort on a member, ring shape names it on a hit. Listing each cohort's
+    the cohort on a member, mark shape names it on a match. Listing each cohort's
     marks together buries that. Listing the two member rows adjacent and the two
     hit rows adjacent shows it - one pair differs only in hue, the next only in
     shape - so the layout is the explanation and no sentence has to assert it.
@@ -2118,8 +2624,8 @@ def test_a_comparison_key_is_grouped_by_role_not_by_cohort(two_cohorts):
     overlay = callbacks._retrieval_overlay(_comparison_payload(a, b))
     children = layout.retrieval_key_children(overlay, ("a", "b"), "2d")
 
-    assert _key_shapes(children) == ["star", "star", "hit-a", "hit-b",
-                                     "hit-both"]
+    assert _key_shapes(children) == ["star", "star", "match", "match-b",
+                                     "match-both"]
     # The rule that separates this key from the colour list below it hangs off
     # this modifier. It was missing here once - the comparison branch returns
     # from a different indent level than the single-query branch, so an edit
@@ -2127,7 +2633,15 @@ def test_a_comparison_key_is_grouped_by_role_not_by_cohort(two_cohorts):
     # against "Color · Tissue" with nothing between them.
     assert "bm-key bm-key--retrieval" in _classes(children)
     text = _text(children)
-    assert "Pooled members" in text and "Retrieved hits" in text
+    assert "Pooled members" in text and "Retrieved matches" in text
+    # Shape, not hue, carries the cohort on a match: every match glyph is the
+    # one teal the plot draws, read from theme rather than the stylesheet.
+    match_glyphs = [c for child in children for c in _walk(child)
+                    if str(getattr(c, "className", "")).startswith(
+                        "bm-key-glyph is-match")]
+    assert len(match_glyphs) == 3
+    assert all(g.style == {"--glyph-color": theme.MATCH_COLOR}
+               for g in match_glyphs)
     # Each cohort is named in both of its rows, so neither channel has to be
     # carried across a heading by memory.
     for label in ("Liver · Space Flight", "Liver · Ground Control"):
@@ -2135,7 +2649,7 @@ def test_a_comparison_key_is_grouped_by_role_not_by_cohort(two_cohorts):
 
 
 def test_the_doubled_mark_is_rowed_only_when_both_arms_are_drawn(two_cohorts):
-    """A hit retrieved by both is one point wearing both cohorts' rings, so it
+    """A match retrieved by both is one point wearing both cohorts' marks, so it
     cannot exist with an arm hidden. It is also not a third cohort, which is why
     it is the last row of the hits group rather than a group of its own."""
     a, b = two_cohorts
@@ -2143,11 +2657,11 @@ def test_the_doubled_mark_is_rowed_only_when_both_arms_are_drawn(two_cohorts):
 
     both = layout.retrieval_key_children(overlay, ("a", "b"), "2d")
     assert "retrieved by both" in _text(both)
-    assert _key_shapes(both)[-1] == "hit-both"
+    assert _key_shapes(both)[-1] == "match-both"
 
     one = layout.retrieval_key_children(overlay, ("a",), "2d")
     assert "retrieved by both" not in _text(one)
-    assert "hit-both" not in _key_shapes(one)
+    assert "match-both" not in _key_shapes(one)
 
 
 def test_the_single_query_key_obeys_the_tick_too(corpus):
@@ -2180,7 +2694,7 @@ def test_a_hidden_arm_keeps_both_its_rows_receded(two_cohorts):
     overlay = callbacks._retrieval_overlay(_comparison_payload(a, b))
     children = layout.retrieval_key_children(overlay, ("a",), "2d")
 
-    assert _key_shapes(children) == ["star", "star", "hit-a", "hit-b"]
+    assert _key_shapes(children) == ["star", "star", "match", "match-b"]
     assert _classes(children).count("bm-key-row is-hidden") == 2
     assert _text(children).count("hidden") == 2
 
@@ -2193,7 +2707,7 @@ def test_the_key_follows_the_three_dimensional_symbol_substitution(two_cohorts):
     a, b = two_cohorts
     overlay = callbacks._retrieval_overlay(_comparison_payload(a, b))
     assert _key_shapes(layout.retrieval_key_children(overlay, ("a", "b"), "3d")) \
-        == ["diamond", "diamond", "hit-a", "hit-b", "hit-both"]
+        == ["diamond", "diamond", "match", "match-b", "match-both"]
 
 
 def test_an_uploaded_query_gets_no_member_row(corpus):
@@ -2204,7 +2718,7 @@ def test_an_uploaded_query_gets_no_member_row(corpus):
         {"sample_id": "UPLOAD|counts.csv::S1",
          "hits": [{"gsm": "GSM1", "score": 0.9, "archs4_index": 0}]})
     children = layout.retrieval_key_children(overlay, ("a", "b"), "2d")
-    assert _key_shapes(children) == ["hit-a"]
+    assert _key_shapes(children) == ["match"]
 
 
 def test_a_shared_hit_keeps_its_identity_across_both_arms(two_cohorts):
@@ -2255,7 +2769,7 @@ def test_the_key_glyph_shapes_all_have_a_stylesheet_rule():
     _stylesheet` cannot catch these: the class is built by string interpolation
     from the shape name, so it never appears in a className literal."""
     css = _all_css()
-    shapes = ["star", "diamond", "hit-a", "hit-b", "hit-both",
+    shapes = ["star", "diamond", "match", "match-b", "match-both",
               "found", "corpus-archs4", "corpus-osdr"]
     missing = [s for s in shapes if f".bm-key-glyph.is-{s}" not in css]
     assert not missing, f"key glyph shapes with no CSS rule: {missing}"
@@ -2363,7 +2877,7 @@ def test_the_map_key_reads_its_hues_from_the_theme(two_cohorts):
             f"{value} is mirrored into map.css again; the key reads theme")
 
 
-def test_the_second_cohorts_hit_symbol_is_valid_in_three_dimensions():
+def test_both_cohorts_match_symbols_are_valid_in_three_dimensions():
     """Scatter3d rejects an unknown symbol outright rather than degrading - the
     failure that took the whole figure callback down with a 500 the first time
     3-D was opened with a retrieval showing."""
@@ -2371,7 +2885,7 @@ def test_the_second_cohorts_hit_symbol_is_valid_in_three_dimensions():
 
     # Constructing the trace is the check: Scatter3d validates the symbol at
     # construction and raises ValueError on one it does not know.
-    for symbol in (theme.RETRIEVAL_HIT_SYMBOL, theme.RETRIEVAL_HIT_SYMBOL_B):
+    for symbol in (theme.MATCH_SYMBOL, theme.MATCH_SYMBOL_B):
         go.Scatter3d(x=[0], y=[0], z=[0], mode="markers",
                      marker=dict(symbol=symbol))
 

@@ -9,16 +9,19 @@ from __future__ import annotations
 
 import atexit
 import base64
+import contextlib
+import fcntl
 import os
 import re
 import shutil
 import tempfile
+import time
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs
 
 import pandas as pd
-from dash import ALL, Input, Output, State, ctx, html, no_update
+from dash import ALL, ClientsideFunction, Input, Output, State, ctx, html, no_update
 
 from .ai import (
     _call_ai_summary,
@@ -26,73 +29,43 @@ from .ai import (
     _format_hits_table_text,
     _format_osdr_query_text,
     _load_ai_prompt_template,
+    SummaryFailure,
     unavailable_reason,
 )
 from . import cohorts as C
+from . import digest
+from . import upload_job_view, upload_jobs
+from . import scoring as S
 from .config import GENERIC_ENTREZ_EMAIL, MAX_UPLOAD_BYTES
-from .figures import (
-    _empty_network_figure,
-    build_comparison_figure,
-    build_network_figure,
-)
 from .geo import _enrich_hits_from_ncbi_eutils
 from .layout import (
-    ARCHS4_SAMPLE_COUNT,
-    CANVAS_SUBTITLES,
     QUERY_MODES,
-    build_graph_legend,
     samples_df,
-)
-from .neighborhoods import (
-    build_payload,
-    evidence_unavailable_reason,
-    unavailable_payload,
 )
 from .panels import (
     build_cohort_card,
     build_details_panel,
     build_status_banner,
 )
+from .results_view import requested_match_count
 from .retrieval import (
     COHORT_MODE,
     TIER_CACHED,
     TIER_SUBPROCESS,
     TIER_UNAVAILABLE,
-    UPLOAD_MODE,
     cached_query_vectors,
     run_cohort_retrieval_with_neighborhood,
-    run_uploaded_retrieval_with_neighborhood,
     sample_tier,
     search_hits_with_neighborhood,
 )
-from .util import _format_count, _last_nonempty_line, _safe_str
-
-
-def _evidence_payload(frame: pd.DataFrame | None, label: str = "", *,
-                      mode: str = "") -> dict:
-    if frame is None:
-        return unavailable_payload(evidence_unavailable_reason(mode))
-    return build_payload(frame, label=label)
-
-
-def _retrieval_phrase(mode: str) -> str:
-    """The clause the status banner uses to name the path that answered.
-
-    Kept in one place so the dropdown path and the uploaded path describe
-    themselves consistently, and so a new path names itself here rather than in a
-    callback body. The invariant is that the interface always says which ran.
-    """
-    return {
-        "cached": "from the precomputed OSDR embedding, scored against all "
-                  f"{_format_count(ARCHS4_SAMPLE_COUNT)} ARCHS4 samples",
-        "precomputed": "from a supplied query-embedding table",
-        "demo": "by embedding the counts matrix from scratch",
-        UPLOAD_MODE: "by embedding the uploaded counts matrix live, scored against "
-                     f"all {_format_count(ARCHS4_SAMPLE_COUNT)} ARCHS4 samples",
-        COHORT_MODE: "from the pooled mean of the cohort's precomputed "
-                     "embeddings, scored against all "
-                     f"{_format_count(ARCHS4_SAMPLE_COUNT)} ARCHS4 samples",
-    }.get(mode, mode)
+from .payloads import (
+    _evidence_payload,
+    _query_dict,
+    _retrieval_phrase,
+    _scoring_fields,
+    _scoring_note,
+)
+from .util import _last_nonempty_line, _safe_str, counts_column_reason, counts_separator
 
 
 # --- Cohort mode -------------------------------------------------------------
@@ -117,7 +90,7 @@ def _cohort_query_series(cohort, geometry, excluded: list[str]) -> pd.Series:
         "sample_name": cohort.describe(),
         "cohort_label": cohort.label,
         "study_id": cohort.study,
-        "tissue": cohort.values.get("tissue", ""),
+        "tissue": cohort.tissue_label,
         "condition": cohort.values.get("spaceflight", ""),
         "is_cohort": "1",
         "grouped_by": grouped,
@@ -159,25 +132,6 @@ def _cohort_options(study: str, facets: list[str]) -> list[dict[str, Any]]:
     return opts
 
 
-def _uploaded_query_series(filename: str, column: str) -> pd.Series:
-    """A minimal query row standing in for an uploaded sample.
-
-    An uploaded sample is not in `samples_df`, so the figure and inspector need a
-    query identity synthesized from the file. OSDR spaceflight data is Mus
-    musculus - which `_build_query_details` already hardcodes - and the finer
-    biology fields are genuinely unknown, so they are left blank rather than
-    guessed.
-    """
-    return pd.Series({
-        "sample_id": f"UPLOAD|{filename}::{column}",
-        "sample_name": column or filename,
-        "study_id": "Uploaded file",
-        "tissue": "",
-        "condition": "",
-        "strain": "",
-        "sex": "",
-        "duration": "",
-    })
 
 
 def _query_series(hits_payload: dict[str, Any] | None) -> pd.Series | None:
@@ -195,9 +149,6 @@ def _query_series(hits_payload: dict[str, Any] | None) -> pd.Series | None:
     return match.iloc[0] if not match.empty else None
 
 
-def _query_dict(query: pd.Series) -> dict[str, str]:
-    """A JSON-safe, NaN-free view of a query row for the hits-store payload."""
-    return {str(k): _safe_str(v) for k, v in query.to_dict().items()}
 
 
 # --- staging an uploaded counts file ----------------------------------------
@@ -262,7 +213,83 @@ def _upload_dir() -> Path:
     return _UPLOAD_DIR
 
 
+#: How long a staged upload outlives its last use. The file is reachable only
+#: through `upload-store`, which lives in the page's memory, so a reloaded or
+#: closed tab can never use or discard its file again; without this, each such
+#: file stayed on disk until the server process exited, which on the NASA
+#: server is weeks. A search refreshes the file's clock, so a tab that keeps
+#: searching one upload keeps it.
+STAGED_UPLOAD_TTL_S = 6 * 3600
+
+
+def _staging_dirs() -> list[Path]:
+    """Every live staging directory: this process's and its sibling workers'."""
+    _upload_dir()
+    root = Path(tempfile.gettempdir())
+    return [d for d in root.glob(f"{_UPLOAD_DIR_PREFIX}*")
+            if d.is_dir() and not d.is_symlink()
+            and re.match(rf"{_UPLOAD_DIR_PREFIX}\d+_", d.name)]
+
+
+def _is_staged_upload(path: str) -> Path | None:
+    """`path` resolved, if it names a file some worker of this app staged.
+
+    Gunicorn runs two workers, and the upload and the search that uses it can
+    land on different ones, so this accepts a file in *any* app staging
+    directory - but only a regular `upload_*` file directly inside one, under
+    the shared temp root. Anything else would let a crafted store reach an
+    arbitrary server file.
+    """
+    if not path:
+        return None
+    try:
+        given = Path(path)
+        if given.is_symlink():
+            return None
+        p = given.resolve()
+        root = Path(tempfile.gettempdir()).resolve()
+    except OSError:
+        return None
+    if (p.is_file() and p.name.startswith("upload_") and p.parent.parent == root
+            and re.match(rf"{_UPLOAD_DIR_PREFIX}\d+_", p.parent.name)):
+        return p
+    return None
+
+
+@contextlib.contextmanager
+def _staging_lock():
+    """One lock across every worker for "is this staged file still in use?".
+
+    The reaper's look-then-delete and a search's look-then-refresh each take
+    it, so a file is never deleted on an age read just before a search
+    restarted its clock (Codex): whichever goes first, the other sees it.
+    """
+    fd = os.open(os.path.join(tempfile.gettempdir(), "bridge_rna_uploads.lock"),
+                 os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
+
+
+def _reap_stale_uploads(now: float | None = None) -> list[Path]:
+    """Remove staged uploads, any worker's, unused for `STAGED_UPLOAD_TTL_S`."""
+    cutoff = (time.time() if now is None else now) - STAGED_UPLOAD_TTL_S
+    reaped = []
+    with _staging_lock():
+        for f in (f for d in _staging_dirs() for f in d.glob("upload_*")):
+            try:
+                if f.is_file() and f.stat().st_mtime < cutoff:
+                    f.unlink()
+                    reaped.append(f)
+            except OSError:
+                pass
+    return reaped
+
+
 def _stage_upload(raw: bytes, suffix: str) -> str:
+    _reap_stale_uploads()
     fh = tempfile.NamedTemporaryFile(
         prefix="upload_", suffix=suffix, dir=str(_upload_dir()), delete=False)
     try:
@@ -272,21 +299,91 @@ def _stage_upload(raw: bytes, suffix: str) -> str:
     return fh.name
 
 
+def _upload_suffix(filename: str) -> str:
+    """The suffix a staged upload keeps: `.tsv.gz` stays `.tsv.gz`, not `.gz`.
+
+    The separator is read from the staged name, here and in the embed script, so
+    dropping the inner suffix parsed a gzipped TSV with commas.
+    """
+    suffixes = [x.lower() for x in Path(filename).suffixes]
+    if len(suffixes) >= 2 and suffixes[-1] == ".gz" and suffixes[-2] in (".csv", ".tsv", ".txt"):
+        return "".join(suffixes[-2:])
+    return suffixes[-1] if suffixes else ".csv"
+
+
+UPLOAD_PREVIEW_ROWS = 200
+
+
+def _upload_columns(path: str | Path, sep: str) -> list[str]:
+    """The sample columns of a staged counts file, or ValueError with a plain reason.
+
+    Reads the header and the first rows only, so a file of words is refused as
+    it is loaded and Embed & search never becomes clickable for it. The embed
+    script repeats the check over the whole chosen column with the same sentence.
+    """
+    try:
+        head = pd.read_csv(path, sep=sep, index_col=0, nrows=UPLOAD_PREVIEW_ROWS)
+    except Exception as exc:  # noqa: BLE001 - surfaced as one sentence
+        raise ValueError(f"Could not read the counts file: {exc}") from exc
+    if not len(head.columns):
+        raise ValueError("No sample columns found. Expected mouse Ensembl gene IDs in the "
+                         "first column and one or more sample columns.")
+    # A text column (gene symbols beside the counts, say) is not a sample, so it
+    # is left out of the picker; a file with no usable column at all is refused.
+    # Fewer rows than asked for means the preview is the whole file, so an empty
+    # column (the blank template) is refused here rather than after a queue.
+    complete = len(head) < UPLOAD_PREVIEW_ROWS
+    reasons = {str(c): counts_column_reason(str(c), head[c], complete=complete)
+               for c in head.columns}
+    cols = [c for c, reason in reasons.items() if not reason]
+    if not cols:
+        raise ValueError(next(iter(reasons.values())))
+    return cols
+
+
 def _discard_upload(previous: dict[str, Any] | None) -> None:
     """Remove the file a previous upload in this session staged, if any.
 
-    Confined to `_upload_dir()` so a malformed or stale store cannot point this
-    at anything the app did not itself write.
+    Confined by `_is_staged_upload`, so a malformed or stale store cannot point
+    this at anything the app did not itself write; the file may have been
+    staged by the other worker.
     """
-    path = _safe_str((previous or {}).get("path"))
-    if not path:
+    p = _is_staged_upload(_safe_str((previous or {}).get("path")))
+    if p is None:
         return
     try:
-        p = Path(path).resolve()
-        if p.is_file() and p.parent == _upload_dir().resolve():
-            p.unlink()
+        p.unlink()
     except OSError:
         pass
+
+
+def _search_stamp() -> float:
+    """When a search ran, so no two searches' payloads are ever equal.
+
+    `dcc.Store` moves `modified_timestamp` only when the data changes by deep
+    equality, and an upload job's hand-off gate reads that timestamp to tell
+    whether the reader searched again after submitting. Rerunning the same
+    search returns the same payload, which used to leave the timestamp still
+    and let a finishing upload overwrite the search the reader had just run.
+    """
+    return time.time()
+
+
+def _staged_upload_path(store: dict[str, Any] | None) -> Path | None:
+    """The staged file an upload-store names, if the app staged it.
+
+    upload-store lives in the browser, so its path is the browser's claim;
+    `_is_staged_upload` decides whether to believe it.
+    """
+    with _staging_lock():
+        p = _is_staged_upload(_safe_str((store or {}).get("path")))
+        if p is None:
+            return None
+        try:
+            os.utime(p)  # in use: restart its clock (see STAGED_UPLOAD_TTL_S)
+        except OSError:
+            return None
+    return p
 
 
 def _format_bytes(n: int) -> str:
@@ -312,6 +409,9 @@ def _requested_sample(search: str | None) -> str:
 
 def register(app) -> None:
     """Attach every retrieval callback to `app`. Called once by the shell."""
+    from . import results_view  # noqa: PLC0415 - layout imports it too
+
+    results_view.register(app)
 
     @app.callback(
         Output("study-dropdown", "value"),
@@ -462,48 +562,55 @@ def register(app) -> None:
 
 
     @app.callback(
-        Output("network-graph", "figure"),
         Output("hits-store", "data"),
         Output("search-status", "children"),
         Input("search-button", "n_clicks"),
         State("sample-dropdown", "value"),
+        State("topk-input", "value"),
         State("topk-slider", "value"),
         State("entrez-email-input", "value"),
         State("biopython-toggle", "value"),
+        State("matching", "value"),
         running=[
             (Output("search-button", "disabled"), True, False),
             (Output("query-running-indicator", "children"), "Finding related ARCHS4 samples...", ""),
         ],
     )
     def run_search(
-        _: int,
+        n_clicks: int,
         sample_id: str,
         topk: int,
+        topk_position: float,
         entrez_email: str | None,
         biopython_toggle: list[str] | None,
+        matching: str | None = None,
     ):
+        # Only a click searches. This callback also fires when the view mounts,
+        # and it used to answer that call with `None` - which wiped the
+        # session's hits-store every time someone came back from the map, so
+        # the retrieval the map had just drawn was gone from the view that ran
+        # it. The cohort and upload callbacks already guard the same way.
+        if not n_clicks:
+            return no_update, no_update
         if not sample_id:
-            return (
-                _empty_network_figure("Select an OSDR sample, then run a search."),
-                None,
-                None,
-            )
+            return None, None
 
         q_row = samples_df.loc[samples_df["sample_id"] == sample_id].iloc[0]
         enable_biopython = bool(biopython_toggle and "on" in biopython_toggle)
         email_value = _safe_str(entrez_email) or GENERIC_ENTREZ_EMAIL
+        scoring = S.resolve(matching)
         try:
-            hits_df, neighborhood_df, mode = search_hits_with_neighborhood(
+            hits_df, neighborhood_df, mode, profile = search_hits_with_neighborhood(
                 samples_df=samples_df,
                 sample_id=sample_id,
-                topk=int(topk),
+                topk=requested_match_count(topk, topk_position),
                 entrez_email=email_value,
                 enable_biopython_metadata=enable_biopython,
+                scoring=scoring,
             )
         except Exception as exc:
             detail = getattr(exc, "detail", "") or _safe_str(exc)
             return (
-                _empty_network_figure("Retrieval failed - see status for details."),
                 None,
                 build_status_banner(
                     _last_nonempty_line(_safe_str(exc)) or "Retrieval failed.",
@@ -511,8 +618,6 @@ def register(app) -> None:
                     detail=detail,
                 ),
             )
-
-        network = build_network_figure(query=q_row, hits_df=hits_df)
 
         # Name the path that actually ran. This used to special-case only
         # "precomputed", so when the cached path was added every one of its
@@ -524,24 +629,31 @@ def register(app) -> None:
         # cached and demo paths run the NCBI fetch.
         enriched = (enable_biopython and _safe_str(entrez_email)
                     and mode in ("cached", "demo"))
+        # Only the cached path scans with the precomputed vector; the supplied
+        # table and the subprocess return cosine rankings, and say so.
+        effective = scoring if mode == "cached" else S.COSINE
         status_message = (
-            f"Retrieved {len(hits_df)} hits {how}"
+            f"Retrieved {len(hits_df):,} hits {how}"
             + (", plus GEO and PubMed enrichment." if enriched else ".")
+            + _scoring_note(scoring, effective)
         )
         status = build_status_banner(status_message, kind="good")
         payload = {
+            **_scoring_fields(effective),
             "sample_id": sample_id,
             "entrez_email": email_value,
             "biopython_enabled": bool(enable_biopython),
             "mode": mode,
             "hits": hits_df.to_dict(orient="records"),
+            "score_profile": profile,
             "query": _query_dict(q_row),
             "neighborhood": _evidence_payload(
                 neighborhood_df, label=_safe_str(q_row.get("sample_name")),
                 mode=mode,
             ),
+            "searched_at": _search_stamp(),
         }
-        return network, payload, status
+        return payload, status
 
 
     # --- Cohort mode ------------------------------------------------------
@@ -553,9 +665,7 @@ def register(app) -> None:
         *[Output(f"mode-panel-{m['key']}", "style") for m in QUERY_MODES],
         *[Output(f"action-slot-{m['key']}", "style") for m in QUERY_MODES],
         Output("study-group", "style"),
-        Output("network-graph", "figure", allow_duplicate=True),
         *[Input(f"mode-tab-{m['key']}", "n_clicks") for m in QUERY_MODES],
-        State("hits-store", "data"),
         # Which mode we are already in, so a call this callback did not ask for
         # can restate it instead of guessing. See the fallback below.
         State("query-mode-store", "data"),
@@ -579,7 +689,7 @@ def register(app) -> None:
         Everything is derived from `QUERY_MODES` rather than hand-listed, so a
         fifth source is one entry there and no edits here.
         """
-        hits_payload, stored_mode = args[-2], args[-1]
+        stored_mode = args[-1]
         triggered = _safe_str(ctx.triggered_id)
         active = next((m["key"] for m in QUERY_MODES
                        if f"mode-tab-{m['key']}" == triggered), "")
@@ -604,18 +714,10 @@ def register(app) -> None:
             active = candidate if candidate in keys else QUERY_MODES[0]["key"]
         shown, hidden = {}, {"display": "none"}
 
-        # The empty canvas has to invite the thing the active mode can actually
-        # do. Left alone it kept saying "Select an OSDR sample" while Cohort mode
-        # was open, which is the smallest version of the same fault as a status
-        # banner naming the wrong path. A drawn network is never replaced -
-        # switching modes to look at the controls must not throw away a result.
-        canvas = no_update
-        if not hits_payload:
-            canvas = _empty_network_figure({
-                "sample": "Select an OSDR sample, then run a search.",
-                "cohort": "Define a cohort, then pool and search it.",
-                "upload": "Upload a counts file, then embed and search it.",
-            }[active])
+        # The empty plot invites what the active mode can do. That now follows
+        # from `query-mode-store` in results_view.update_plot, which never
+        # replaces a drawn result - switching modes to look at the controls must
+        # not throw one away.
 
         return (
             active,
@@ -626,7 +728,6 @@ def register(app) -> None:
             *[shown if m["key"] == active else hidden for m in QUERY_MODES],
             # Upload has no study; Sample and Cohort share one.
             hidden if active == "upload" else shown,
-            canvas,
         )
 
     @app.callback(
@@ -653,8 +754,8 @@ def register(app) -> None:
         return (
             list(active),
             ["facet-chip" + (" is-on" if f.key in active else "")
-             + (" is-pinned" if f.pinned else "") for f in C.FACETS],
-            ["true" if f.key in active else "false" for f in C.FACETS],
+             + (" is-pinned" if f.pinned else "") for f in C.CHIP_FACETS],
+            ["true" if f.key in active else "false" for f in C.CHIP_FACETS],
         )
 
     @app.callback(
@@ -852,7 +953,6 @@ def register(app) -> None:
                 "much of the top-k the two share.")
 
     @app.callback(
-        Output("network-graph", "figure", allow_duplicate=True),
         Output("hits-store", "data", allow_duplicate=True),
         Output("search-status", "children", allow_duplicate=True),
         Input("cohort-search-button", "n_clicks"),
@@ -860,9 +960,11 @@ def register(app) -> None:
         State("cohort-members", "value"),
         State("cohort-compare-dropdown", "value"),
         State("cohort-facets-store", "data"),
+        State("topk-input", "value"),
         State("topk-slider", "value"),
         State("entrez-email-input", "value"),
         State("biopython-toggle", "value"),
+        State("matching", "value"),
         running=[
             (Output("cohort-search-button", "disabled"), True, False),
             (Output("cohort-running-indicator", "children"),
@@ -877,28 +979,32 @@ def register(app) -> None:
         compare_id: str | None,
         facets: list[str] | None,
         topk: int,
+        topk_position: float,
         entrez_email: str | None,
         biopython_toggle: list[str] | None,
+        matching: str | None = None,
     ):
         # Belt and braces against the remount case above: a search runs when
         # somebody clicks Search, and a click means n_clicks is at least one.
         if not n_clicks:
-            return no_update, no_update, no_update
+            return no_update, no_update
 
         cohort = C.find_cohort(_safe_str(cohort_id), facets=facets)
         if cohort is None:
-            return (_empty_network_figure("Select a cohort, then run a search."),
-                    no_update,
+            return (no_update,
                     build_status_banner("Select a cohort to start.", kind="info"))
 
         members = [m for m in (included or []) if m in set(cohort.members)]
         excluded = [m for m in cohort.members if m not in set(members)]
         enable_biopython = bool(biopython_toggle and "on" in biopython_toggle)
         email_value = _safe_str(entrez_email) or GENERIC_ENTREZ_EMAIL
+        scoring = S.resolve(matching)
 
         try:
-            hits_df, neighborhood_df, rows = (
-                run_cohort_retrieval_with_neighborhood(members, topk=int(topk))
+            hits_df, neighborhood_df, rows, profile = (
+                run_cohort_retrieval_with_neighborhood(
+                    members, topk=requested_match_count(topk, topk_position),
+                    scoring=scoring)
             )
             geometry = C.cohort_geometry(members, rows)
             if enable_biopython and _safe_str(entrez_email):
@@ -908,18 +1014,20 @@ def register(app) -> None:
             other_hits, other_neighborhood, other_geometry = (
                 None, None, None
             )
+            other_profile: list[float] = []
             if other is not None:
-                other_hits, other_neighborhood, other_rows = (
+                other_hits, other_neighborhood, other_rows, other_profile = (
                     run_cohort_retrieval_with_neighborhood(
-                        list(other.members), topk=int(topk)
-                    )
+                        list(other.members), topk=requested_match_count(topk, topk_position),
+                        scoring=scoring)
                 )
                 other_geometry = C.cohort_geometry(list(other.members), other_rows)
         except Exception as exc:
             detail = getattr(exc, "detail", "") or _safe_str(exc)
+            # Cleared rather than left alone: the previous query's matches
+            # under a failure banner would read as this query's answer.
             return (
-                _empty_network_figure("Cohort retrieval failed - see status."),
-                no_update,
+                None,
                 build_status_banner(
                     _last_nonempty_line(_safe_str(exc)) or "Cohort retrieval failed.",
                     kind="error", detail=detail),
@@ -927,11 +1035,13 @@ def register(app) -> None:
 
         query = _cohort_query_series(cohort, geometry, excluded)
         payload: dict[str, Any] = {
+            **_scoring_fields(scoring),
             "sample_id": cohort.cohort_id,
             "entrez_email": email_value,
             "biopython_enabled": bool(enable_biopython),
             "mode": COHORT_MODE,
             "hits": hits_df.to_dict(orient="records"),
+            "score_profile": profile,
             "query": _query_dict(query),
             # The map draws every pooled member rather than one query point,
             # because a cohort has no single position in the space.
@@ -946,14 +1056,15 @@ def register(app) -> None:
         excluded_note = (f" {len(excluded)} excluded." if excluded else "")
 
         if other_hits is None:
-            network = build_network_figure(query=query, hits_df=hits_df)
             message = (
-                f"Retrieved {len(hits_df)} hits for {geometry.size} pooled "
+                f"Retrieved {len(hits_df):,} hits for {geometry.size} pooled "
                 f"samples ({cohort.describe()}) {how}."
                 + excluded_note
                 + (" Plus GEO and PubMed enrichment." if enriched else "")
+                + _scoring_note(scoring, scoring)
             )
-            return network, payload, build_status_banner(message, kind="good")
+            payload["searched_at"] = _search_stamp()
+            return payload, build_status_banner(message, kind="good")
 
         # Two cohorts, two independent pooled queries, one network.
         other_query = _cohort_query_series(other, other_geometry, [])
@@ -963,11 +1074,10 @@ def register(app) -> None:
         facet = C.contrast_facet(cohort, other)
         facet_label = C.FACETS_BY_KEY[facet].label.lower() if facet else "one facet"
 
-        network = build_comparison_figure(
-            query_a=query, hits_a=hits_df, query_b=other_query, hits_b=other_hits)
         payload["comparison"] = {
             "query_b": _query_dict(other_query),
             "hits_b": other_hits.to_dict(orient="records"),
+            "score_profile_b": other_profile,
             "shared": sorted(shared),
             "overlap": overlap,
             "facet": facet_label,
@@ -988,7 +1098,8 @@ def register(app) -> None:
             f"{len(union)} retrieved samples, a Jaccard overlap of "
             f"{overlap:.2f}." + excluded_note
         )
-        return network, payload, build_status_banner(message, kind="good")
+        payload["searched_at"] = _search_stamp()
+        return payload, build_status_banner(message, kind="good")
 
     @app.callback(
         Output("upload-store", "data"),
@@ -1035,8 +1146,7 @@ def register(app) -> None:
             return None, build_status_banner(msg, kind="error"), [], None, hidden, True
 
         name = _safe_str(filename) or "uploaded_counts.csv"
-        suffix = Path(name).suffix or ".csv"
-        staged = _stage_upload(raw, suffix)
+        staged = _stage_upload(raw, _upload_suffix(name))
 
         def _reject(message: str):
             """Report the reason and take the unusable file back off disk."""
@@ -1044,15 +1154,10 @@ def register(app) -> None:
             return (None, build_status_banner(message, kind="error"),
                     [], None, hidden, True)
 
-        sep = "\t" if suffix.lower() in (".tsv", ".txt") else ","
         try:
-            cols = list(map(str, pd.read_csv(staged, sep=sep, index_col=0, nrows=0).columns))
-        except Exception as exc:
-            return _reject(f"Could not read the counts file: {exc}")
-        if not cols:
-            return _reject(
-                "No sample columns found. Expected mouse Ensembl gene IDs in the "
-                "first column and one or more sample columns.")
+            cols = _upload_columns(staged, counts_separator(staged))
+        except ValueError as exc:
+            return _reject(str(exc))
 
         options = [{"label": c, "value": c} for c in cols]
         preview = html.Div(className="upload-loaded", children=[
@@ -1067,106 +1172,120 @@ def register(app) -> None:
         return store, preview, options, cols[0], col_style, False
 
     @app.callback(
-        Output("network-graph", "figure", allow_duplicate=True),
-        Output("hits-store", "data", allow_duplicate=True),
+        Output("job-store", "data", allow_duplicate=True),
+        Output("job-history", "data"),
+        Output("url", "search", allow_duplicate=True),
+        Output("job-poll", "disabled", allow_duplicate=True),
         Output("search-status", "children", allow_duplicate=True),
         Input("upload-search-button", "n_clicks"),
         State("upload-store", "data"),
         State("upload-sample-column", "value"),
+        State("topk-input", "value"),
         State("topk-slider", "value"),
         State("entrez-email-input", "value"),
         State("biopython-toggle", "value"),
+        State("matching", "value"),
+        State("job-history", "data"),
+        State("hits-store", "modified_timestamp"),
+        State("url", "search"),
+        State("job-store", "data"),
         running=[
             (Output("upload-search-button", "disabled"), True, False),
-            (Output("upload-running-indicator", "children"),
-             "Embedding the uploaded sample and retrieving neighbors...", ""),
+            (Output("upload-running-indicator", "children"), "Saving the upload...", ""),
         ],
         prevent_initial_call=True,
     )
-    def run_uploaded_search(
+    def submit_uploaded_search(
         n_clicks: int,
         upload_store: dict[str, Any] | None,
         sample_column: str | None,
         topk: int,
+        topk_position: float,
         entrez_email: str | None,
         biopython_toggle: list[str] | None,
+        matching: str | None,
+        history: list[dict[str, Any]] | None,
+        hits_stamp: int | None,
+        search: str | None,
+        followed: dict[str, Any] | None,
     ):
+        """Queue the uploaded sample as a job and hand the page its link.
+
+        The embed takes tens of seconds, far longer than a request should hold
+        a worker, and a reader who closes the tab should not lose it. So this
+        only copies the staged file into the job's own directory and returns;
+        the consumer process does the work, and `upload_job_view` follows it.
+        """
         # See run_cohort_search: this one was firing at page load too, and
         # announcing "Upload a counts file first" before anyone had done
         # anything at all.
         if not n_clicks:
-            return no_update, no_update, no_update
+            return (no_update,) * 5
 
-        if not upload_store or not upload_store.get("path"):
-            return no_update, no_update, build_status_banner(
-                "Upload a counts file first.", kind="info")
+        staged = _staged_upload_path(upload_store)
+        if staged is None:
+            return (no_update,) * 4 + (build_status_banner(
+                "Upload a counts file first.", kind="info"),)
 
-        filename = _safe_str(upload_store.get("filename")) or "uploaded file"
-        columns = upload_store.get("columns") or [""]
+        columns = (upload_store or {}).get("columns") or [""]
         column = _safe_str(sample_column) or _safe_str(columns[0])
         enable_biopython = bool(biopython_toggle and "on" in biopython_toggle)
-        email_value = _safe_str(entrez_email) or GENERIC_ENTREZ_EMAIL
-
         try:
-            hits_df, neighborhood_df = run_uploaded_retrieval_with_neighborhood(
-                counts_path=upload_store["path"],
-                sample_column=column,
-                topk=int(topk),
-                entrez_email=email_value,
-                enable_biopython_metadata=enable_biopython,
+            job = upload_jobs.submit(
+                staged,
+                filename=_safe_str(upload_store.get("filename")) or "uploaded file",
+                column=column,
+                topk=requested_match_count(topk, topk_position),
+                scoring=S.resolve(matching),
+                enrich=enable_biopython,
+                entrez_email=_safe_str(entrez_email) or GENERIC_ENTREZ_EMAIL,
+                reuse_from=(followed or {}).get("secrets"),
             )
-        except Exception as exc:
-            detail = getattr(exc, "detail", "") or _safe_str(exc)
-            return (
-                _empty_network_figure("Embedding failed - see status for details."),
-                no_update,
-                build_status_banner(
-                    _last_nonempty_line(_safe_str(exc))
-                    or "Embedding the uploaded sample failed.",
-                    kind="error", detail=detail,
-                ),
-            )
+        except upload_jobs.SubmitError as exc:
+            return (no_update,) * 4 + (build_status_banner(str(exc), kind="error"),)
 
-        query = _uploaded_query_series(filename, column)
-        network = build_network_figure(query=query, hits_df=hits_df)
-        enriched = bool(enable_biopython and _safe_str(entrez_email))
-        status_message = (
-            f"Retrieved {len(hits_df)} hits {_retrieval_phrase(UPLOAD_MODE)}"
-            + (", plus GEO and PubMed enrichment." if enriched else ".")
-        )
-        status = build_status_banner(status_message, kind="good")
-        payload = {
-            "sample_id": _safe_str(query["sample_id"]),
-            "entrez_email": email_value,
-            "biopython_enabled": bool(enable_biopython),
-            "mode": UPLOAD_MODE,
-            "hits": hits_df.to_dict(orient="records"),
-            "query": _query_dict(query),
-            "neighborhood": _evidence_payload(neighborhood_df, label=column),
-        }
-        return network, payload, status
+        state = upload_job_view.submitted_state(job, hits_stamp, followed)
+        return (state, upload_job_view.remember(history, job),
+                upload_job_view.search_with_job(search, job.id), False, None)
+
+    upload_job_view.register(app)
+
+    # The browser assembles the request (the first AI_SUMMARY_MAX_ROWS visible
+    # matches' full GEO records, picked out of hits-store), so this callback can
+    # own both generating and clearing - Dash discards an in-flight response
+    # once a newer invocation is scheduled - without every filter change
+    # posting the 385 KB payload just to clear a paragraph.
+    app.clientside_callback(
+        ClientsideFunction(namespace="results", function_name="aiRequest"),
+        Output("ai-request-store", "data"),
+        Input("ai-summary-button", "n_clicks"),
+        State("results-visible-store", "data"),
+        State("hits-store", "data"),
+        prevent_initial_call=True,
+    )
 
     @app.callback(
         Output("ai-summary-output", "children"),
         Output("ai-summary-status", "children"),
-        Input("ai-summary-button", "n_clicks"),
-        Input("hits-store", "data"),
+        Input("ai-request-store", "data"),
+        Input("hits-store", "modified_timestamp"),
+        Input("results-visible-store", "data"),
         running=[
             (Output("ai-summary-button", "disabled"), True, False),
-            (Output("ai-summary-status", "children"), "Generating summary...", ""),
             (Output("ai-summary-status", "className"), "ai-status ai-status--loading", "ai-status"),
         ],
         prevent_initial_call=True,
     )
-    def generate_ai_summary(_: int, hits_payload: dict[str, Any] | None):
-        # One callback owns both generation and invalidation. Dash discards an
-        # older response when a result change schedules this newer invocation.
-        if ctx.triggered_id == "hits-store":
+    def generate_ai_summary(request: dict[str, Any] | None, _stamp, _visible):
+        # A new result, a filter or a sort changes what a summary would be of.
+        if ctx.triggered_id != "ai-request-store":
             return "", ""
-        if not hits_payload:
+        if not request or not request.get("query"):
             return "", "Run a search before generating a summary."
+        if not request.get("hits"):
+            return "", "No matches pass the current filters."
 
-        query_row = _query_series(hits_payload)
+        query_row = _query_series(request)
         if query_row is None:
             return "", "Selected query sample is missing from local metadata."
 
@@ -1179,14 +1298,18 @@ def register(app) -> None:
         if blocked:
             return blocked, ""
 
-        hits_df = pd.DataFrame(hits_payload.get("hits", []))
-        email = _safe_str(hits_payload.get("entrez_email")) or GENERIC_ENTREZ_EMAIL
+        hits_df = pd.DataFrame(request.get("hits", []))
+        if _safe_str(request.get("scoring")) == S.WHITENED and "score" in hits_df:
+            hits_df = hits_df.rename(columns={"score": "whitened_score"})
+        elif "cosine" in hits_df:
+            hits_df = hits_df.drop(columns=["cosine"])   # the same number as score
+        email = _safe_str(request.get("entrez_email")) or GENERIC_ENTREZ_EMAIL
 
         # The study abstracts and overall-design text are the substance of what
-        # the model reasons over, and the local cache does not carry them. With
-        # search-time enrichment now off by default, this is where they get
-        # fetched: once, for the hits about to be summarized, rather than on
-        # every search whether or not anyone asks for a hypothesis.
+        # the model reasons over, and the local cache does not carry them. They
+        # are fetched here, once, for only the matches about to be summarized:
+        # before the cap moved into the request, every hit was fetched and the
+        # prompt then kept 20, which at k=1,000 was a thousand round trips.
         if not hits_df.empty and "geo_summary" in hits_df.columns:
             if not hits_df["geo_summary"].astype(str).str.strip().any():
                 try:
@@ -1200,118 +1323,60 @@ def register(app) -> None:
             osdr_metadata=_format_osdr_query_text(query_row),
             retrieved_hits_table=_format_hits_table_text(hits_df),
             geo_summaries=_format_geo_context_text(hits_df),
+            # Counted by the results view's own rules, over the matches being
+            # summarized (the first rows in view, not every retrieved match).
+            shared_terms=digest.prompt_text(digest.shared_terms(
+                hits_df.to_dict(orient="records"), digest.load_term_table())),
         )
 
         summary = _call_ai_summary(prompt)
-        return summary, ""
-
-
-    @app.callback(
-        Output("graph-legend", "children"),
-        Output("canvas-subtitle", "children"),
-        Input("hits-store", "data"),
-    )
-    def describe_the_canvas(hits_payload: dict[str, Any] | None):
-        """Keep the legend and the subtitle describing what is actually drawn.
-
-        A comparison draws no GSE nodes and two query stars whose colors mean
-        something; a single-sample network draws one star and a GSE column. The
-        strip above the plot said the second thing in both cases, which is the
-        same class of error as the status banner that announced every cached
-        result as subprocess output: the interface asserting something about
-        itself that is not true.
-        """
-        payload = hits_payload or {}
-        if payload.get("comparison"):
-            kind = "comparison"
-        elif payload.get("mode") == COHORT_MODE:
-            kind = "cohort"
-        else:
-            kind = "sample"
-        return build_graph_legend(kind), CANVAS_SUBTITLES[kind]
-
-    @app.callback(
-        Output("see-on-map", "style"),
-        Output("see-on-map", "children"),
-        Input("hits-store", "data"),
-    )
-    def offer_the_map(hits_payload: dict[str, Any] | None):
-        """Offer the map only once there is a retrieval to show on it.
-
-        Hits retrieved before `archs4_index` existed, or by the demo path,
-        cannot be located on the map. Offering the link anyway would send
-        someone to a map that draws nothing and looks broken.
-        """
-        payload = hits_payload or {}
-        # Both arms must be checked for locatable results. Their hit lists can
-        # overlap, so the link does not present their summed lengths as a count.
-        hits = list(payload.get("hits") or [])
-        hits += list((payload.get("comparison") or {}).get("hits_b") or [])
-        locatable = [h for h in hits if h.get("archs4_index") is not None]
-        if not locatable:
-            return {"display": "none"}, ""
-        return {}, "View results on map"
-
-    @app.callback(
-        Output("selected-node-store", "data"),
-        Input("network-graph", "clickData"),
-    )
-    def select_node(click_data: dict[str, Any] | None):
-        if not click_data:
-            return None
-        points = click_data.get("points", [])
-        if not points:
-            return None
-        custom = points[0].get("customdata")
-        if not custom or len(custom) < 2:
-            return None
-        return {"kind": custom[0], "node_id": custom[1]}
-
+        # An error or a setup instruction is shown as it is, with no status
+        # beside it: "Summary of the 8 matches shown" next to "no models are
+        # installed" claimed a summary that was never produced.
+        if isinstance(summary, SummaryFailure):
+            return summary, ""
+        total = int(request.get("total") or len(hits_df))
+        scope = (f"Summary of the first {len(hits_df):,} of {total:,} matches shown."
+                 if total > len(hits_df) else
+                 f"Summary of the {len(hits_df):,} matches shown.")
+        return summary, scope
 
     @app.callback(
         Output("details-panel", "children"),
-        Input("hits-store", "data"),
-        Input("selected-node-store", "data"),
+        Input("inspector-store", "data"),
     )
-    def render_details(hits_payload: dict[str, Any] | None, selected_node: dict[str, Any] | None):
-        if not hits_payload:
+    def render_details(context: dict[str, Any] | None):
+        """The inspector, from the small context the browser picked out.
+
+        `inspector-store` carries the query record(s), the selection and only
+        the hit rows that selection needs (one GSM, or one series' rows), so a
+        row click no longer posts the whole retrieval back here.
+        """
+        if not context:
             return [
                 html.H2("Details", className="panel-title"),
-                html.P("Select a query, sample, or study in the network to inspect its metadata.",
+                html.P("Select a match in the table or a mark in the plot to "
+                       "inspect its metadata.",
                        className="details-empty"),
             ]
 
-        entrez_email = _safe_str(hits_payload.get("entrez_email")) or GENERIC_ENTREZ_EMAIL
-        q_row = _query_series(hits_payload)
+        entrez_email = _safe_str(context.get("entrez_email")) or GENERIC_ENTREZ_EMAIL
+        selected_node = context.get("selected") or None
+        q_row = _query_series(context)
         if q_row is None:
-            q_row = pd.Series({"sample_id": _safe_str(hits_payload.get("sample_id"))})
-
-        # A comparison draws two query stars and three bands of hits, and every
-        # one of those nodes is clickable. Looking node ids up in cohort A's
-        # hits alone meant a B-only hit, and the second star, both opened "No
-        # metadata found" - the figure offering something the inspector could
-        # not answer.
-        comparison = hits_payload.get("comparison") or {}
-        rows = list(hits_payload.get("hits") or []) + list(comparison.get("hits_b") or [])
-        hits_df = pd.DataFrame(rows)
-        if not hits_df.empty and "gsm" in hits_df.columns:
-            # A shared hit is in both lists with the same GEO metadata and a
-            # different score; cohort A's row is kept, which is the one the
-            # single-cohort inspector would have shown.
-            hits_df = hits_df.drop_duplicates(subset="gsm", keep="first").reset_index(drop=True)
-        q_row_b = (pd.Series(comparison["query_b"])
-                   if isinstance(comparison.get("query_b"), dict) else None)
+            q_row = pd.Series({"sample_id": _safe_str(context.get("sample_id"))})
+        q_row_b = (pd.Series(context["query_b"])
+                   if isinstance(context.get("query_b"), dict) else None)
+        hits_df = pd.DataFrame(context.get("rows") or [])
 
         # Open a GSM whose study context was never fetched, and fetch it now -
         # one accession, for the hit actually being read. This is what makes
         # search-time enrichment safe to leave off.
         #
-        # The condition tests the *study context* fields specifically. It used
-        # to ask whether any of gse/title/geo_summary/pubmed_ids had content,
-        # which was a reasonable proxy while a hit arrived either fully
-        # enriched or completely bare. The cached path always fills gse and
-        # title from the local join, so that test now passes for every hit and
-        # the abstract would never be fetched at all.
+        # The condition tests the *study context* fields specifically. The
+        # cached path always fills gse and title from the local join, so a test
+        # on those would pass for every hit and the abstract would never be
+        # fetched at all.
         if (selected_node and _safe_str(selected_node.get("kind")) == "gsm"
                 and not hits_df.empty and entrez_email):
             gsm = _safe_str(selected_node.get("node_id"))
@@ -1327,16 +1392,14 @@ def register(app) -> None:
                     row_mask = hits_df["gsm"] == gsm
                     for col in enriched_one.columns:
                         # Add the column first if the cached path never created
-                        # it. Without this, the `_biopython` fields the NCBI
-                        # fetch returns - platform, entry type, GDS type,
-                        # release date, FTP link, and the whole Publication
-                        # section - were dropped for a cached hit, because the
-                        # cached schema has none of them and the copy only kept
-                        # columns that already existed. Ten fetched fields, ten
-                        # blank rows in the inspector.
+                        # it, or the fetched `_biopython` fields - platform,
+                        # entry type, release date, the Publication section -
+                        # are dropped for a cached hit.
                         if col not in hits_df.columns:
                             hits_df[col] = ""
                         hits_df.loc[row_mask, col] = enriched_one.iloc[0][col]
 
+        if not hits_df.empty:
+            hits_df["scoring"] = _safe_str(context.get("scoring")) or "cosine"
         return build_details_panel(query=q_row, selected_payload=selected_node,
                                    hits_df=hits_df, query_b=q_row_b)

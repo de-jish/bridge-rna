@@ -14,6 +14,8 @@ from urllib.parse import quote
 
 from dash import dcc, html
 
+from bridge_rna import help as info_help
+
 from . import colorby, data, find, render, theme
 
 
@@ -195,7 +197,15 @@ def resolve_budget(dims: str, current: str | None) -> str:
     return current if current in valid else default_budget(dims)
 
 
-def _group(label_id: str, label: str, *children):
+def _label_row(label, info: str | None):
+    """A rail heading with its "i" beside it, never inside it."""
+    if info is None:
+        return label
+    return html.Div(className="bm-group-label-row",
+                    children=[label, info_help.info(info)])
+
+
+def _group(label_id: str, label: str, *children, info: str | None = None):
     """A rail group and the heading that names its controls, tied together.
 
     The headings here are styled divs rather than `<label>`s, and the controls
@@ -209,7 +219,8 @@ def _group(label_id: str, label: str, *children):
     return html.Div(
         className="bm-group", role="group",
         **{"aria-labelledby": label_id},
-        children=[html.Div(label, id=label_id, className="bm-group-label"), *children],
+        children=[_label_row(html.Div(label, id=label_id, className="bm-group-label"), info),
+                  *children],
     )
 
 
@@ -254,6 +265,7 @@ def control_rail() -> html.Aside:
                     html.P("Projected distances differ from the embedding cosine similarity used for retrieval.",
                            className="bm-hint"),
                 ]),
+                info="projection",
             ),
             _group(
                 "dims-label", "Dimensions",
@@ -261,6 +273,7 @@ def control_rail() -> html.Aside:
                     {"label": "2D", "value": "2d"},
                     {"label": "3D", "value": "3d"},
                 ], "2d"),
+                info="dimensions",
             ),
             # The color-by group carries its own coverage readout, so the answer
             # to "how much of this map is this field actually coloring?" sits
@@ -278,6 +291,7 @@ def control_rail() -> html.Aside:
                 ),
                 html.Div(id="coverage", className="bm-coverage"),
                 html.Div(id="color-by-hint", className="bm-hint"),
+                info="color-by",
             ),
             _group(
                 "layers-label", "Layers",
@@ -290,6 +304,7 @@ def control_rail() -> html.Aside:
                     value=["archs4", "osdr"],
                     className="bm-checklist",
                 ),
+                info="layers",
             ),
             # In 2-D the glyph sample can carry the whole corpus (the density
             # raster it used to sit above is gone, so the sample is the only
@@ -308,6 +323,7 @@ def control_rail() -> html.Aside:
             _group(
                 "budget-label", "Number of ARCHS4 points",
                 _segmented("budget", budget_options("2d"), default_budget("2d")),
+                info="point-budget",
             ),
             # "Where did this study land?" - the one question the map could not
             # be asked until now. It sits here, after the controls that decide how
@@ -328,8 +344,9 @@ def control_rail() -> html.Aside:
                 id="find-group", className="bm-group", role="group",
                 **{"aria-labelledby": "find-label"},
                 children=[
-                    html.Label("Find a study", id="find-label",
-                               className="bm-group-label", htmlFor="find-input"),
+                    _label_row(html.Label("Find a study", id="find-label",
+                                          className="bm-group-label", htmlFor="find-input"),
+                               "find-study"),
                     dcc.Input(
                         id="find-input", type="text",
                         className="bm-find-input",
@@ -413,7 +430,8 @@ def control_rail() -> html.Aside:
             # mistyped, which is the same reason the legend is built this way.
             html.Div(id="retrieval-group", className="bm-group",
                      style={"display": "none"}, children=[
-                html.Div("Your retrieval", className="bm-group-label"),
+                _label_row(html.Div("Your retrieval", className="bm-group-label"),
+                           "your-retrieval"),
                 dcc.Checklist(
                     id="show-retrieval",
                     options=[{"label": " Show it on the map", "value": "on"}],
@@ -463,7 +481,7 @@ def control_rail() -> html.Aside:
             # startup.
             html.Div(id="view-group", className="bm-group",
                      style={"display": "none"}, children=[
-                html.Div("View", className="bm-group-label"),
+                _label_row(html.Div("View", className="bm-group-label"), "reset-view"),
                 html.Button("Reset view", id="reset-view", n_clicks=0,
                             className="bm-button",
                             title="Return to the whole map"),
@@ -477,18 +495,17 @@ def control_rail() -> html.Aside:
 # Every mark the map can draw is decoded here, in one panel, beside the marks.
 # Before this the map explained exactly one of its four encodings: the floating
 # legend keyed hue for the corpus, and everything else - that a diamond is an
-# OSDR sample, that a white ring is a retrieved hit, that a round ring and a
-# square ring are two different cohorts, that a ring inside a square is a hit
-# both of them found - was either prose on a rail 800 px from the glyph it
+# OSDR sample, that a ring is a retrieved match, that a round mark and a
+# square mark are two different cohorts, that a circle inside a square is a
+# match both of them found - was either prose on a rail 800 px from the glyph it
 # described, or nothing at all. A viewer who did not already know the scheme
 # could only decode the picture by hovering it one point at a time.
 #
 # The hues below are read from `theme`, never mirrored into the stylesheet, so
 # a change to RETRIEVAL_QUERY moves the plot and the key together. The
 # stylesheet owns the *shapes*, because a shape has no Python constant to drift
-# from - and the white it draws the hit rings in is the same white for the same
-# measured reason (theme.RETRIEVAL_HIT_RING: no hue clears 3:1 against the worst
-# categorical bucket on the navy canvas).
+# from. The match marks take their teal from `theme.MATCH_COLOR` through a CSS
+# variable set inline, so the stylesheet draws the shape and never the hue.
 
 #: What the corpus glyph shapes mean. Neutral-filled, because these marks take
 #: their color from the color-by and the shape is the whole message.
@@ -502,14 +519,11 @@ def _key_glyph(kind: str, color: str | None = None):
     `kind` selects the shape from the stylesheet; `color` is the fill for the
     shapes that have one, applied inline so it can come straight from `theme`.
     """
-    if kind in ("neighborhood", "neighborhood-b"):
-        # A distinct open dot, with its hue sourced from the same theme token
-        # as Plotly rather than mirrored into the stylesheet.
-        return html.Span(
-            className=f"bm-key-glyph is-{kind}",
-            style={"border": f"2px solid {color}",
-                   "borderRadius": "0" if kind == "neighborhood-b" else "50%",
-                   "boxSizing": "border-box"})
+    if kind in ("match", "match-b", "match-both"):
+        # An open mark whose hue comes from the same theme token as Plotly,
+        # through a CSS variable, so the stylesheet owns only the shape.
+        return html.Span(className=f"bm-key-glyph is-{kind}",
+                         style={"--glyph-color": color or theme.MATCH_COLOR})
     fill = ([html.Span(className="bm-key-glyph-fill",
                        style={"background": color})] if color else [])
     return html.Span(className=f"bm-key-glyph is-{kind}", children=fill)
@@ -541,7 +555,7 @@ def _member_shape(dims: str) -> str:
 
 
 def retrieval_key_children(overlay: dict | None, roles: tuple[str, ...],
-                           dims: str, neighborhood: dict | None = None) -> list:
+                           dims: str) -> list:
     """The retrieval section of the key: every overlay mark, decoded.
 
     `overlay` is the **full** payload, including an arm the user has unticked,
@@ -564,24 +578,8 @@ def retrieval_key_children(overlay: dict | None, roles: tuple[str, ...],
     two rows and no headings, because with one query on screen there is nothing
     for a name or a group to distinguish it from.
     """
-    evidence = (neighborhood or {}).get("cohorts", [neighborhood or {}])
-    comparing = len((overlay or {}).get("cohorts", [])) > 1 or len(evidence) > 1
-    evidence_rows = []
-    for cohort in evidence:
-        count = int(cohort.get("locatable") or 0)
-        if count:
-            role = cohort.get("role", "a")
-            label = (f"{role.upper()} · {cohort.get('label') or 'cohort'}"
-                     if comparing else "512-D evidence neighbor")
-            evidence_rows.append(_key_row(
-                "neighborhood-b" if role == "b" else "neighborhood",
-                label, count, theme.NEIGHBORHOOD_COLOR))
-    if comparing and evidence_rows:
-        evidence_rows.insert(0, html.Div("512-D evidence neighbors", className="bm-key-head"))
     if not overlay or not overlay.get("cohorts"):
-        rows = evidence_rows
-        return ([html.Div(className="bm-key bm-key--retrieval", children=rows)]
-                if rows else [])
+        return []
 
     cohorts = overlay["cohorts"]
     shape = _member_shape(dims)
@@ -605,14 +603,13 @@ def retrieval_key_children(overlay: dict | None, roles: tuple[str, ...],
                 shape, "pooled member" if n_members > 1 else "the query sample",
                 "hidden" if hidden else n_members, theme.RETRIEVAL_QUERY,
                 hidden=hidden))
-        rows.extend(evidence_rows)
-        rows.append(_key_row("hit-a", "retrieved hit",
+        rows.append(_key_row("match", "retrieved match",
                              "hidden" if hidden else len(c["hit_points"]),
-                             hidden=hidden))
+                             theme.MATCH_COLOR, hidden=hidden))
         return [html.Div(className="bm-key bm-key--retrieval", children=rows)]
 
     hues = {"a": theme.RETRIEVAL_QUERY, "b": theme.RETRIEVAL_QUERY_B}
-    hit_shapes = {"a": "hit-a", "b": "hit-b"}
+    match_shapes = {"a": "match", "b": "match-b"}
 
     def arm(c, kind, count, color=None):
         hidden = c["role"] not in roles
@@ -622,17 +619,17 @@ def retrieval_key_children(overlay: dict | None, roles: tuple[str, ...],
     rows = [html.Div("Pooled members", className="bm-key-head")]
     rows += [arm(c, shape, len(c["query_points"]), hues[c["role"]])
              for c in cohorts]
-    rows.extend(evidence_rows)
-    rows.append(html.Div("Retrieved hits", className="bm-key-head"))
-    rows += [arm(c, hit_shapes[c["role"]], len(c["hit_points"]))
+    rows.append(html.Div("Retrieved matches", className="bm-key-head"))
+    rows += [arm(c, match_shapes[c["role"]], len(c["hit_points"]), theme.MATCH_COLOR)
              for c in cohorts]
 
     if all(c["role"] in roles for c in cohorts):
-        # Last row of the hits group, where it belongs: it is not a third
-        # cohort, it is one point wearing both cohorts' rings. Drawn only when
+        # Last row of the matches group, where it belongs: it is not a third
+        # cohort, it is one point wearing both cohorts' marks. Drawn only when
         # both arms are, because with one hidden the doubled mark cannot exist.
-        rows.append(_key_row("hit-both", "retrieved by both",
-                             len(overlay.get("shared_points") or [])))
+        rows.append(_key_row("match-both", "retrieved by both",
+                             len(overlay.get("shared_points") or []),
+                             theme.MATCH_COLOR))
     return [html.Div(className="bm-key bm-key--retrieval", children=rows)]
 
 
@@ -741,8 +738,7 @@ def found_key_children(found: dict | None) -> list:
     the same row in both views and says so with one class.
 
     White comes from the stylesheet rather than from `theme` through an inline
-    style, which is the hit rings' arrangement and for the hit rings' reason:
-    white here is the shape channel's ink, not a hue identifying anything, so
+    style, because white here is the shape channel's ink, not a hue identifying anything, so
     there is no per-cohort value that could drift out of step with the plot.
     """
     points = (found or {}).get("points") or []
@@ -989,7 +985,7 @@ def _sample_detail(row: dict) -> html.Div:
         ("Study", str(row.get("gse") or "Not recorded")),
         ("Tissue", str(row.get("tissue") or "Not recorded")),
         ("Species", str(row.get("species") or "Not recorded")),
-        ("Cosine", score_text),
+        ("Whitened" if row.get("metric") == "whitened" else "Cosine", score_text),
     ]
     return html.Div(className="bm-neighborhood-detail", children=[
         html.Div(className="bm-neighborhood-detail-head", children=[
@@ -1040,7 +1036,51 @@ def neighborhood_samples_children(rows: list[dict],
 def neighborhood_unavailable_children(reason: str) -> list:
     """Render a stale/legacy result without pretending evidence exists."""
     return _neighborhood_empty(
-        reason or "This retrieval has no evidence neighborhood available.")
+        reason or "This retrieval has no matches to explore.")
+
+
+#: The graph's figure before the first real one arrives. dcc.Graph with no
+#: figure draws Plotly's default: a white canvas with axes from -1 to 6, which
+#: flashed between the navy shell and the map on every visit. This is the plot's
+#: own navy with nothing on it, and its `meta` marks it as a placeholder so the
+#: skeleton knows the real figure has not landed yet.
+def placeholder_figure() -> dict:
+    layout = theme.base_figure_layout(False)
+    layout.update(xaxis={"visible": False}, yaxis={"visible": False},
+                  meta={"placeholder": True})
+    return {"data": [], "layout": layout}
+
+
+def map_skeleton() -> html.Div:
+    """What the canvas shows until its first figure is drawn.
+
+    The shapes of what is coming - the two badges over the canvas and the
+    floating key - plus one honest line saying what is being drawn. A
+    clientside callback adds `is-done` once the figure that replaces
+    `placeholder_figure` arrives; later rebuilds keep the old map on screen and
+    use the spinner instead, because by then there is a real map to look at.
+    """
+    _n_archs4, _n_osdr, total = data.counts()
+    return html.Div(
+        id="map-skeleton", className="bm-map-skeleton", role="status",
+        children=[
+            html.Div(className="bm-skel-badges", **{"aria-hidden": "true"}, children=[
+                html.Span(className="sk bm-skel-badge"),
+                html.Span(className="sk bm-skel-badge is-short"),
+            ]),
+            html.Div(className="bm-skel-key", **{"aria-hidden": "true"}, children=[
+                html.Span(className="sk bm-skel-key-title"),
+                html.Span(className="sk bm-skel-key-filter"),
+                *[html.Div(className="bm-skel-key-row", children=[
+                    html.Span(className="sk bm-skel-swatch"),
+                    html.Span(className="sk bm-skel-key-label",
+                              style={"width": f"{width}%"}),
+                ]) for width in (70, 58, 76, 52, 64, 72, 48, 60, 66, 56)],
+            ]),
+            html.P(f"Drawing {total:,} samples" if total else "Drawing the map",
+                   className="bm-skel-status"),
+        ],
+    )
 
 
 def build_view() -> html.Div:
@@ -1065,6 +1105,7 @@ def build_view() -> html.Div:
                     html.Div(id="plot-badges", className="bm-badges"),
                 ]),
                 legend_panel(),
+                map_skeleton(),
                 # dcc.Loading wraps its children in two nested divs of its own.
                 # Both need an explicit full height or the chain from
                 # .bm-plot-wrap collapses and the graph falls back to Plotly's
@@ -1084,6 +1125,7 @@ def build_view() -> html.Div:
                     children=dcc.Graph(
                         id="manifold-graph",
                         className="dash-graph",
+                        figure=placeholder_figure(),
                         clear_on_unhover=True,
                         config={
                             "displaylogo": False,
@@ -1116,8 +1158,9 @@ def build_view() -> html.Div:
                 **{"aria-labelledby": "neighborhood-heading"},
                 children=[
                     html.Div(className="bm-neighborhood-head", children=[
-                        html.Div("Neighborhood explorer",
-                                 className="bm-group-label"),
+                        _label_row(html.Div("Neighborhood explorer",
+                                            className="bm-group-label"),
+                                   "neighborhood"),
                         html.Button(
                             "Close", id="neighborhood-close", n_clicks=0,
                             className="bm-neighborhood-close",
@@ -1182,4 +1225,12 @@ def build_view() -> html.Div:
         ),
         dcc.Store(id="neighborhood-focus-store"),
         dcc.Store(id="neighborhood-focus-sink"),
+        # `hits-store`, cut once per visit to what each consumer reads. At
+        # k=1,000 the full payload is 472 KB per sample and Dash posts every
+        # Input and State on every call, so the figure, the drawer and the rail
+        # each read their own cut instead. See `callbacks.derive_map_stores`
+        # and docs/map-overlay-stores.md.
+        dcc.Store(id="map-overlay-store"),
+        dcc.Store(id="map-evidence-store"),
+        dcc.Store(id="map-retrieval-store"),
     ])

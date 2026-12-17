@@ -107,17 +107,18 @@ def test_uploaded_search_keeps_top_250_in_the_same_scan(
     calls = []
     real = retrieval._topk_cosine_from_memmap
 
-    def counted(index_vecs, q_vec, k):
+    def counted(index_vecs, q_vec, k, scoring="cosine"):
         calls.append(k)
-        return real(index_vecs, q_vec, k)
+        return real(index_vecs, q_vec, k, scoring=scoring)
 
     monkeypatch.setattr(retrieval, "_topk_cosine_from_memmap", counted)
-    hits, neighborhood = retrieval.run_uploaded_retrieval_with_neighborhood(
+    hits, neighborhood, profile = retrieval.run_uploaded_retrieval_with_neighborhood(
         counts_path="ignored.csv", sample_column="s", topk=5,
         neighborhood_depth=250, enable_biopython_metadata=False,
     )
 
-    assert calls == [250]
+    assert calls == [retrieval.SCORE_PROFILE_DEPTH]
+    assert profile[:5] == hits["score"].tolist()
     assert len(hits) == 5
     assert len(neighborhood) == 250
     assert hits["archs4_index"].tolist() == neighborhood.head(5)["archs4_index"].tolist()
@@ -128,7 +129,7 @@ def test_uploaded_retrieval_errors_cleanly_on_a_missing_file(monkeypatch):
     """A missing counts file surfaces as a clean RetrievalError, not a traceback."""
     fake = {k: REPO / "nope"
             for k in ("checkpoint", "orthologs", "canonical_genes", "mouse_exon_lengths")}
-    monkeypatch.setattr(retrieval, "preflight_retrieval_requirements", lambda: ([], fake))
+    monkeypatch.setattr(retrieval, "preflight_retrieval_requirements", lambda **_: ([], fake))
     with pytest.raises(RetrievalError):
         retrieval.embed_uploaded_counts(REPO / "does_not_exist.csv", "s")
 
@@ -143,7 +144,7 @@ def test_the_banner_names_the_uploaded_path():
 
 
 def test_uploaded_query_series_carries_what_the_figure_and_panel_read():
-    from bridge_rna.callbacks import _uploaded_query_series
+    from bridge_rna.payloads import _uploaded_query_series
 
     q = _uploaded_query_series("mysample.csv", "SampleA")
     assert q["sample_name"] == "SampleA"
@@ -242,7 +243,7 @@ def test_the_osdr_study_block_is_omitted_for_an_uploaded_query(monkeypatch):
     sends a lookup for a study that does not exist.
     """
     from bridge_rna import panels
-    from bridge_rna.callbacks import _uploaded_query_series
+    from bridge_rna.payloads import _uploaded_query_series
 
     calls: list[str] = []
     monkeypatch.setattr(panels, "_fetch_osdr_study_summary",
@@ -385,4 +386,268 @@ def test_gene_digest_gate_aborts_a_shuffled_gene_order(tmp_path):
     proc = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
     assert proc.returncode != 0
     assert "digest mismatch" in (proc.stdout + proc.stderr).lower()
+    assert not out.exists()
+
+
+# --- A file whose cells are words is refused in plain language ---------------
+# Found in the UAT walk-through on 2026-11-02: a CSV of words passed the header
+# check, reached the embed subprocess, and the banner showed its raw traceback
+# line ("ValueError: could not convert string to float: 'with'").
+
+_TEXT_CSV = "not,a,counts\nfile,with,text\n"
+
+
+def test_a_column_of_text_is_named_in_a_plain_sentence():
+    from bridge_rna.util import text_counts_reason
+
+    df = pd.read_csv(pd.io.common.StringIO(_TEXT_CSV), index_col=0)
+    reason = text_counts_reason("a", df["a"])
+    assert "'a'" in reason and "'with'" in reason
+    assert "Error" not in reason
+
+    assert text_counts_reason("S1", pd.Series([5, 9, None])) == ""
+    assert text_counts_reason("S1", pd.Series(["5", "9.5", "1e3"])) == ""
+
+
+def test_the_upload_is_refused_when_it_is_loaded_not_when_it_is_searched(tmp_path):
+    """The loader refuses the file, so Embed & search never becomes clickable for it."""
+    from bridge_rna import callbacks
+
+    bad = tmp_path / "words.csv"
+    bad.write_text(_TEXT_CSV)
+    with pytest.raises(ValueError, match="holds text where counts were expected"):
+        callbacks._upload_columns(bad, ",")
+
+    good = tmp_path / "counts.csv"
+    good.write_text("gene,S1,S2\nENSMUSG00000000001,5,1\nENSMUSG00000000002,9,0\n")
+    assert callbacks._upload_columns(good, ",") == ["S1", "S2"]
+
+    annotated = tmp_path / "annotated.csv"
+    annotated.write_text("gene,symbol,S1\nENSMUSG00000000001,Gnai3,5\nENSMUSG00000000002,Pbsn,9\n")
+    assert callbacks._upload_columns(annotated, ",") == ["S1"]
+
+
+def test_an_unexpected_embed_failure_never_shows_a_traceback_line(monkeypatch, tmp_path):
+    """Only the script's own ABORT reasons are shown; anything else reads as a plain failure."""
+    counts = tmp_path / "counts.csv"
+    counts.write_text("gene,S1\nENSMUSG00000000001,5\n")
+    monkeypatch.setattr(retrieval, "preflight_retrieval_requirements", lambda **_: (
+        [], {k: tmp_path for k in ("checkpoint", "orthologs", "canonical_genes",
+                                   "mouse_exon_lengths")}))
+    trace = ("Traceback (most recent call last):\n  File \"x.py\", line 1\n"
+             "ValueError: could not convert string to float: 'with'\n")
+    monkeypatch.setattr(retrieval.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(
+        a, 1, stdout="", stderr=trace))
+    with pytest.raises(RetrievalError) as err:
+        retrieval.embed_uploaded_counts(counts, "S1")
+    assert "ValueError" not in str(err.value)
+    assert str(err.value).startswith("Embedding the uploaded sample failed")
+    assert "ValueError" in err.value.detail  # the full error stays behind Show details
+
+
+@pytest.mark.skipif(not _HAVE_STACK, reason="canonical genes / torch stack not available")
+def test_the_embed_script_refuses_text_counts_with_its_own_reason(tmp_path):
+    _, resolved = preflight_retrieval_requirements()
+    counts = tmp_path / "words.csv"
+    counts.write_text(_TEXT_CSV)
+    out = tmp_path / "vec.npy"
+    cmd = [
+        sys.executable, str(REPO / "precompute" / "embed_upload.py"),
+        "--counts", str(counts), "--out", str(out), "--sample", "a",
+        "--checkpoint", str(resolved["checkpoint"]),
+        "--orthologs", str(resolved["orthologs"]),
+        "--canonical-genes", str(resolved["canonical_genes"]),
+        "--mouse-exon-lengths", str(resolved["mouse_exon_lengths"]),
+        "--device", "cpu",
+    ]
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
+    assert proc.returncode != 0
+    last = [ln for ln in (proc.stderr + proc.stdout).splitlines() if ln.strip()][-1]
+    assert last.startswith("ABORT: ") and "holds text where counts were expected" in last
+    assert not out.exists()
+
+
+def test_true_and_false_are_words_not_counts():
+    """pandas reads True/False as booleans, which would otherwise pass as 1 and 0."""
+    from bridge_rna.util import text_counts_reason
+
+    assert "'True'" in text_counts_reason("S1", pd.Series([True, False]))
+
+
+def test_a_multiline_cell_is_quoted_on_one_short_line():
+    """The banner shows the reason's first line, so the quoted cell must not break it."""
+    from bridge_rna.util import text_counts_reason
+
+    reason = text_counts_reason("S1", pd.Series(["bad\nvalue " + "x" * 200]))
+    assert "\n" not in reason
+    assert "'bad value" in reason and len(reason) < 260
+
+
+def test_a_gzipped_tsv_is_read_as_tab_separated(tmp_path):
+    """`counts.tsv.gz` used to be staged as `.gz` and parsed with commas."""
+    import gzip
+
+    from bridge_rna import callbacks
+    from bridge_rna.util import counts_separator
+
+    assert callbacks._upload_suffix("counts.tsv.gz") == ".tsv.gz"
+    assert callbacks._upload_suffix("counts.csv.gz") == ".csv.gz"
+    assert callbacks._upload_suffix("GLDS-100.counts.tsv") == ".tsv"
+    assert callbacks._upload_suffix("noextension") == ".csv"
+    assert counts_separator("upload_ab12.tsv.gz") == "\t"
+    assert counts_separator("upload_ab12.csv.gz") == ","
+
+    raw = gzip.compress(b"gene\tS1\tS2\nENSMUSG00000000001\t5\t1\n")
+    staged = Path(callbacks._stage_upload(raw, callbacks._upload_suffix("counts.tsv.gz")))
+    try:
+        assert callbacks._upload_columns(staged, counts_separator(staged)) == ["S1", "S2"]
+    finally:
+        callbacks._discard_upload({"path": str(staged)})
+
+
+def test_a_staged_upload_no_page_can_reach_is_reaped_after_its_ttl():
+    """upload-store is page memory: a reloaded tab's staged file is unreachable.
+
+    Before this, such a file stayed on disk until the server process exited.
+    A search refreshes the clock, so a tab still using its upload keeps it.
+    """
+    import os
+    import time
+
+    from bridge_rna import callbacks
+
+    old = Path(callbacks._stage_upload(b"gene,S1\n", ".csv"))
+    used = Path(callbacks._stage_upload(b"gene,S2\n", ".csv"))
+    past = time.time() - callbacks.STAGED_UPLOAD_TTL_S - 60
+    os.utime(old, (past, past))
+    os.utime(used, (past, past))
+    assert callbacks._staged_upload_path({"path": str(used)}) == used.resolve()  # a search
+    reaped = callbacks._reap_stale_uploads()
+    assert old in reaped and not old.exists()
+    assert used.exists()
+    used.unlink()
+
+
+def test_the_reaper_never_deletes_a_file_a_search_is_refreshing():
+    """Codex: a reaper that read an old age could delete the file just after a
+    search on another worker restarted its clock. Both now take one lock, so
+    a reaper that has to wait sees the refreshed age."""
+    import os
+    import threading
+    import time
+
+    from bridge_rna import callbacks
+
+    staged = Path(callbacks._stage_upload(b"gene,S1\n", ".csv"))
+    past = time.time() - callbacks.STAGED_UPLOAD_TTL_S - 60
+    os.utime(staged, (past, past))
+    done = []
+    with callbacks._staging_lock():  # a search is between its check and its refresh
+        reaper = threading.Thread(target=lambda: done.append(callbacks._reap_stale_uploads()))
+        reaper.start()
+        reaper.join(0.3)
+        assert reaper.is_alive(), "the reaper looked without the lock"
+        os.utime(staged)  # the search's refresh
+    reaper.join(5)
+    assert done == [[]] and staged.exists()
+
+    # And a search waits for a reaper the same way.
+    with callbacks._staging_lock():
+        search = threading.Thread(
+            target=lambda: done.append(callbacks._staged_upload_path({"path": str(staged)})))
+        search.start()
+        search.join(0.3)
+        assert search.is_alive(), "the search refreshed without the lock"
+    search.join(5)
+    assert done[-1] == staged.resolve()
+    staged.unlink()
+
+
+# --- a column with nothing in it is not a sample ------------------------------
+#
+# Reproduced 2026-12-17 in the browser: the blank upload template (gene IDs,
+# empty count cells) passed every check, was embedded, and came back "finished"
+# with five matches for a vector the model made out of nothing.
+
+TEMPLATE = REPO / "examples" / "upload_template.csv"
+
+
+def test_a_column_with_no_counts_is_named_in_a_plain_sentence():
+    from bridge_rna.util import counts_column_reason
+
+    assert "has no counts" in counts_column_reason("S1", pd.Series([None, None]))
+    assert "has no counts" in counts_column_reason("S1", pd.Series([0, 0, None]))
+    assert "negative" in counts_column_reason("S1", pd.Series([5, -1]))
+    assert "infinite" in counts_column_reason("S1", pd.Series([5, np.inf]))
+    # Empty cells beside real counts read as 0, as before.
+    assert counts_column_reason("S1", pd.Series([5, None, 0])) == ""
+    # On the first rows only, a run of zeros proves nothing.
+    assert counts_column_reason("S1", pd.Series([0, 0]), complete=False) == ""
+    assert "holds text" in counts_column_reason("S1", pd.Series(["Actb", "1"]))
+
+
+def test_the_blank_template_is_refused_when_it_is_loaded():
+    from bridge_rna import callbacks
+
+    with pytest.raises(ValueError, match="'sample_1' has no counts"):
+        callbacks._upload_columns(TEMPLATE, ",")
+
+
+def test_a_long_file_is_not_refused_for_zeros_in_its_first_rows(tmp_path, monkeypatch):
+    from bridge_rna import callbacks
+
+    monkeypatch.setattr(callbacks, "UPLOAD_PREVIEW_ROWS", 2)
+    sparse = tmp_path / "sparse.csv"
+    sparse.write_text("gene,S1\nENSMUSG00000000001,0\nENSMUSG00000000002,0\n"
+                      "ENSMUSG00000000003,7\n")
+    assert callbacks._upload_columns(sparse, ",") == ["S1"]
+
+
+def test_the_shipped_synthetic_example_loads_with_its_three_samples():
+    from bridge_rna import callbacks
+
+    path = REPO / "examples" / "synthetic_upload_example.csv"
+    assert callbacks._upload_columns(path, ",") == [
+        "synthetic_eye_A", "synthetic_eye_B", "synthetic_eye_C"]
+
+
+def _run_embed_script(tmp_path, counts, sample):
+    _, resolved = preflight_retrieval_requirements()
+    out = tmp_path / "vec.npy"
+    cmd = [
+        sys.executable, str(REPO / "precompute" / "embed_upload.py"),
+        "--counts", str(counts), "--out", str(out), "--sample", sample,
+        "--checkpoint", str(resolved["checkpoint"]),
+        "--orthologs", str(resolved["orthologs"]),
+        "--canonical-genes", str(resolved["canonical_genes"]),
+        "--mouse-exon-lengths", str(resolved["mouse_exon_lengths"]),
+        "--device", "cpu",
+    ]
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
+    last = [ln for ln in (proc.stderr + proc.stdout).splitlines() if ln.strip()][-1]
+    return proc.returncode, last, out
+
+
+@pytest.mark.skipif(not _HAVE_STACK, reason="canonical genes / torch stack not available")
+def test_the_embed_script_refuses_an_empty_column(tmp_path):
+    code, last, out = _run_embed_script(tmp_path, TEMPLATE, "sample_1")
+    assert code != 0 and last.startswith("ABORT: ") and "has no counts" in last
+    assert not out.exists()
+
+
+@pytest.mark.skipif(not _HAVE_STACK, reason="canonical genes / torch stack not available")
+def test_the_embed_script_refuses_counts_only_on_genes_the_model_never_reads(tmp_path):
+    """Mapped mouse genes outside the canonical 15,165: TPM would divide by 0."""
+    from manifold.bridge_rna import load_bridge_rna_symbols
+
+    sym = load_bridge_rna_symbols()
+    _, resolved = preflight_retrieval_requirements()
+    canonical = set(pd.read_csv(resolved["canonical_genes"])["gene_symbol"].astype(str))
+    to_human, _ = sym["build_mouse_to_human_maps"](resolved["orthologs"],
+                                                   resolved["mouse_exon_lengths"])
+    outside = next(m for m, h in to_human.items() if h not in canonical)
+    counts = tmp_path / "outside.csv"
+    counts.write_text(f"gene,S1\n{outside},50\n")
+    code, last, out = _run_embed_script(tmp_path, counts, "S1")
+    assert code != 0 and "genes the model reads" in last
     assert not out.exists()

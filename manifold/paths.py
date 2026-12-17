@@ -57,6 +57,11 @@ COORDS_TSNE3 = CACHE_DIR / "coords_tsne3.parquet"
 
 PROJECTION_STATS_JSON = CACHE_DIR / "projection_stats.json"
 
+# The whitening fitted on the ARCHS4 embedding, written by build_whitening.py
+# and read by bridge_rna/scoring.py. Optional: without it every search scores
+# by plain cosine, as it always did.
+WHITENING_NPZ = CACHE_DIR / "whitening.npz"
+
 
 # --- Bridge RNA source artifacts (read-only) -------------------------------
 CHECKPOINT = BRIDGE_RNA_ROOT / "checkpoints_performer" / "r7hnr92k" / "best_model.pt"
@@ -81,6 +86,12 @@ CANONICAL_GENES_CSV = (
 # precompute/fetch_archs4_meta.py. Optional: without it ARCHS4 colors by
 # species only, and the app says so rather than showing a grey cloud.
 ARCHS4_METADATA_PARQUET = CACHE_DIR / "archs4_metadata.parquet"
+
+# How many GEO series use each word of a sample's title or source name, built
+# from the metadata above by precompute/build_term_index.py and read by
+# bridge_rna/digest.py for the results view's "Shared terms" row. Optional:
+# without it that row names the command that builds it.
+ARCHS4_TERMS_PARQUET = CACHE_DIR / "archs4_terms.parquet"
 
 
 def ensure_cache_dirs() -> None:

@@ -470,6 +470,9 @@ details[open] > .advanced-summary::after { transform: rotate(45deg); }
 
 .detail-collapse { margin-top: var(--space-3); }
 .detail-collapse > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   cursor: pointer;
   list-style: none;
   font-size: var(--text-sm);
@@ -479,13 +482,22 @@ details[open] > .advanced-summary::after { transform: rotate(45deg); }
   user-select: none;
 }
 .detail-collapse > summary::-webkit-details-marker { display: none; }
+/* The rail's Metadata options chevron, leading instead of trailing. This was
+   `content: "▸ "` on an inline-block, whose trailing space is trimmed at the
+   end of its own line box, so the triangle sat flush against the title; and
+   swapping glyphs on open gave the transform transition nothing to animate. */
 .detail-collapse > summary::before {
-  content: "▸ ";
-  display: inline-block;
-  transition: transform 0.15s ease;
-  color: var(--text-muted);
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin: 0 2px;
+  border-right: 2px solid var(--text-muted);
+  border-bottom: 2px solid var(--text-muted);
+  transform: rotate(-45deg);
+  transition: transform 160ms ease;
 }
-.detail-collapse[open] > summary::before { content: "▾ "; }
+.detail-collapse[open] > summary::before { transform: rotate(45deg); }
 
 /* ==========================================================================
    AI summary panel
@@ -579,8 +591,9 @@ details[open] > .advanced-summary::after { transform: rotate(45deg); }
 .invalid-banner {
   margin: 0 var(--space-4) var(--space-3);
   padding: var(--space-3) var(--space-4);
-  border: 1px solid rgba(214, 69, 69, 0.4);
-  border-left: 4px solid var(--status-error);
+  /* A whole border in the status color, not a thick left stripe: weight
+     comes from the solid edge, the title and the extra padding. */
+  border: 1px solid var(--status-error);
   border-radius: var(--radius-md);
   background: var(--status-error-soft);
   color: #8f2727;
@@ -610,8 +623,7 @@ details[open] > .advanced-summary::after { transform: rotate(45deg); }
 .setup-banner {
   margin: 0 var(--space-4) var(--space-3);
   padding: var(--space-3) var(--space-4);
-  border: 1px solid rgba(183, 121, 31, 0.35);
-  border-left: 4px solid var(--status-warn);
+  border: 1px solid var(--status-warn);
   border-radius: var(--radius-md);
   background: var(--status-warn-soft);
   color: #7a5210;
@@ -1121,3 +1133,737 @@ summary:focus-visible,
   stroke: var(--network-query) !important;
   stroke-width: 4px !important;
 }
+
+/* ==========================================================================
+   Results: the match table, its filters, and one plot of the same rows.
+   docs/retrieval-results.md. The workspace splits its fixed height between
+   the two panels; the table scrolls inside its own frame with a sticky head,
+   which is what keeps the filters and the pager in view at k=1,000.
+   ========================================================================== */
+
+/* The table is the main event and gets the column's height; the plot sits
+   below it at the height its figure asks for, and the column scrolls. Split
+   evenly, both lost: at 1,000 px a 50-row page showed four rows, and a
+   30-match network asks for about 860 px. The 96 px left over keeps the plot's switch in view as the cue to scroll. */
+.results-workspace {
+  gap: var(--space-4);
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+/* Sized to its rows, capped at the column: a five-match result used to sit
+   in a 700 px panel that was mostly empty, with the plot pushed below the
+   fold. Now few rows let the plot rise into view, and a full page still
+   scrolls inside the table frame with the head and pager in place. */
+.results-panel {
+  flex: none;
+  max-height: max(520px, calc(100% - 96px));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.results-workspace .plot-panel {
+  flex: none;
+  min-height: 0;
+}
+
+.results-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.results-heading { min-width: 0; }
+.results-actions { display: flex; gap: var(--space-2); flex: none; }
+.results-actions .btn-compact,
+.results-pager .btn-compact,
+.job-card .btn-compact {
+  display: inline-flex;
+  align-items: center;
+  width: auto;
+  margin: 0;
+  padding: 6px 12px;
+  min-height: 32px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.results-pager .btn-compact:disabled {
+  color: var(--action-disabled-text);
+  background: transparent;
+  border-color: var(--border-subtle);
+  cursor: not-allowed;
+}
+
+/* --- Filters ---------------------------------------------------------------- */
+
+.results-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3) var(--space-4);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.results-filter { display: flex; flex-direction: column; min-width: 120px; flex: 1 1 140px; }
+.results-filter--wide { flex: 2 1 230px; max-width: 340px; }
+.results-filter--grow { flex: 2 1 180px; }
+.results-filter .control-label { margin-bottom: var(--space-1); white-space: nowrap; }
+.results-filter .results-input--score { max-width: 112px; }
+.results-filter:has(.results-input--score) { flex: 0 1 112px; min-width: 96px; }
+.results-filter .dash-dropdown { min-height: var(--control-height); font-size: 13px; }
+
+.results-filter .dash-input-element {
+  width: 100%;
+  height: var(--control-height);
+  padding: 0 10px;
+  font-size: 13px;
+  font-family: var(--font-sans);
+  color: var(--text-primary);
+  background: var(--bg-panel);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-sm);
+  outline: none;
+  transition: border-color var(--interaction-duration) ease;
+}
+.results-filter .dash-input-element::placeholder { color: var(--text-secondary); }
+.results-filter .dash-input-element:hover { border-color: var(--control-hover); }
+.results-filter .dash-input-element:focus-visible {
+  outline: 2px solid var(--focus-ring); outline-offset: 2px;
+}
+.results-input--score .dash-input-element { font-family: var(--font-mono); }
+
+.results-actions { align-items: center; }
+
+/* A segmented RadioItems on the light chrome: the map's .bm-seg pattern,
+   restated here rather than shared so neither view's rules reach the other.
+   The radio is clipped, never `display: none`, so it keeps its tab stop. */
+.results-seg {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  background: var(--bg-inset);
+  border-radius: var(--radius-sm);
+}
+.results-seg .dash-options-list-option {
+  position: relative;
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 10px;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--text-secondary);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+  transition: background var(--interaction-duration) ease, color var(--interaction-duration) ease;
+}
+.results-seg .dash-options-list-option-wrapper {
+  position: absolute;
+  width: 1px; height: 1px;
+  margin: 0; padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.results-seg .dash-options-list-option-text { color: inherit; }
+.results-seg .dash-options-list-option:hover { color: var(--text-primary); }
+.results-seg .dash-options-list-option.selected {
+  color: var(--control-ink);
+  background: var(--bg-panel);
+  box-shadow: inset 0 -2px var(--control-ink);
+  font-weight: 600;
+}
+.results-seg .dash-options-list-option:focus-within {
+  outline: 2px solid var(--focus-ring); outline-offset: 1px;
+}
+/* A wide filter's options can carry cohort names ("Only Liver · Basal
+   Control"), so they wrap rather than push the page sideways: unwrapped, a
+   comparison scrolled to 1,008 px at 900 and 522 px at 390. Found by
+   e2e_cohort_check.py in the browser-suites session. */
+.results-filter--wide .results-seg { flex-wrap: wrap; }
+.results-filter--wide .results-seg .dash-options-list-option {
+  white-space: normal;
+  text-align: center;
+}
+
+/* --- The table -------------------------------------------------------------- */
+
+/* `position: relative` contains the visually hidden "Not in top k" labels in
+   a comparison's blank cells: they are absolutely positioned, and with no
+   positioned ancestor they escaped this scroller and widened a 320 px page to
+   328 px (found by e2e_cohort_check.py). */
+.results-table-wrap {
+  position: relative;
+  flex: 0 1 auto;
+  min-height: 160px;
+  overflow: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  outline: none;
+}
+.results-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 13px;
+  color: var(--text-primary);
+}
+.results-table th,
+.results-table td {
+  padding: 7px 10px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.results-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 0;
+  background: var(--bg-panel-raised);
+  border-bottom: 1px solid var(--border-strong);
+  font-family: var(--font-heading);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.results-table tbody tr:last-child td { border-bottom: 0; }
+
+/* Fixed widths for everything measurable, so Title - the only column whose
+   length varies by an order of magnitude, and the most informative - takes
+   what is left: about 270 px at 1,600 px wide, against 100 px before. */
+.results-table .col-rank_a { width: 58px; }
+.results-table .col-score_a { width: 74px; }
+/* A comparison's "Rank A" / "Score A" plus the sort mark need more; at the
+   single-query widths they wrapped and doubled the header's height. */
+.results-table--comparison .col-rank_a,
+.results-table--comparison .col-rank_b { width: 70px; }
+.results-table--comparison .col-score_a,
+.results-table--comparison .col-score_b { width: 82px; }
+/* The "Same profile" note truncates here with the full list on hover, so an
+   identical profile marks its row without widening the column. */
+.results-table .col-gsm { width: 124px; }
+.results-table .col-gse { width: 100px; }
+.results-table .col-tissue { width: 128px; }
+.results-table .col-species { width: 100px; }
+
+.results-table .col-num {
+  text-align: right;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.results-table .col-gse { font-family: var(--font-mono); font-size: 12.5px; }
+/* One line: "Mus musculus" wrapping made every row of a page double height. */
+.results-table .col-species {
+  font-style: italic;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.results-table thead th { white-space: nowrap; }
+/* Headers are labels, not values: the cell fonts above (mono numerals and
+   accessions, italic species) matched the header cells too, so "Score" and
+   "Series" set in mono and "Species" in italic beside sans "Tissue category". */
+.results-table thead th.col-num,
+.results-table thead th.col-gse,
+.results-table thead th.col-species {
+  font-family: var(--font-heading);
+  font-style: normal;
+  font-size: var(--text-sm);
+}
+.results-table .col-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.results-table .col-tissue { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.results-table .is-missing { color: var(--text-secondary); }
+
+.sort-button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 8px 10px;
+  font: inherit;
+  color: var(--text-primary);
+  text-align: left;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+.col-num .sort-button { justify-content: flex-end; }
+.sort-button:hover { background: var(--control-hover-fill); }
+.sort-button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.sort-button::after {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  opacity: 0;
+  transition: transform var(--interaction-duration) ease, opacity var(--interaction-duration) ease;
+}
+.sort-button:hover::after { opacity: 0.35; transform: rotate(45deg) translateY(-2px); }
+.sort-button.is-ascending::after { opacity: 1; transform: rotate(-135deg) translateY(-2px); }
+.sort-button.is-descending::after { opacity: 1; transform: rotate(45deg) translateY(-2px); }
+
+.result-row { cursor: pointer; transition: background var(--interaction-duration) ease; }
+.result-row:hover { background: var(--control-hover-fill); }
+.result-row.is-selected { background: var(--control-selected-fill); }
+.result-row.is-selected .result-select { font-weight: 600; }
+
+.result-select {
+  padding: 0;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  color: var(--link-color);
+  background: none;
+  border: 0;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 3px;
+  transition: text-decoration-color var(--interaction-duration) ease;
+}
+.result-select:hover { text-decoration-color: currentColor; }
+.result-select:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.result-twin {
+  display: block;
+  margin-top: 1px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--text-secondary);
+}
+
+.results-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 160px;
+  height: 100%;
+  padding: var(--space-4);
+  text-align: center;
+}
+.results-empty-text { margin: 0; font-size: var(--text-base); color: var(--text-secondary); }
+
+.results-pager {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+.results-pager:has(.results-page-label:empty) { display: none; }
+.results-page-label {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+/* --- The plot ----------------------------------------------------------------- */
+
+.plot-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin-bottom: var(--space-3);
+}
+.results-seg--plot { flex: none; }
+
+/* Matching: two equal halves under Number of matches. An unavailable option
+   (no cache/whitening.npz on this machine) stays visible and says so. */
+.matching-control { margin-top: var(--space-3); }
+.results-seg--matching .dash-options-list-option { flex: 1 1 0; }
+.results-seg .dash-options-list-option:has(input:disabled) {
+  cursor: not-allowed;
+  color: var(--action-disabled-text);
+  background: none;
+}
+.results-seg--plot .dash-options-list-option { flex: none; padding: 6px 14px; }
+.plot-caption { margin: 0; flex: 1 1 260px; }
+.plot-panel .graph-wrap { flex: none; min-height: 320px; }
+.plot-panel .graph-wrap .dash-graph,
+.plot-panel .graph-wrap .js-plotly-plot { height: auto; }
+
+/* --- Number of matches ------------------------------------------------------- */
+
+.topk-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-1);
+}
+.topk-head .control-label { margin: 0; white-space: nowrap; }
+.topk-head .topk-input { flex: none; width: 128px; }
+.sidebar .topk-input .dash-input-element {
+  width: 100%;
+  /* The largest k is 1000. In DM Mono one `ch` is exactly one digit, so the
+     field always shows four digits plus its padding and border. At the
+     desktop rail the box used to shrink to 104 px with two 32 px steppers,
+     which left 36 px and clipped "120" to "12" (found 2026-11-10). */
+  min-width: calc(4ch + 14px);
+  padding: 5px 6px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+/* 28 px wide by the full control height is still a comfortable target. */
+.sidebar .topk-input .dash-input-stepper { flex: none; width: 28px; min-width: 28px; }
+
+/* Between the stacked layout and a wide screen the table is the column that
+   runs short: at 1,400 px the centre was 644 px, the fixed columns took 570
+   of it and Title kept 74. The inspector's label/value rows read the same at
+   328 px, so it gives up 56 px here rather than the table scrolling sideways. */
+@media (min-width: 1181px) and (max-width: 1480px) {
+  .app-grid { grid-template-columns: 288px minmax(0, 1fr) 328px; }
+}
+
+/* The table fits its own frame by dropping the least essential columns as the
+   frame narrows, rather than scrolling sideways. Ranks, scores and GSM always
+   stay; whatever is hidden is still in the inspector and the CSV. A comparison
+   needs more room (two ranks and two scores), and before this it ran 16 px past
+   its frame at 1,440 px and 275 px at 1,181 px, with Title squeezed to nothing
+   and Species clipped (found 2026-10-22).
+
+   Order: Species, then Series, then Title, then Tissue category. Each
+   threshold is the sum of the visible fixed widths above plus 140 px for
+   Title, the narrowest it is still worth showing.
+     single:      58+74+124+100+128+100 = 584
+     comparison:  70+82+70+82+124+100+128+100 = 756 */
+.results-table-wrap { container: results-table / inline-size; }
+@container results-table (max-width: 723px) {
+  .results-table:not(.results-table--comparison) .col-species { display: none; }
+}
+@container results-table (max-width: 623px) {
+  .results-table:not(.results-table--comparison) .col-gse { display: none; }
+}
+@container results-table (max-width: 523px) {
+  .results-table:not(.results-table--comparison) .col-title { display: none; }
+}
+@container results-table (max-width: 383px) {
+  .results-table:not(.results-table--comparison) .col-tissue { display: none; }
+}
+@container results-table (max-width: 895px) {
+  .results-table--comparison .col-species { display: none; }
+}
+@container results-table (max-width: 795px) {
+  .results-table--comparison .col-gse { display: none; }
+}
+@container results-table (max-width: 695px) {
+  .results-table--comparison .col-title { display: none; }
+}
+@container results-table (max-width: 555px) {
+  .results-table--comparison .col-tissue { display: none; }
+}
+
+@media (max-width: 1180px) {
+  .results-workspace { overflow: visible; }
+  .results-panel { max-height: none; }
+  .results-table-wrap { flex: none; max-height: 70vh; }
+}
+
+@media (max-width: 680px) {
+  .results-head { flex-direction: column; }
+  .results-filter,
+  .results-filter--wide,
+  .results-filter--grow { flex: 1 1 100%; max-width: none; }
+  /* Four options do not fit beside each other at 320 px; "Network" was
+     pushed 50 px past the edge. They wrap to a second row instead. */
+  .results-seg--plot { width: 100%; flex-wrap: wrap; }
+  .results-seg--plot .dash-options-list-option { flex: 1 1 auto; padding: 6px 8px; }
+  .results-actions { flex-wrap: wrap; }
+}
+
+/* --- Shared terms: words the matches' GEO metadata has in common ----------
+   One compact row between the filters and the table. Each word is a toggle
+   button that writes the Text contains filter; its counts are data, so they
+   are set in the mono numerals the table uses. bridge_rna/digest.py. */
+.results-digest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-2) var(--space-3);
+}
+.digest-head {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 28px;
+}
+.digest-head .control-label { margin: 0; white-space: nowrap; }
+.digest-rows {
+  flex: 1 1 320px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.digest-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 28px;
+}
+.digest-terms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.digest-term {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-height: 28px;
+  padding: 4px 9px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--control-fill);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--text-sm);
+  line-height: 1.2;
+  cursor: pointer;
+  transition: background-color var(--interaction-duration) ease-out,
+              border-color var(--interaction-duration) ease-out;
+}
+.digest-term:hover { background: var(--control-hover-fill); border-color: var(--control-hover); }
+.digest-term:active { transform: translateY(1px); }
+.digest-term:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.digest-term.is-active {
+  background: var(--control-selected-fill);
+  border-color: var(--control-ink);
+}
+.digest-word { font-weight: 600; }
+.digest-count,
+.digest-ratio {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+.digest-empty {
+  margin: 0;
+  padding: 5px 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+.digest-role-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--accent-teal);
+}
+.digest-role-dot.is-b { background: var(--accent-warm); }
+.digest-cohort-name {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+@media (prefers-reduced-motion: reduce) {
+  .digest-term { transition: none; }
+  .digest-term:active { transform: none; }
+}
+
+/* ==========================================================================
+   Upload jobs (bridge_rna/upload_job_view.py)
+   An uploaded sample is embedded live, which takes tens of seconds, so its
+   search runs as a job. The card says which stage is running and how long
+   each finished one took; the strip says the same where the results land.
+   ========================================================================== */
+
+#upload-job-panel:empty { display: none; }
+.job-card {
+  margin-top: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-inset);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.job-card.is-active { border-color: var(--border-strong); background: var(--bg-panel); }
+.job-card-head { display: flex; flex-direction: column; gap: 2px; }
+.job-card-title {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.job-card-file {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.job-card-note, .job-card-meta, .job-link-note {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+.job-card-meta { font-variant-numeric: tabular-nums; }
+.job-clock { font-family: var(--font-mono); color: var(--text-primary); }
+.job-card .status-good { border-top: 0; padding-top: 0; }
+.job-card > .btn-ghost { align-self: flex-start; }
+.job-card-ready { display: flex; flex-direction: column; gap: var(--space-2); }
+.job-card-ready .btn-secondary { width: auto; align-self: flex-start; }
+.job-card-details > summary {
+  cursor: pointer;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+.job-card-details[open] > summary { margin-bottom: var(--space-2); }
+
+/* Stages: done, current, still to come. */
+.job-stages {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.job-stage {
+  display: grid;
+  grid-template-columns: 14px 1fr auto;
+  align-items: center;
+  column-gap: var(--space-2);
+  font-size: var(--text-sm);
+  line-height: 1.35;
+}
+.job-stage-label { color: var(--text-secondary); }
+.job-stage.is-current .job-stage-label { color: var(--text-primary); font-weight: 600; }
+.job-stage-time {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+.job-stage.is-current .job-stage-time { color: var(--text-primary); }
+.job-stage-mark {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+.job-stage.is-pending .job-stage-mark { border: 1.5px solid var(--border-strong); }
+.job-stage.is-pending .job-stage-label { color: var(--text-secondary); }
+.job-stage.is-current .job-stage-mark {
+  border: 2px solid var(--accent-dim);
+  border-top-color: var(--control-ink);
+  animation: spin 0.7s linear infinite;
+}
+.job-stage.is-done .job-stage-mark {
+  position: relative;
+  background: var(--status-good);
+}
+.job-stage.is-done .job-stage-mark::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 2px;
+  width: 3px;
+  height: 6px;
+  border: solid var(--bg-panel);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+
+/* The link that reopens the job. */
+.job-link { display: flex; flex-direction: column; gap: var(--space-1); }
+.job-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-1); }
+.job-link-text {
+  display: block;
+  min-width: 0;
+  padding: 6px var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-panel);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+/* The strip in the Matches panel. */
+.results-job-strip {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-inset);
+  overflow: hidden;
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+}
+.job-strip-text { flex: 1; min-width: 0; }
+.job-strip-clock { font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+/* A sliding segment on the strip's top edge: work is happening, with no false
+   claim of how far along it is. Under reduced motion it is a still line. */
+.job-strip-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 2px;
+  width: 30%;
+  background: var(--accent);
+  animation: job-strip-slide 1.6s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+@keyframes job-strip-slide {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(340%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .job-strip-bar { width: 100%; animation: none; transform: none; }
+  .job-stage.is-current .job-stage-mark { animation: none; border-color: var(--control-ink); }
+}
+
+/* Recent upload searches, from this browser. */
+.job-history { margin-top: var(--space-3); }
+.job-history-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+/* Two lines: the link keeps the full width, because the meta line (depth,
+   scoring, status, time) is what tells two searches of one column apart and
+   beside the link it squeezed the filename to an ellipsis in the rail. */
+.job-history-row {
+  display: flex;
+  flex-direction: column;
+  font-size: var(--text-sm);
+}
+.job-history-link {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--link-color);
+}
+.job-history-meta { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.job-history-meta.is-failed { color: var(--status-error); }

@@ -1,8 +1,36 @@
-# Example upload: what a counts file has to look like
+# Example uploads: what a counts file has to look like
 
-`osdr_upload_example.csv` is a real, working input for the Retrieve view's **Or upload a sample** control.
-It is two sample columns lifted verbatim from OSD-100's unnormalized counts matrix (`GLDS-100_rna_seq_Unnormalized_Counts.csv`), one spaceflight eye and one ground control, with all 55,536 gene rows intact.
-Upload it, pick a column, click **Embed & search uploaded sample**, and you get the same network graph, inspector, and optional summary that the sample picker produces.
+Three files here go into the Retrieve view's **Upload** tab.
+
+| File | What it is |
+| --- | --- |
+| `osdr_upload_example.csv` | Real data: two columns lifted verbatim from OSD-100's unnormalized counts matrix (`GLDS-100_rna_seq_Unnormalized_Counts.csv`), one spaceflight eye and one ground control, all 55,536 gene rows. |
+| `synthetic_upload_example.csv` | Made-up data, 70 KB: 2,000 genes by 3 invented eye samples. Safe to share and quick to try. |
+| `upload_template.csv` | An empty template: the header and a few gene rows with blank counts, to show the shape. Fill it in before uploading; as it stands it is refused. |
+
+Upload a file, pick a column, and press **Embed & search**.
+The search runs as a job: the card shows each stage, and its link reopens the result for seven days, even after the page is closed.
+The result is the same match table, inspector and plots that the sample picker produces.
+
+### The synthetic example
+
+`make_synthetic_example.py` writes it, seeded, so rerunning it rewrites the same file.
+It takes the 2,000 most expressed genes of the OSD-100 eye example and, for three invented samples, draws each gene's count from a negative binomial around the mean of the two real columns; `synthetic_eye_C` has its top 100 genes damped so the three are not copies of one another.
+None of it is a measurement.
+It still lands where it should: on 2026-12-17 all five top matches for `synthetic_eye_A` were eye samples, at whitened scores 0.51 to 0.56.
+Those scores are lower than a real eye sample gets, because more than 13,000 of the model's 15,165 genes read as 0.
+
+### The template
+
+```csv
+gene_id,sample_1,sample_2
+ENSMUSG00000000001,,
+ENSMUSG00000000028,,
+ENSMUSG00000000031,,
+```
+
+Replace the sample names with yours, add a row per gene, and put a raw count in every cell.
+A whole transcriptome is best: genes you leave out are read as 0, and the fewer genes a column covers, the less its matches mean.
 
 ## The format, in one screenful
 
@@ -40,6 +68,9 @@ Each of these fails with one clean line in the status banner rather than produci
 | Mouse Ensembl IDs (`ENSMUSG...`) | Accepted. This is the contract. |
 | Human Ensembl IDs (`ENSG...`) | **Rejected.** Zero genes map through the mouse-to-human ortholog table. OSDR spaceflight data is *Mus musculus* and the preprocessing maps into human ortholog space, so a human matrix is not silently mis-mapped. |
 | Gene symbols (`Actb`, `Gapdh`) | **Rejected**, same reason: the ortholog table is keyed on Ensembl IDs. |
+| A column with no counts (every cell empty or 0, as in the template) | **Rejected** as the file is loaded: "Column 'sample_1' has no counts". Until 2026-12-17 it was embedded and came back with five meaningless matches. |
+| Negative or infinite values | **Rejected**: raw counts are never below 0. |
+| Counts only on genes the model does not read | **Rejected** before the model loads, rather than dividing by 0 in TPM. |
 | No sample columns (one column total) | **Rejected.** "Expected mouse Ensembl gene IDs in the first column and one or more sample columns." |
 | Not a parseable table | **Rejected** with the parser's reason. |
 | Over 200 MB | **Rejected** before anything is read. The cap is `MAX_UPLOAD_BYTES`. |

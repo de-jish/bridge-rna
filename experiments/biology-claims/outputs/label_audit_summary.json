@@ -1,0 +1,114 @@
+{
+  "round1": {
+    "rules": "v1",
+    "groups": {
+      "disease:tumor": {
+        "n": 50,
+        "correct": 47,
+        "precision": 0.94
+      },
+      "disease:neurodegeneration": {
+        "n": 50,
+        "correct": 43,
+        "precision": 0.86
+      },
+      "disease:metabolic": {
+        "n": 50,
+        "correct": 47,
+        "precision": 0.94
+      },
+      "disease:ibd": {
+        "n": 50,
+        "correct": 45,
+        "precision": 0.9
+      },
+      "disease:fibrosis": {
+        "n": 50,
+        "correct": 45,
+        "precision": 0.9
+      },
+      "disease:infection": {
+        "n": 50,
+        "correct": 38,
+        "precision": 0.76
+      },
+      "control:any": {
+        "n": 50,
+        "correct": 47,
+        "precision": 0.94
+      },
+      "control:specific": {
+        "n": 50,
+        "correct": 47,
+        "precision": 0.94
+      }
+    }
+  },
+  "round2": {
+    "rules": "v2",
+    "groups": {
+      "disease:tumor": {
+        "n": 50,
+        "correct": 48,
+        "precision": 0.96
+      },
+      "disease:neurodegeneration": {
+        "n": 50,
+        "correct": 46,
+        "precision": 0.92
+      },
+      "disease:metabolic": {
+        "n": 50,
+        "correct": 49,
+        "precision": 0.98
+      },
+      "disease:ibd": {
+        "n": 50,
+        "correct": 50,
+        "precision": 1.0
+      },
+      "disease:fibrosis": {
+        "n": 50,
+        "correct": 45,
+        "precision": 0.9
+      },
+      "disease:infection": {
+        "n": 50,
+        "correct": 41,
+        "precision": 0.82
+      },
+      "control:any": {
+        "n": 50,
+        "correct": 43,
+        "precision": 0.86
+      },
+      "control:specific": {
+        "n": 50,
+        "correct": 37,
+        "precision": 0.74
+      }
+    },
+    "control_specific_by_family": {
+      "fibrosis": {
+        "n": 1,
+        "precision": 0.0
+      },
+      "ibd": {
+        "n": 1,
+        "precision": 1.0
+      },
+      "infection": {
+        "n": 32,
+        "precision": 0.719
+      },
+      "metabolic": {
+        "n": 4,
+        "precision": 0.5
+      },
+      "tumor": {
+        "n": 12,
+        "precision": 0.917
+      }
+    }
+  }
+}

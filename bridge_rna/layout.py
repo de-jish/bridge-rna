@@ -16,15 +16,28 @@ from typing import Any
 from dash import dcc, html
 
 from . import cohorts as C
+from . import help as info_help
 from .config import DEFAULT_ENTREZ_EMAIL, OSDR_METADATA_PATH
-from .figures import _empty_network_figure
 from .osdr import _eligible_osdr_count, load_osdr_samples
 from .panels import build_gene_list_banner, build_setup_banner
+from .results_view import (build_matching_control, build_plot_panel, build_results_panel,
+                           build_topk_control)
 from .retrieval import _archs4_sample_count
 from .util import _safe_str
 
 
-def _labelled(label_id: str, label: Any, *children: Any) -> Any:
+def _label_row(label: Any, info: str | None) -> Any:
+    """A label with its "i" beside it. The button sits next to the label, never
+    inside it, so clicking the label text does not open the explanation and the
+    button's name is not folded into the control's."""
+    if info is None:
+        return label
+    return html.Div(className="control-label-row",
+                    children=[label, info_help.info(info)])
+
+
+def _labelled(label_id: str, label: Any, *children: Any,
+              info: str | None = None) -> Any:
     """A control and the label that names it, tied together for a screen reader.
 
     Dash 4 renders a Dropdown as a button named by its own *value*
@@ -43,7 +56,7 @@ def _labelled(label_id: str, label: Any, *children: Any) -> Any:
         role="group",
         **{"aria-labelledby": label_id},
         children=[
-            html.Label(label, id=label_id, className="control-label"),
+            _label_row(html.Label(label, id=label_id, className="control-label"), info),
             *children,
         ],
     )
@@ -121,7 +134,7 @@ def build_mode_switch(active: str = DEFAULT_QUERY_MODE) -> Any:
     on Dash's internal class names, which changed under us once already between
     major versions.
     """
-    return html.Div(
+    tabs = html.Div(
         className="mode-switch",
         role="tablist",
         **{"aria-label": "Query source"},
@@ -138,10 +151,17 @@ def build_mode_switch(active: str = DEFAULT_QUERY_MODE) -> Any:
             for m in QUERY_MODES
         ],
     )
+    # Beside the tablist rather than in it: a tablist may only own tabs.
+    return html.Div(className="mode-switch-row",
+                    children=[tabs, info_help.info("query-source")])
 
 
 def build_cohort_facet_chips() -> Any:
     """The Group by row: which columns define a cohort.
+
+    Only the facets a user can choose get a chip. Organ is in every definition
+    and draws none, because a chip that can never change says nothing the
+    cohort's own label does not.
 
     Every chip is a button rather than a checkbox because the pinned one has to
     be legible as "this is part of the definition and cannot be removed" rather
@@ -164,7 +184,7 @@ def build_cohort_facet_chips() -> Any:
                        f"Group cohorts by {f.label.lower()}"),
                 **{"aria-pressed": "true" if f.default else "false"},
             )
-            for f in C.FACETS
+            for f in C.CHIP_FACETS
         ],
     )
 
@@ -186,11 +206,13 @@ def build_cohort_panel() -> Any:
                 # definition produced, so it belongs here and not in a
                 # summary elsewhere.
                 html.Div(id="cohort-facet-summary", className="facet-summary"),
+                info="group-by",
             ),
             _labelled(
                 "cohort-dropdown-label", "Cohort",
                 dcc.Dropdown(id="cohort-dropdown", clearable=False,
                              placeholder="Select a cohort"),
+                info="cohort",
             ),
             html.Div(id="cohort-card", className="cohort-card-slot"),
             html.Details(
@@ -202,9 +224,12 @@ def build_cohort_panel() -> Any:
                     html.Div(
                         className="cohort-members-body",
                         children=[
-                            html.Div(
-                                "Clear a sample to exclude it from the pooled query.",
-                                className="control-hint"),
+                            html.Div(className="control-label-row", children=[
+                                html.Div(
+                                    "Clear a sample to exclude it from the pooled query.",
+                                    className="control-hint"),
+                                info_help.info("cohort-members"),
+                            ]),
                             dcc.Checklist(id="cohort-members",
                                           className="member-list",
                                           options=[], value=[]),
@@ -219,6 +244,7 @@ def build_cohort_panel() -> Any:
                 dcc.Dropdown(id="cohort-compare-dropdown", clearable=True,
                              placeholder="No comparison"),
                 html.Div(id="cohort-compare-hint", className="control-hint"),
+                info="compare-against",
             ),
             # The second pooled query gets its own card, under its own picker,
             # for the same reason the first one sits under the cohort dropdown:
@@ -232,13 +258,6 @@ def build_cohort_panel() -> Any:
         ],
     )
 
-
-# The subtitle explains interpretation; the legend identifies the marks.
-CANVAS_SUBTITLES = {
-    "sample": "Ranked by embedding cosine similarity, not biological equivalence.",
-    "cohort": "Pooled OSDR cohort matches ranked by embedding cosine similarity.",
-    "comparison": "Two pooled cohorts searched separately; shared hits appear once.",
-}
 
 
 def build_graph_legend(kind: str = "sample") -> Any:
@@ -315,8 +334,10 @@ def build_view() -> html.Div:
                                         role="group",
                                         **{"aria-labelledby": "study-dropdown-label"},
                                         children=[
-                                            html.Label("OSDR study", id="study-dropdown-label",
-                                                       className="control-label"),
+                                            _label_row(
+                                                html.Label("OSDR study", id="study-dropdown-label",
+                                                           className="control-label"),
+                                                "osdr-study"),
                                             dcc.Dropdown(
                                                 id="study-dropdown",
                                                 options=[{"label": s, "value": s} for s in study_options],
@@ -333,6 +354,7 @@ def build_view() -> html.Div:
                                             _labelled(
                                                 "sample-dropdown-label", "OSDR sample",
                                                 dcc.Dropdown(id="sample-dropdown", clearable=False),
+                                                info="osdr-sample",
                                             ),
                                             html.Div(id="sample-preview", className="sample-preview"),
                                         ],
@@ -344,6 +366,9 @@ def build_view() -> html.Div:
                                         role="tabpanel",
                                         style={"display": "none"},
                                         children=[
+                                            _label_row(
+                                                html.Div("Counts file", className="control-label"),
+                                                "upload-counts"),
                                             dcc.Upload(
                                                 id="upload-counts",
                                                 className="upload-dropzone",
@@ -371,6 +396,7 @@ def build_view() -> html.Div:
                                                 ],
                                             ),
                                             dcc.Store(id="upload-store"),
+                                            html.Div(id="job-history-panel"),
                                         ],
                                     ),
                                     dcc.Store(id="query-mode-store", data=DEFAULT_QUERY_MODE),
@@ -379,19 +405,8 @@ def build_view() -> html.Div:
                             html.Div(
                                 className="control-group",
                                 children=[
-                                    _labelled(
-                                        "topk-slider-label", "Number of matches",
-                                        html.Div(
-                                            className="control-slider",
-                                            children=[
-                                                dcc.Slider(
-                                                    id="topk-slider",
-                                                    min=3, max=30, step=1, value=5,
-                                                    marks={3: "3", 5: "5", 10: "10", 20: "20", 30: "30"},
-                                                ),
-                                            ],
-                                        ),
-                                    ),
+                                    build_topk_control(),
+                                    build_matching_control(),
                                 ],
                             ),
                             html.Details(
@@ -416,11 +431,11 @@ def build_view() -> html.Div:
                                                     # itself, so a real label
                                                     # association is available
                                                     # here and is stronger.
-                                                    html.Label(
+                                                    _label_row(html.Label(
                                                         "Email for NCBI lookups",
                                                         htmlFor="entrez-email-input",
                                                         className="control-label",
-                                                    ),
+                                                    ), "metadata-options"),
                                                     dcc.Input(
                                                         id="entrez-email-input",
                                                         type="email",
@@ -505,6 +520,12 @@ def build_view() -> html.Div:
                                                      className="running-indicator"),
                                         ],
                                     ),
+                                    # The upload job this tab follows, on every
+                                    # mode tab, because a job opened from its
+                                    # link may land on any of them.
+                                    html.Div(id="upload-job-panel"),
+                                    html.Div(id="upload-job-announce", role="status",
+                                             className="visually-hidden"),
                                     html.Div(
                                         id="search-status",
                                         children=None,
@@ -530,45 +551,12 @@ def build_view() -> html.Div:
                             dcc.Store(id="selected-node-store"),
                         ],
                     ),
-                    # ---- Center: workspace (the main event) ----
+                    # ---- Center: the matches, then one plot of them ----
                     html.Main(
-                        className="workspace",
+                        className="workspace results-workspace",
                         children=[
-                            html.Div(
-                                className="panel panel--canvas",
-                                children=[
-                                    html.Div(
-                                        className="panel-header",
-                                        children=[
-                                            html.Div(
-                                                children=[
-                                                    html.H2("Retrieval network", className="panel-title"),
-                                                    html.P(
-                                                        CANVAS_SUBTITLES["sample"],
-                                                        id="canvas-subtitle",
-                                                        className="panel-subtitle",
-                                                    ),
-                                                ],
-                                            ),
-                                        ],
-                                    ),
-                                    html.Div(id="graph-legend", className="graph-legend",
-                                             children=build_graph_legend("sample")),
-                                    html.Div(
-                                        className="graph-wrap",
-                                        children=[
-                                            dcc.Graph(
-                                                id="network-graph",
-                                                className="dash-graph",
-                                                figure=_empty_network_figure(),
-                                                config={"displaylogo": False, "responsive": True,
-                                                        "modeBarButtonsToRemove": ["select2d", "lasso2d"]},
-                                                style={"height": "100%"},
-                                            ),
-                                        ],
-                                    ),
-                                ],
-                            ),
+                            build_results_panel(),
+                            build_plot_panel(build_graph_legend("sample")),
                         ],
                     ),
                     # ---- Right: inspector ----
@@ -582,6 +570,10 @@ def build_view() -> html.Div:
                                     html.Summary(
                                         "AI summary", className="advanced-summary",
                                     ),
+                                    html.Div(className="control-label-row", children=[
+                                        html.Span("About this summary", className="control-hint"),
+                                        info_help.info("ai-summary"),
+                                    ]),
                                     html.P(
                                         "Generated interpretation of the primary query and its matches. "
                                         "Check claims against the source records; similarity does not establish a shared mechanism.",

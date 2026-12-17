@@ -6,6 +6,245 @@ Update after each meaningful change so another session can resume without losing
 This file used to track Bridge Manifold alone.
 The two repositories were merged on 2026-07-22 and it now covers the whole product; entries before that date describe the map half.
 
+## 2026-12-17 (upload searches become jobs; branch `feature/upload-jobs`, not shipped)
+
+Joshua asked for a clear sign that an upload search is still running, and for searches that keep running after the page is closed, at a unique URL, with polling; he suggested Celery and asked for a better design if there was one.
+Built instead: a SQLite job table under `.runtime/jobs` and one on-demand consumer process, with no new dependency, no broker and no supervised worker, which the NASA server does not have.
+The card shows the stages that actually ran with measured durations, the Matches panel shows a strip where the results will land, and `/?job=<id>` reopens the job from any browser for seven days.
+Design, measurements and both Codex reviews with every disposition: [`docs/upload-jobs.md`](docs/upload-jobs.md).
+
+Codex reviewed the built branch (22 findings: 21 fixed, one partly accepted) and then the fixes (five new defects fixed, one finding rejected with its reason in the doc).
+The most consequential: a file staged by one Gunicorn worker was refused by the other, which would have failed about half of production submissions; and a consumer that finished quickly held back the launch the next job needed, so that job waited for good if its tab was closed.
+Two flaky behaviours found on the way were fixed: the concurrent first-use test of the job store failed about one run in five (WAL was requested on every connection), and the browser suite counted every app's staged files and every consumer on the machine rather than its own.
+
+Validation on `feature/upload-jobs`: 1,254 pytest tests; browser suites `e2e_check.py` 217, `e2e_cohort_check.py` 196, `e2e_results_check.py` 86, `e2e_upload_check.py` 114, `e2e_help_check.py` 45, `e2e_network_style.py` 44, `e2e_cleanup_check.py` 3, all passing.
+Not shipped: shipping needs Joshua's go-ahead and `deploy/ship.py`.
+
+Later the same day, walking the flow in the running app for Joshua: a blank template upload was embedded and returned five matches made from nothing, and is now refused as the file loads; two searches of one column were identical rows in the recent list, which now carry depth, scoring and time; and the running card's "usually about 19 s" now says when a search has run past it.
+`examples/` gained a 70 KB synthetic upload (all five top matches are eye samples) and the blank template, and its README no longer describes the pre-table interface.
+The two status banners lost their side-stripe accent for a full status border.
+1,263 pytest tests pass.
+
+## 2026-11-24 (Shared terms ships)
+
+Joshua asked for Shared terms (`feature/match-digest`) to ship after testing it locally; the deploy line now carries it, plus five AI-summary and number-box fixes from the same branch.
+The text-search experiment is not in it.
+
+Shipping it exposed one gap, fixed before upload.
+`ship.py` ships code only, and `cache/archs4_terms.parquet` had never been built in the shipping checkout, so the server would have shown "The GEO word counts are not built on this machine" where the words belong.
+It was built (33,215 words over 52,122 series, 0.3 MB) and staged beside the code, the way `cache/whitening.npz` was on 2026-10-28.
+The same missing file made `e2e_results_check.py` fail its Shared terms checks on a 30 s locator timeout that never said why; the suite now refuses to start without the artifact and names the command (`cde9716`).
+
+Validation on 3772cd1: 1,171 pytest tests; browser suites `e2e_check.py` 217, `e2e_cohort_check.py` 196, `e2e_results_check.py` 86, `e2e_upload_check.py` 82, `e2e_help_check.py` 45, `e2e_network_style.py` 44, `e2e_cleanup_check.py` 3, all passing.
+
+**Deployed** as `20261124T065645Z-f15abf2e` (commit `3772cd1`; 1 file added, `bridge_rna/digest.py`, 8 changed, nothing removed, no server drift, no dependency changes; preflight passed with 940,455 ARCHS4, 2,108 OSDR, upload/reference cosine 1.00000000), applied over SSH at Joshua's request and confirmed running at 16:52 UTC.
+`cache/archs4_terms.parquet` was staged in `.ship/incoming/data-20261124-terms/`, verified by checksum (`ec21242d...e9cf3a`), and copied into `cache/` before the apply; the deployed `digest.available()` reads True.
+Gunicorn was started detached with the runbook command (`nohup setsid`, log at `~/fm_viz_new/.runtime/gunicorn.log`); `/` and `/map` answer 200 and `/__release` names the shipment, the observer wrote `.ship/running.json`, and `ship.py confirm` recorded it.
+The server checkout was committed and pushed to GitLab as `2e01aba` on `master`, and its working tree is clean.
+
+**The app had been down since 2026-11-10 20:14 UTC.** The 2026-11-10 apply stopped Gunicorn as designed and reported "ready; run the usual Gunicorn command", but nothing started it again, so for two weeks nothing listened on :8000.
+Nothing in the code failed; the gap is that the apply deliberately never starts Gunicorn and the shipment was recorded as "Shipped, not yet applied" while its apply had in fact run.
+Whether to put Gunicorn under a supervisor (a systemd unit) so a stop is never left unstarted is Joshua's call on the server.
+
+## 2026-11-10 (the 2026-10-21 fixes reach the deploy line)
+
+Four branches from 2026-10-21 held fixes the deployed line lacked: the map framing race (`cc/quirky-dhawan-626f46`), network labels clear of every edge and the inspector disclosure gap (`cc/nifty-lamport-bf8f08`), the map no longer posting hits-store on every zoom (`cc/intelligent-gould-15bb63`), and the test scripts draining the dev server's output (`cc/hungry-cori-9e3447`).
+They were cherry-picked onto `feature/retrieval-table` on `ship/fixes-2026-11-10`; features and reverts (`feature/matching-correction`, `feature/result-metadata`, `feature/reviewed-comparisons`) and the text-search experiment were left out.
+
+Carrying them across exposed four things, each fixed with its own commit.
+The ship manifest did not list the two runtime files the fixes added (`assets/map-frame.js`, `bridge_rna/network_labels.py`), so a shipment would have left the server without them; `test_the_payload_is_exactly_what_the_app_needs` caught it.
+The Reset view help quoted a line the framing fix rewrote.
+`e2e_results_check.py`, written after the drain fix, still read the server's output only until start-up.
+And the hits-store cuts were written before "the matches are the neighborhood" (2026-10-22), which builds the explorer's rows from the hits: 35 unit tests failed on the merge.
+The cuts were re-derived from what the map now reads: a zoom posts six short fields per hit (index, GSM, score, study, tissue, species) and the scoring, never the long GEO text, and the drawer gets both arms' hits in full (`docs/map-overlay-stores.md`, last section).
+Measured on a 1,000-match search, a zoom posts 140 KB of retrieval data against the 426 KB payload, and every other map callback at most 774 B.
+
+Validation on 143ba7f: 1,126 pytest tests; browser suites `e2e_check.py` 217, `e2e_cohort_check.py` 196, `e2e_upload_check.py` 82, `e2e_results_check.py` 74, `e2e_help_check.py` 45, `e2e_network_style.py` 44, `e2e_cleanup_check.py` 3, all passing.
+
+**Shipped, not yet applied.** `20261110T170537Z-3ec9d788` (commit `143ba7f`) transferred and read-back verified: 2 files added, 6 changed, nothing removed, no server drift, no dependency changes; preflight passed (940,455 ARCHS4, 2,108 OSDR, upload/reference cosine 1.00000000).
+The manifest records `dirty: true` only because the untracked `Bridge_RNA_UAT.xlsx` sits in the shipping checkout; nothing outside the runtime list ships.
+On the server: `python3 ~/fm_viz_new/.ship/incoming/20261110T170537Z-3ec9d788/deploy/apply.py apply`, restart Gunicorn, then commit and push to GitLab from the server checkout (this Mac has no GitLab remote).
+
+## 2026-11-04 (UAT workbook simplified; text uploads refused in plain language)
+
+Joshua found the first workbook too complicated.
+The ENVVIZ example's four tabs are four different applications, each one self-contained sheet, so `Bridge_RNA_UAT.xlsx` is now one sheet cloned from the example's EDA sheet: the same title band, header fields (plus one for the build), "Enter X for Pass or Fail", the same eight columns and "APPLICATION N:" rows, and 46 short tests in 7 applications.
+The Instructions, Summary and Reviewer Notes tabs are gone; the expected results are still the ones established in the 2026-11-02 walk-through.
+
+The defect the first workbook flagged (its test 8.6) is fixed.
+A CSV of words passed the header-only check at load time, reached `precompute/embed_upload.py`, and the banner showed the subprocess's traceback line.
+`bridge_rna.util.text_counts_reason` is now the one sentence for it, used by the loader (`callbacks._upload_columns`, which reads the first 200 rows, leaves text columns out of the picker and refuses a file with no numeric column, so Embed & search never enables) and by the embed script for the chosen column.
+`embed_uploaded_counts` now shows only the script's own `ABORT:` line and never a traceback line; anything unexpected reads "Embedding the uploaded sample failed." with the full error behind Show details.
+Four unit tests and an upload browser-suite case pin it.
+Codex's review found three real gaps and all three are fixed with tests.
+`True`/`False` cells were read as booleans and passed as 1 and 0.
+A multi-line cell broke the banner's first line, so the quoted example is now one short line.
+And, predating this change, `counts.tsv.gz` was staged as `.gz` and parsed with commas (`callbacks._upload_suffix` keeps `.tsv.gz`; `util.counts_separator` is the one rule, used by the loader and the embed script).
+Its fourth point, that the reason runs to two sentences, was rejected: it matches the existing "No sample columns found. Expected ..." message.
+**Deployed** as `20261104T231836Z-08e42aba` (commit `3c9e7e9`; 5 runtime files changed, no drift, no dependency changes), applied over SSH at Joshua's request and confirmed running on 2026-11-04; Gunicorn started detached as on 2026-10-23. The deployed loader was checked on the server against the words-only CSV and refused it with the plain sentence. The GitLab commit and push from the server checkout were left to Joshua, because the agent's remote-shell write was blocked.
+The repository's 32 standing lint warnings (semicolon statements, `l` as a name, a late import, and an unused re-export in `scoring.py`) were cleared at the same time.
+
+## 2026-11-02 (UAT workbook)
+
+`Bridge_RNA_UAT.xlsx` (repository root, not committed) is the first User Acceptance Testing workbook, modelled on the EDA and RadLab sheets of the ENVVIZ example Joshua's mentor recommended: 61 tests in 10 sections (getting started, single-sample search, matches table, details and links, plots, export and AI summary, cohorts, upload, map, layout), with Instructions, a formula-driven Summary and Reviewer Notes recording how each expected result was established. 47 expected results were copied from the running application in a scripted walk-through on 2026-11-02, 6 from the automated browser suites, 5 from code, and 3 need confirmation. Open items for the mentor: the tester URL (placeholder), whether the AI summary is configured on the test deployment, and test 8.6, where a CSV with text instead of counts produces a raw Python error banner ("ValueError: could not convert string to float") rather than a plain message.
+
+## 2026-10-28 (whitened matching is the default ranking)
+
+**What changed.** Matches are now ranked by whitened similarity by default, with Plain cosine one click away under a new Matching control that drives Sample, Cohort and Upload. The transform is fitted on all 940,455 ARCHS4 rows with the eigenvalue floor at 1e-4 (`precompute/build_whitening.py`, about 30 s, writes the 5.9 MB `cache/whitening.npz`); a scan costs what a cosine scan costs. Every result records the scoring that ran and the transform's id, and every number on screen, in the CSV, on the map and in the AI prompt says which score it is, with the plain cosine kept beside each whitened score. Design: `docs/whitened-matching.md`; the measurement that chose it: `docs/matching-benchmark.md`.
+
+**Why it is the default.** Joshua's rule was that whitened becomes the default only if the cohort gate passes under it. It did, every check over all 204 cohorts: leave-one-out top-5 0.799 against 0.747 for cosine, +0.275 over the structure-free null, +0.041 over the within-study null, knee at k = 5. The benchmark (rerun with the tie fix) holds: per-tissue accuracy 0.694 within ARCHS4 and 0.979 for OSDR queries, against 0.644 and 0.956 for cosine, no tissue down more than 1.1 points.
+
+**Review.** Codex assessed the plan (10 findings) and the build (6 findings); every finding was checked against the code and fixed or answered, recorded in the design doc. The most consequential: the stored row norms must come from exactly the vector the scan multiplies (an eightfold error reduction), the artifact needs a content fingerprint (plus a whole-file hash checked by `deploy/preflight.py` on every apply), a malformed artifact must fall back to cosine rather than stop the view loading, and the gate itself was tightened (check 1b, a knee that never reaches the floor now fails, tolerances derived from each scoring's precision).
+
+**Found along the way.** The browser suite caught a latent inspector crash: select a match, then run a search that does not retrieve it, and the details callback failed on an empty frame. Cosine had happened to retrieve the same match in that suite; whitening did not. Fixed and pinned by a test. Three suites assumed the cosine scale and now test what they meant. A live-embedded upload differs from the precomputed vector by up to 8e-5 per coordinate; the ranking matches exactly, and whitening magnifies the score difference to the fourth decimal.
+
+**Verified.** 1,025 unit tests; browser suites 217, 69, 191, 70, 45, 33 and 3 checks; guide screenshots recaptured.
+
+**Shipped, not yet applied.** Code `20261028T091659Z-d1d53c16` (commit `cefbe4e`) transferred and read-back verified: 1 file added (`bridge_rna/scoring.py`), 30 changed, nothing removed, no server drift, no dependency changes. `cache/whitening.npz` staged separately in `.ship/incoming/data-20261028-whitening/` and verified by a read-only SSH checksum (`1614ca24...d950`), because the SFTP client's read allowlist does not cover cache data. On the server: copy the file into `cache/` first, so the apply's preflight verifies it against the memmap, then apply, restart Gunicorn, and commit and push to GitLab. Jamie's Drive folder already has the file.
+
+## 2026-10-27 (in-app help: "i" explanations and a guided tour)
+
+**"i" explanations.** Thirty-two small "i" buttons across both views, beside the controls, filters, plot switch, inspector, AI summary, map rail and neighborhood explorer. Each opens a short plain explanation and, where it helps, the real lines of code behind the feature with the file they come from. Joshua asked for many so he can prune them; removing one is deleting one `info(...)` call. `tests/test_help.py` requires every quoted block to appear contiguously and in order in the cited file, so an explanation can never show code the app no longer runs. The explanations render once on the shell and `assets/info-popover.js` shows one in a body-level popover, which no scroll container can clip and which never rewrites a Dash node.
+
+**The guided tour.** "How it works" in the header opens a native dialog with two chapters, "Sample to map" (12 slides: sample, search, table, filters, inspector, GEO, plots, cohort, upload, export, map, neighborhood explorer) and "Explore the map" (8). It opens at the chapter for the current page, and once by itself on a first visit, after the page has drawn (on the map, after the first figure). It does not open by itself in an automated browser. The screenshots are real captures made by `tests/guide_screenshots.py`, each spotlighting its feature; they load only when their slide is shown. Rerun the script after any interface change; `docs/guide-screenshots.json` records the commit they show.
+
+**Shipping.** The images ship by exact name (`deploy/common.STATIC_ASSETS`, `deploy/runtime-files.json`), and `deploy/ship.py`'s pre-transfer audit now compares WebP files as bytes; before, replacing a screenshot already on the server would have failed while decoding it as text.
+
+**Found along the way.** The phone header wrapped "Bridge RNA" onto two lines once the guide button joined it; the header now uses a 16 px gutter and 12 px gaps below 640 px. Codex assessed the plan before building and reviewed the result; three of its four findings were fixed and the fourth was already covered (`docs/help-and-guide.md`). A new browser suite, `tests/e2e_help_check.py` (45 checks), caught the tour opening over a cold map a beat before its view mounted; fixed. All seven browser suites pass: 618 checks.
+
+**Shipped, not yet applied.** `20261027T173439Z-3f1ca27d` (commit `4c7ddb1`) was transferred and read-back verified on 2026-10-27; the pre-transfer audit found no server drift, nothing removed and no dependency changes (25 files added: the help and guide code and 20 screenshots; 7 changed). It goes live when `apply.py apply` runs on the server and Gunicorn restarts.
+
+**Disk.** 9.9 GB free, under the 15 GB floor. Nothing safe was left to clear: DerivedData is empty, npm and brew were cleaned, and both iOS DeviceSupport folders (12 GB) match the iPhone's and iPad's current OS versions. A stray `app.py --port 8200` from five days ago is still running and was left alone.
+
+## 2026-10-22, evening (skeleton loading; table fit; vector separation answer)
+
+**Skeleton loading.** The map passed through Dash's bare "Loading..." text and then Plotly's default white axes (-1 to 6) before its figure. The page template now draws a skeleton of the shell while Dash boots (route-aware: navy canvas and key for `/map`, results and inspector panels for `/`), and the map's graph starts on a navy placeholder figure under a skeleton of its badges and key that a clientside callback hides when the real figure lands. Design notes: `docs/design-notes.md#loading-skeletons-2026-10-22`.
+
+**The cohort table glitch.** Reproduced in a cohort comparison: the Tissue category filter's search box drew its magnifier in a bordered block of its own beside a blue-ringed field, because the global focus ring landed on the inner input while the container drew its own border. The box and ring now live on the container. Two more defects found in the same table were fixed: headers wore their columns' cell fonts (mono Score and Series, italic Species), and a comparison ran past its frame at every laptop width (16 px at 1,440, 275 px at 1,181) with Title squeezed to nothing. A container query now hides Species, then Series, then Title, then Tissue category as the frame narrows; the thresholds are recomputed from the stylesheet by a test.
+
+**Deployed** as `20261023T044825Z-19b8eecd` (commit `584d7da`), applied and confirmed running on the NASA server on 2026-10-23 at 05:01 UTC. At Joshua's request the apply ran over SSH and Gunicorn was started detached (`nohup setsid`, his usual command, log at `~/fm_viz_new/.runtime/gunicorn.log`) rather than in his terminal. An earlier transfer attempt, `20261022T140402Z-207d663b`, lost its SFTP connection mid-upload and left a partial staging folder; it must not be applied. The corrected tissue file was already live.
+
+**Vector separation (answered, nothing built).** PR #3's whitening and background removal were only ever scored on top-5 score gap over six single samples; normalized by the score spread, whitening's gap is smaller than the original's for eye and kidney, and 479 of 512 directions sat at the eigenvalue floor. Neither was tested for stability, purity or against a null. Cohort pooling remains the only method measured to separate results (leave-one-out top-5 0.158 to 0.747, against both nulls). Recommendation recorded for Joshua: pool for comparisons, gate any transform on `validate_cohorts.py` plus a tissue-purity null, and attack the 54x cross-corpus batch effect at its source by re-embedding OSDR under ARCHS4's precision.
+
+## 2026-10-22, later (the matches are the neighborhood; table cleanup; tissue survey)
+
+Joshua found the map messy after Fit results: the neighborhood explorer read a separate fixed top-250 prefix, drawn as teal marks under k large white hit rings, so most matches wore two rings and the explorer and the table disagreed in number.
+The explorer now is the retrieved matches: the retrieval view stores an availability marker and the map builds the explorer's rows from the stored hits, and matches draw once as small open teal marks (`theme.MATCH_*`) that carry the explorer's click data. The white rings are gone.
+He also asked to remove "Merge identical profiles" (duplicates now carry a plain "Same data as GSM..." note) and the Series filter's Hide mode (show only).
+The tissue survey branch was merged at his request: 25,931 ARCHS4 samples change bucket and 871,816 (92.7%) are placed. The local `cache/archs4_metadata.parquet` was regenerated offline (previous kept as `archs4_metadata.pre-survey-fix-2026-10-22.parquet`) and the new file was uploaded to the NASA server's `.ship/incoming/data-20261022-archs4-metadata/`, checksum-verified; swapping it into `~/fm_viz_new/cache/` is a user-run step.
+A read-only audit of the NASA server found that the 10-22 shipment removed `manifold/preflight.py`, which the server's GitLab checkout still needs for its precompute scripts, and that `ship.json` and `.ship/*.json` are tracked there; the report went to Joshua with exact commands, none run.
+
+Validation: 932 pytest tests; browser suites 217 main, 191 cohort, 59 results, 33 network style, 3 cleanup; the upload suite was not rerun (nothing it exercises changed). README images recaptured.
+
+## 2026-10-22 (review changes: no Similarity plot, cohorts by arm)
+
+Joshua reviewed the results view on `feature/retrieval-table` and asked for three things.
+
+**The Similarity plot is gone**, for single samples and cohorts alike.
+The plot switch is Score by rank, Series and Network; the average-linkage and dendrogram code went with it, and `bridge_rna/similarity.py` keeps only the identical-profile grouping that marks table rows.
+
+**Tissue is no longer a chip under Cohort; Spaceflight arm is the only choice.**
+He read the definition line: Study + Tissue made 83 cohorts against 70 for Study alone.
+Dropping tissue outright would have pooled OSD-457's nine tissues per arm, and OSD-164's liver with spleen, into single queries, so he chose to keep different organs apart.
+A pinned, hidden `organ` facet does that.
+It is OSDR's raw tissue except for three measured pairs in `cohorts.SAME_ORGAN` (left/right retina, heart/right ventricle, gastrocnemius/quadriceps), whose between-tissue cosine sits inside the within-tissue range.
+The shared tissue vocabulary's buckets were tried first and rejected on measurement: they pool temporal bone with mandible (0.85-0.88 between, as far apart as liver and cerebrum) and brown fat with white (0.96).
+Comparisons are offered between arms only.
+Result: 204 cohorts across 70 studies (median 10, max 38) grouping 2,107 of 2,108 samples.
+The full `validate_cohorts.py` sweep passes all six checks: top-5 stability 0.747 against 0.158 for single samples, 4.7x; the size knee is still 5.
+
+Validation: 804 pytest tests, 206 main, 186 cohort and 57 results browser checks, and both README images recaptured.
+The other four browser suites were not rerun; nothing they exercise changed.
+
+**He asked whether the log rank axis skews the Score by rank plot.** It did: scores fall almost evenly with rank, and the log axis packed two thirds of the decline into its right third, drawing a plateau and a cliff that are not there.
+With his approval Score by rank is now a linear rank axis from 1 to ten times k (at least 50, at most 1,000), and the caption states the score span the fitted y axis covers.
+
+**Shipped to NASA as `20261022T070912Z-2a5536de`** from commit `3ae296a` (clean tree): transferred and read-back verified, not yet applied or confirmed running.
+75 files, no dependency changes, no server drift; apply removes `manifold/preflight.py`.
+The server's `cache/archs4_metadata.parquet` is never transferred, so it keeps the pre-2026-10-21 tissue labels until it is replaced or regenerated there.
+
+**The ship allowlist was missing the whole results table.** `deploy/runtime-files.json` did not list `results.py`, `results_view.py`, `result_plots.py`, `similarity.py` or `assets/results-table.js`, so a shipment of this branch would have failed to import. They are listed now, and `test_every_app_module_and_asset_is_shipped` fails if a module or asset is ever left off again.
+
+## 2026-10-21 (the map stops posting hits-store per interaction)
+
+On `feature/retrieval-table`. At k=1,000 hits-store is 472 KB per sample and 945 KB for a comparison, and the map took it in six callbacks, so one zoom uploaded about 945 KB (1.9 MB for a comparison) and every tick, Fit results, drawer tab and drawer keystroke uploaded it again.
+`manifold.callbacks.derive_map_stores` now reads it once per map visit and writes three payload-shaped or summary cuts; design, measurements and the rejected alternatives (a server cache, which two gunicorn workers rule out; a `Patch` second writer; a packed encoding) are in `docs/map-overlay-stores.md`.
+A zoom now uploads about 115 KB for one sample and 230 KB for a comparison, nearly all of it the hits the figure draws, against an 11.2 MB figure response; every other map callback carries about 1 KB.
+`tests/test_map_stores.py` (69 tests) proves the map draws byte-identical figures, drawer, rail and frames from the cuts for single, upload, demo, cohort and comparison payloads; `tests/e2e_results_check.py` asserts the browser-side bounds.
+
+## 2026-10-21 (the retrieval result is a ranked table, not a network)
+
+Branch `feature/retrieval-table`, from `main`, pushed to origin and not merged.
+Joshua asked for the network chart to be replaced by a table of matches with metadata in the right-hand card, filtering by study and other constraints, and better plots; an interview settled the details, recorded in `docs/retrieval-results.md` with the measurements behind each decision.
+
+Built: a ranked, sortable, paged table of up to 1,000 matches (k now runs 3 to 1,000 on a log slider with an exact box); filters by GEO series (show only or hide), tissue category, species, minimum score and text, all acting on the rows retrieved, with ranks never renumbered; marking and optional merging of identical profiles (cosine distance below 1e-6, measured to separate cross-series re-deposits from same-series replicates); CSV export of exactly the rows in view with `#` provenance lines; and one plot of the same rows from Score by rank (default), Similarity (average-linkage heatmap with dendrogram), Series, and the network capped at 30. Cohort A/B comparisons become one merged table with both ranks and a retrieved-by filter.
+
+Fixed along the way: the cosine scan kept an arbitrary member of an exact score tie at its cut, so the top k depended on scan depth (now tie-exact, 0 mismatches over 7 queries x 4 depths); the sample search wiped the session's results on every return from the map (pre-existing on main); the results view did not repaint after a client-side route change; typing an out-of-range k silently searched with 5. The eye tissue rules were extended with Joshua's approval (eyecup and other eye anatomy to Eye, choroid plexus to Brain, Eye ranked with the organs): 2,934 ARCHS4 samples changed bucket and the local `cache/archs4_metadata.parquet` was regenerated offline, the previous one kept beside it as `archs4_metadata.pre-eye-fix-2026-10-21.parquet`. The NASA server's copy needs the same `fetch_archs4_meta.py --retissue` run there.
+
+Not merged and untouched: PR #2 (Compare tab) and PR #3 (whitening); Joshua does not want either in the final app.
+
+Validation: 802 pytest tests and 554 browser checks (206 map/sample, 184 cohort, 70 upload, 58 results, 33 network style, 3 cleanup). The browser suites were ported in a parallel session. One known flaky check in `e2e_cohort_check.py`, a map-framing race when the evidence drawer closes, reproduces on main and is not addressed here.
+
+The map no longer posts the full hits payload per interaction (see the entry above). Timings in this session were taken on a machine shared with another project's browser tests; a quiet-machine 1,000-deep search measured 0.7 to 1.0 s.
+
+## 2026-10-21 (a framed map holds its frame when the drawer docks)
+
+`tests/e2e_cohort_check.py` 8c, "closing the drawer preserves the explicit frame", failed intermittently on main and on later branches.
+Reproduced on the real corpus, OSD-137 comparison: 3 of 4 cycles.
+The stored viewport was identical in every cycle; what varied was whether the framed figure or the drawer's resize landed first.
+Plotly fits a window to scale-anchored axes by widening one range and writes the widened range back into the layout, so when the figure painted at 1412 px before the drawer narrowed the plot to 1022 px, the docked map kept the full-width range and showed the frame 1.38x further out (0.00162 against 0.001173 units per pixel).
+`constrain="domain"` does not cover framed views, because Plotly drops its domain branch for any range zoomed in from the first one.
+The check itself compared x spans across that 390 px width change, which at one scale must differ for a height-bound frame, so it passed only on the stale range.
+
+Fix: a framed figure states its window in `layout.meta.viewport` and uses `constrain="range"`, and the new `assets/map-frame.js` holds the frame centred at the scale it was first fitted at, never smaller than containing it needs.
+It corrects a resize with one relayout and hands `Plotly.react` the held window when the server restates the frame, so a drawer close paints once.
+Off-scale paints on a width-bound close went from 3 of 5 to 0 of 9.
+
+A second defect surfaced while forcing the race: `_viewport_from_relayout` read dcc.Graph's `{"autosize": true}` resize event as "whole map", so after any scroll-zoom Fit results framed the map and the dock erased the frame (3 of 3 on unmodified main).
+A resize now reads as unchanged.
+
+A third, found by `e2e_check.py` once those were fixed and also pre-existing (3 of 8 on unmodified main): Reset view after a fast scroll-zoom left the map zoomed under an unframed store, because `uirevision="keep"` kept the GUI zoom when the reset restated the same `autorange: true` the zoom had started from. Each 2-D axis now carries its own `uirevision` from `callbacks.axis_revision`, renamed exactly when a frame is released on purpose; 10 of 10 resets held.
+
+Two `e2e_check.py` checks compared spans across a change of canvas geometry, the same flaw as 8c: reopening Fit results is now compared with the first docked view rather than the closed one, and a scroll-zoom is judged by units per pixel, because a zoomed frame now fills the canvas where the whole map is letterboxed.
+
+Section 8c now checks scale, centre, containment and an untouched `viewport-store`, forces both orders of the race by holding one callback response, and covers zoom-then-fit.
+Two readouts in sections 2 and 3, and the arm re-tick in 8b, read the page a fixed pause after the click that changes it and judged the previous state on a loaded machine; they now wait for the state.
+
+The late-run stalls had a cause of their own. `e2e_cohort_check.py` and `e2e_check.py` start the app with its output piped, read the pipe only until "serving on", and never again. The dev server logs every request there, so a few hundred callbacks in, the roughly 64 KB pipe was full, the server blocked writing a log line, and every later request hung: a page that never loaded, a search that timed out, always late and most often in a second `--loops` pass. Both now drain the pipe on a thread and still print anything that is not a request line. `e2e_upload_check.py`, `screenshots.py` and `screenshot_readme.py` start their server the same way and were left for a follow-up.
+Design and rejected alternatives: `docs/design-notes.md`, "a framed map held its frame only when the race went its way".
+
+Validation on the final tree, real corpus: 513 pytest tests; `e2e_check.py` 205 of 205; `e2e_cohort_check.py --loops 3` 549 of 549 (183 per pass, three consecutive passes against one server). `e2e_upload_check.py`, `e2e_network_style.py` and `e2e_cleanup_check.py` were not rerun; nothing they exercise changed.
+
+## 2026-10-21 (network labels clear of every edge; inspector disclosure gap)
+
+Retrieval network labels sat centered above every node, so edges struck through the query's name and most accessions: 9 crossings in the README's OSD-100 search at 1440 px, measured per glyph in the browser.
+The query's name now sits on its left and each study's accession on its right, where no edge ever runs.
+Each hit's label is chosen by `bridge_rna/network_labels.place`, which scores six candidate spots in pixels against every edge, marker and placed label on each canvas size the view produces, and never accepts a spot the hit's own edges cross.
+Labels are DM Mono and carry a solid canvas-colored knockout, so where a crowded result leaves no clear spot a neighbor's edge passes behind the text instead of through it.
+At k = 5 no edge touches any label at 1680, 1440 or 1024 px; on every size and k the query, study labels and each label's own edges are clear.
+Design, measurements and rejected alternatives: `docs/design-notes.md#network-labels`.
+
+Found on the way and fixed before commit: fitting the axes exactly to the nodes made the outermost markers half-clickable, because Plotly hit-tests only inside the plot area. Autorange is kept, the placer models it to within 1.5 px, and a test pins it.
+
+The inspector's "GEO summary" / "Overall design" disclosures drew "▸GEO summary" with no gap: the marker was `content: "▸ "` on an inline-block, whose trailing space is trimmed. It is now the rail's rotated chevron with a flex gap, and its transform transition finally animates.
+
+Node positions, edges, the 3 px edge width, node sizes, hover and click data, scores and ranks are unchanged.
+
+Validation: 525 pytest tests (17 new); `e2e_network_style.py` 42 checks (11 new: per-glyph label/edge contact at 1440, 1280 and 390 px, the knockout, and the disclosure gap); `e2e_check.py` passes; README retrieval capture passes all three of its checks.
+`tests/screenshot_readme.py` on main still waits for upper-case inspector titles that the HDS rebrand removed; the fix is on `cc/hungry-cori-9e3447` (b4841c5) and was borrowed uncommitted to take the before/after captures.
+
+## 2026-10-21 (the self-starting browser scripts drain their server's output)
+
+`tests/e2e_upload_check.py`, `tests/screenshots.py` and `tests/screenshot_readme.py` started `app.py` with its output on a pipe and read it only until "serving on".
+The dev server logs every request to that pipe, which holds about 64 KB, so a few hundred callbacks into a run it blocked writing a log line and every later request hung.
+They now call `drain_server_output(server)` from the new shared `tests/server_output.py` right after the announcement, the same fix branch `cc/quirky-dhawan-626f46` applied to `e2e_check.py` and `e2e_cohort_check.py` as local copies.
+The shared helper also strips ANSI color codes before matching a request line: Werkzeug colors every non-200 request (a 304 arrives as `"\x1b[36mGET ...`), so the original regex printed every cached asset.
+`tests/test_server_output.py` reproduces the block with a stand-in server that writes 400 KB, and asserts it finishes only when drained.
+Once that branch merges, its two local copies should be replaced by the import.
+
+`screenshot_readme.py` was also broken on main, for an unrelated reason: it waited for the inspector to read `/PUBLICATION|STUDY CONTEXT/`, and the HDS rebrand (5fe9101) set `.details-section-title` to `text-transform: none`, so `innerText` reads "Study context" and the wait timed out every run.
+It now matches a line that is exactly one of those titles, case-blind, so the OSDR "Publication title" row cannot satisfy it early.
+
 ## 2026-09-19 (NASA Human Design System)
 
 Merged `prototype/hds-exploration` into main. The interface now resolves every chrome color through NASA's Human Design System: `assets/00-hds-tokens.css` is HDS's generated token file, `assets/00-tokens.css` maps the app's semantic names onto it, and `manifold/theme.py` mirrors the resolved values for Plotly. Carbon-05 canvas, white panels, black header with a carbon-70 rule, NASA blue `#1c67e3` as the accent, `#d83933` for the one primary query action. Public Sans, Inter and DM Mono are vendored under `assets/fonts/` with their licenses and named in `deploy/common.STATIC_ASSETS` so the ship path carries them.

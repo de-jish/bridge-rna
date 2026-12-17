@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import numpy as np
+import pandas as pd
 from dash import ALL, Input, Output, State, ctx, html, no_update
 
 from bridge_rna import neighborhoods
@@ -28,17 +29,23 @@ def _locate_hits(hits: list, n_archs4: int):
     the row *is* the point. A hit that predates that column is not drawn at all
     rather than drawn in the wrong place.
     """
-    points, labels, scores = [], [], []
-    for hit in hits or []:
-        idx = hit.get("archs4_index")
+    points, labels, scores, rows = [], [], [], []
+    for rank, hit in enumerate(hits or [], 1):
+        # The explorer's own parser, so a malformed index (a bool, 1.5, text)
+        # is neither drawn nor explored, and the two can never disagree.
+        idx = neighborhoods._index(hit.get("archs4_index"))
         if idx is None:
             continue
-        idx = int(idx)
         if 0 <= idx < n_archs4:
             points.append(idx)
             labels.append(str(hit.get("gsm") or ""))
             scores.append(float(hit.get("score") or 0.0))
-    return points, labels, scores
+            # What a match's hover and click need beyond its accession. Rank is
+            # its place among all retrieved matches, located or not.
+            rows.append({"rank": rank, "gse": str(hit.get("gse") or ""),
+                         "tissue": str(hit.get("tissue") or ""),
+                         "species": str(hit.get("species") or "")})
+    return points, labels, scores, rows
 
 
 def _locate_members(keys: list, n_archs4: int) -> list[int]:
@@ -99,7 +106,7 @@ def _retrieval_overlay(hits_payload: dict | None,
     for role, hits, keys, label in sources:
         if role not in roles:
             continue
-        points, labels, scores = _locate_hits(hits, n_archs4)
+        points, labels, scores, rows = _locate_hits(hits, n_archs4)
         members = _locate_members(keys, n_archs4)
         if not points and not members:
             continue
@@ -108,7 +115,8 @@ def _retrieval_overlay(hits_payload: dict | None,
                         # sample there is none, and its sample key is the name.
                         "label": label or (str(keys[0]) if keys else ""),
                         "hit_points": points, "hit_labels": labels,
-                        "hit_scores": scores, "query_points": members})
+                        "hit_scores": scores, "hit_rows": rows,
+                        "query_points": members})
 
     if not cohorts:
         return None
@@ -141,17 +149,37 @@ def _retrieval_overlay(hits_payload: dict | None,
             # one origin, and any drawn member serves.
             "query_point": query_points[0] if query_points else None,
             "query_points": query_points,
-            "query_label": query_label}
+            "query_label": query_label,
+            # Which score the hover names; absent on results saved before
+            # whitening existed, which were plain cosine.
+            "metric": str(hits_payload.get("scoring") or "cosine")}
 
 
 def _neighborhood_payload_for_arm(hits_payload: dict | None,
                                   arm: str) -> dict | None:
-    """Return the stored evidence payload for one comparison arm."""
+    """The explorer's payload for one arm, built from that arm's stored matches.
+
+    The stored `neighborhood` says only whether the matches can be explored and
+    under what name. The rows are always the hits, so the explorer, the marks on
+    the map and the results table count the same samples: a session saved while
+    the neighborhood was a separate 250-deep list still stores those 250 rows,
+    and they are ignored rather than shown beside k matches again.
+    """
     if not hits_payload:
         return None
     if arm == ROLE_B:
-        return (hits_payload.get("comparison") or {}).get("neighborhood_b")
-    return hits_payload.get("neighborhood")
+        comparison = hits_payload.get("comparison") or {}
+        stored, hits = comparison.get("neighborhood_b"), comparison.get("hits_b")
+    else:
+        stored, hits = hits_payload.get("neighborhood"), hits_payload.get("hits")
+    if not isinstance(stored, dict):
+        return None
+    if not stored.get("available"):
+        return stored
+    # A result saved before whitening existed records no scoring: plain cosine.
+    return neighborhoods.build_payload(pd.DataFrame(list(hits or [])),
+                                       label=str(stored.get("label") or ""),
+                                       metric=str(hits_payload.get("scoring") or "cosine"))
 
 
 def next_neighborhood_open_state(trigger: str | None, previous: dict | None,
@@ -187,7 +215,7 @@ def _neighborhood_arm_label(hits_payload: dict | None, arm: str) -> str:
     else:
         neighborhood = payload.get("neighborhood") or {}
         query = payload.get("query") or {}
-        fallback = "Evidence neighborhood"
+        fallback = "Retrieved matches"
     return (str(neighborhood.get("label") or "")
             or str(query.get("cohort_label") or query.get("sample_name") or "")
             or fallback)
@@ -383,6 +411,19 @@ def _viewport_from_relayout(relayout: dict | None):
     ``"unchanged"`` for events that are not zooms at all - a hover, a legend
     click, a drag-mode switch - which must leave the current sample alone rather
     than triggering a full resample.
+
+    **A resize is one of those events, not a reset.** `{"autosize": true}` is
+    what a responsive graph emits when its container changes size, and the
+    container changes size every time the evidence drawer docks or closes.
+    Reading it as "back to the whole map" made Fit results do nothing after
+    any scroll-zoom: the click framed the map, the drawer docked, and the
+    resize that followed erased the frame. It stayed hidden only while
+    `relayoutData` already held an earlier `autosize` - dcc.Graph does not
+    resend an unchanged value - which is true until the first zoom.
+
+    Whole-range keys (`"xaxis.range": [a, b]`) are also "unchanged". They are
+    what `assets/map-frame.js` issues to hold a frame across a resize, and the
+    window it puts on screen is derived from the stored one, not a new one.
     """
     if not relayout:
         return None
@@ -390,7 +431,7 @@ def _viewport_from_relayout(relayout: dict | None):
     if all(k in relayout for k in keys):
         x0, x1, y0, y1 = (relayout[k] for k in keys)
         return (min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1))
-    if relayout.get("xaxis.autorange") or relayout.get("autosize"):
+    if relayout.get("xaxis.autorange"):
         return None
     return "unchanged"
 
@@ -469,6 +510,256 @@ def _frame_for(hits_payload, method: str, dims: str,
     if overlay["query_point"] is not None:
         points.append(overlay["query_point"])
     return frame_points(points, method, dims)
+
+
+# --- hits-store, cut to what each map callback reads -------------------------
+#
+# At k=1,000 hits-store is about 472 KB of JSON per sample, because every hit
+# carries its whole GEO record, and Dash posts every Input and State on every
+# call. Before these existed the map posted it in up to six callbacks per
+# interaction - twice on every zoom. `derive_map_stores` now reads it once per
+# visit and writes three cuts, and each per-interaction callback reads only its
+# own. The two payload-shaped cuts are the payload with fields removed, never a
+# new structure, so every function above runs on them unchanged and
+# `tests/test_map_stores.py` can prove the map draws what it drew before by
+# plain equality. docs/map-overlay-stores.md has the measurements.
+
+#: The hit fields the map reads per zoom: where to draw a match, its accession
+#: and score for the hover, and the study, tissue and species its hover and
+#: click carry (`_locate_hits`). The explorer's marks are built from the same
+#: rows (`_neighborhood_payload_for_arm`) and read nothing more. The long GEO
+#: text (title, source, characteristics) is what makes a hit heavy, and only
+#: the drawer reads it, from `map-evidence-store`.
+MAP_HIT_FIELDS = ("archs4_index", "gsm", "score", "gse", "tissue", "species")
+#: The top-level fields the map reads besides the hits: which scoring ranked
+#: them, so every surface names its score.
+MAP_PAYLOAD_FIELDS = ("sample_id", "member_ids", "scoring")
+#: The fields of an explorer row the figure reads (`render`'s click convention).
+#: Those rows are built from the cut hits, so their long GEO text is empty on
+#: the map's side; the drawer builds the same rows from `map-evidence-store`.
+MAP_NEIGHBOR_FIELDS = ("archs4_index", "rank", "gsm", "gse", "score",
+                       "tissue", "species")
+#: The query fields any map surface prints.
+MAP_QUERY_FIELDS = ("cohort_label", "sample_name")
+#: Every tick combination Fit results can be asked to frame. `update_viewport`
+#: falls back to both arms when nothing is ticked, so the empty set is not one.
+FRAME_ROLE_SETS = ((ROLE_A,), (ROLE_B,), (ROLE_A, ROLE_B))
+
+
+def _cut(record, fields):
+    """`record` with only `fields`, keeping a field's absence an absence."""
+    if not isinstance(record, dict):
+        return record
+    return {f: record[f] for f in fields if f in record}
+
+
+def _cut_rows(rows, fields):
+    # Not a comprehension over dicts alone: a malformed row has to stay where
+    # it is, so a consumer that skips it, or counts it, still does.
+    if not isinstance(rows, list):
+        return rows
+    return [_cut(row, fields) for row in rows]
+
+
+def _cut_neighborhood(neighborhood):
+    """The stored neighborhood without rows: since 2026-10-22 it is a marker.
+
+    `_neighborhood_payload_for_arm` reads only its availability, reason and
+    label and builds the rows from the hits, so a session saved while the
+    neighborhood was a separate 250-deep list still stores rows nothing reads.
+    """
+    if not isinstance(neighborhood, dict):
+        return neighborhood
+    return {k: v for k, v in neighborhood.items() if k != "hits"}
+
+
+def _cut_query(query):
+    # Always a dict, even when the payload had none: every reader treats a
+    # missing query and an empty one alike, and a comparison must stay truthy.
+    return _cut(query, MAP_QUERY_FIELDS) if isinstance(query, dict) else {}
+
+
+def overlay_payload(hits_payload: dict | None) -> dict | None:
+    """The payload as the figure reads it: hit positions, titles and cosines.
+
+    `_retrieval_overlay` and `_neighborhood_overlays` return the same value on
+    this as on the full payload, and `render.build_figure` draws the same
+    figure from either.
+    """
+    if not isinstance(hits_payload, dict) or not hits_payload:
+        return hits_payload
+    out = {k: hits_payload[k] for k in MAP_PAYLOAD_FIELDS if k in hits_payload}
+    out["query"] = _cut_query(hits_payload.get("query"))
+    if "hits" in hits_payload:
+        out["hits"] = _cut_rows(hits_payload["hits"], MAP_HIT_FIELDS)
+    if "neighborhood" in hits_payload:
+        out["neighborhood"] = _cut_neighborhood(hits_payload["neighborhood"])
+    comparison = hits_payload.get("comparison")
+    if comparison:
+        cut = {"query_b": _cut_query(comparison.get("query_b"))}
+        if "member_ids" in comparison:
+            cut["member_ids"] = comparison["member_ids"]
+        if "hits_b" in comparison:
+            cut["hits_b"] = _cut_rows(comparison["hits_b"], MAP_HIT_FIELDS)
+        if "neighborhood_b" in comparison:
+            cut["neighborhood_b"] = _cut_neighborhood(comparison["neighborhood_b"])
+        out["comparison"] = cut
+    return out
+
+
+def evidence_payload(hits_payload: dict | None) -> dict | None:
+    """The payload as the drawer reads it: both arms' matches, in full.
+
+    The drawer builds its rows from the hits (`_neighborhood_payload_for_arm`)
+    and searches and prints their long GEO text, so the hits are not cut here.
+    This is the one cut that stays close to the whole payload, and it is read
+    only by the drawer's callbacks, which fire on a drawer interaction and never
+    on a zoom. `neighborhood_drawer_state` returns the same value on this as on
+    the full payload.
+    """
+    if not isinstance(hits_payload, dict) or not hits_payload:
+        return hits_payload
+    out = {k: hits_payload[k] for k in ("mode", "scoring", "hits")
+           if k in hits_payload}
+    if "neighborhood" in hits_payload:
+        out["neighborhood"] = _cut_neighborhood(hits_payload["neighborhood"])
+    out["query"] = _cut_query(hits_payload.get("query"))
+    comparison = hits_payload.get("comparison")
+    if comparison:
+        cut = {"query_b": _cut_query(comparison.get("query_b"))}
+        if "hits_b" in comparison:
+            cut["hits_b"] = comparison["hits_b"]
+        if "neighborhood_b" in comparison:
+            cut["neighborhood_b"] = _cut_neighborhood(comparison["neighborhood_b"])
+        out["comparison"] = cut
+    return out
+
+
+def retrieval_summary(hits_payload: dict | None) -> dict | None:
+    """What the rail and the viewport need, which is almost nothing.
+
+    The cohorts' roles and names, two counts, the query's label, and Fit
+    results' window for every 2-D projection and tick combination - computed
+    here by `_frame_for` itself, because `update_viewport` fires on every zoom
+    and would otherwise have to carry the hits to answer the one click that
+    frames them. None when there is nothing to draw, as `_retrieval_overlay`.
+    """
+    full = _retrieval_overlay(hits_payload)
+    if full is None:
+        return None
+    return {
+        "cohorts": [{"role": c["role"], "label": c["label"]}
+                    for c in full["cohorts"]],
+        # Distinct samples, not drawn marks: `hit_points` concatenates the
+        # arms, so a hit both retrieved appears in it twice.
+        "hit_count": len(set(full["hit_points"])),
+        "shared_count": len(full["shared_points"]),
+        "query_label": full["query_label"],
+        "frames": {method: {",".join(roles): _frame_for(hits_payload, method,
+                                                        "2d", roles)
+                            for roles in FRAME_ROLE_SETS}
+                   for method in data.METHODS},
+    }
+
+
+def summary_frame(summary: dict | None, method: str, dims: str,
+                  roles: tuple[str, ...]):
+    """Fit results' window, looked up rather than recomputed from the hits.
+
+    Equal to `_frame_for(hits_payload, method, dims, roles)` for the payload the
+    summary was derived from. None in 3-D, as `frame_points` is.
+    """
+    if not summary or dims != "2d":
+        return None
+    return ((summary.get("frames") or {}).get(method) or {}).get(",".join(roles))
+
+
+def map_stores(hits_payload: dict | None):
+    """The three cuts of one hits-store payload, in Output order."""
+    return (overlay_payload(hits_payload), evidence_payload(hits_payload),
+            retrieval_summary(hits_payload))
+
+
+def retrieval_group_outputs(summary: dict | None, dims: str, freeze: bool):
+    """The rail's retrieval group: shown, its action label, and its ticks.
+
+    `freeze` keeps the ticks as the reader left them across a 2-D/3-D switch.
+    """
+    single = [{"label": " Show it on the map", "value": "on"}]
+
+    def ticks(options, value):
+        return ((no_update, no_update) if freeze else (options, value))
+
+    if summary is None:
+        return ({"display": "none"}, "Fit results", *ticks(single, ["on"]))
+
+    action_label = "Fit results" if dims == "2d" else "View results"
+    cohorts = summary["cohorts"]
+    if len(cohorts) < 2:
+        return {}, action_label, *ticks(single, ["on"])
+    options = [
+        {"label": f"  {c['label'] or 'cohort'}", "value": key}
+        for c, key in zip(cohorts, ("on", ROLE_B))
+    ]
+    return {}, action_label, *ticks(options, ["on", ROLE_B])
+
+
+def retrieval_summary_children(summary: dict | None, show_retrieval):
+    """One line saying what the ticks are currently drawing.
+
+    This used to be the map's only key for the retrieval: a swatch per cohort
+    and a paragraph explaining that a ring inside a square is a hit both arms
+    found. All of that moved onto the plot, into
+    `layout.retrieval_key_children`, next to the marks it decodes - the ticks
+    directly above already carry each cohort's name, so the rail was naming
+    them twice and explaining glyphs nowhere near them.
+
+    What is left is the control's own feedback, and it reads the ticks rather
+    than the payload so a hidden arm is reported as hidden.
+    """
+    if summary is None:
+        return ""
+
+    cohorts = summary["cohorts"]
+    roles = _roles_from_checklist(show_retrieval)
+    shown = [c for c in cohorts if c["role"] in roles]
+    if not shown:
+        # The tick hides the overlay outright, and saying so is the whole job
+        # of this line. It used to describe the retrieval regardless, so
+        # unticking left the rail describing marks over a map with none of
+        # them on it.
+        return ("Not drawn. Tick it above to put it back on the map."
+                if len(cohorts) < 2 else
+                "Neither arm is drawn. Tick one to put it back on the map.")
+
+    if len(cohorts) < 2:
+        n = summary["hit_count"]
+        query = summary["query_label"] or "an OSDR sample"
+        # The sentence used to carry a trailing clause about the marks sitting
+        # where they do in the space, which narrated the picture the reader is
+        # already looking at rather than telling them anything about it.
+        # Removed on 2026-08-11; the count is the part that carries
+        # information, so the sentence stops after it. The phrase is pinned in
+        # `tests/test_app.py::REMOVED_COPY`, which is why it is described here
+        # rather than quoted.
+        return [
+            html.B(query.split("|")[-1]),
+            f" and its {n} nearest ARCHS4 neighbor{'s' if n != 1 else ''}.",
+        ]
+
+    if len(shown) < 2:
+        return [html.B(shown[0]["label"] or "One arm"),
+                " only. Tick both to see which samples they share."]
+    # Distinct samples, not drawn marks - see `retrieval_summary`. Quoting the
+    # length of the concatenation made the rail say "10 hits, 2 of them
+    # retrieved by both" for the same search whose banner on the other view
+    # said "share 2 of 8 retrieved samples". Two surfaces, one comparison, two
+    # numbers.
+    return [
+        "Both arms drawn, ",
+        html.B(f"{summary['hit_count']}"), " samples retrieved, ",
+        html.B(f"{summary['shared_count']}"), " of them by both.",
+    ]
 
 
 def find_status_children(found: dict | None):
@@ -557,7 +848,17 @@ def _fired(prop: str) -> bool:
                for t in (ctx.triggered or []))
 
 
-def viewport_axes(vp, dims: str, *, preserve: bool = False) -> dict:
+def axis_revision(method, dims, resets) -> str:
+    """The `uirevision` of the 2-D axes: it changes exactly when a frame is
+    released on purpose - Reset view, a projection or a dimensionality change.
+
+    See `viewport_axes` for why the layout-wide "keep" is not enough.
+    """
+    return f"{method}:{dims}:{int(resets or 0)}"
+
+
+def viewport_axes(vp, dims: str, *, preserve: bool = False,
+                  revision: str | None = None) -> dict:
     """The axis layout that puts `vp` on screen, or the whole corpus back.
 
     **The `autorange` branch is not a no-op and must not be dropped.**
@@ -576,17 +877,48 @@ def viewport_axes(vp, dims: str, *, preserve: bool = False) -> dict:
     "keep the whole-map range already on screen", not "calculate a new one".
     For those, ``preserve`` omits both axes so ``uirevision`` can do its job.
 
+    A framed figure also states its window in ``meta.viewport``, because the
+    axis ranges stop saying it the moment Plotly draws them: equal-scale axes
+    are fitted by widening one range, and Plotly writes the widened range back
+    into the layout. `assets/map-frame.js` reads the meta to hold the frame at
+    one scale across a canvas resize, which is what makes docking and closing
+    the evidence drawer independent of whether the figure or the resize landed
+    first. It also switches both axes to `constrain="range"`: the whole map
+    keeps `domain`, which is what stops docking the drawer from zooming it, but
+    a frame should fill the canvas around itself, and in domain mode the first
+    relayout of a range makes Plotly letterbox it on the next wider canvas.
+
+    **Saying `autorange` is necessary and not sufficient**, which is what
+    ``revision`` is for. `uirevision` keeps a GUI zoom unless the figure moves
+    the attribute away from its value *before* that zoom, and a scroll-zoom of
+    the whole map starts from `autorange: true` - the very value a reset
+    restates. Reset view therefore worked only if a framed figure, with
+    explicit ranges, had painted in between. Scrolling quickly enough that Dash
+    superseded every zoomed figure and then pressing Reset left the map zoomed
+    while the store, and the hidden button, said it was not: 3 times in 8 on
+    the real corpus. ``revision`` becomes each axis's own `uirevision`, and it
+    changes exactly when the frame is released on purpose
+    (`axis_revision`), so Plotly drops the GUI zoom then and only then. It is
+    carried on every 2-D branch, the preserving one included, because a
+    revision that came and went would itself count as a change.
+
     3-D contributes nothing: the viewport store does not drive a `Scatter3d`
     camera, so there is no axis to pin and none to release.
     """
     if dims != "2d":
         return {}
+    pin = {} if revision is None else {"uirevision": revision}
     if vp:
-        return {"xaxis": dict(range=[vp[0], vp[1]]),
-                "yaxis": dict(range=[vp[2], vp[3]])}
+        # `constrain="range"` while framed: a frame fills the canvas around
+        # itself rather than being letterboxed, and Plotly's domain mode would
+        # letterbox it on the first wider canvas after any relayout of a range.
+        return {"xaxis": dict(range=[vp[0], vp[1]], constrain="range", **pin),
+                "yaxis": dict(range=[vp[2], vp[3]], constrain="range", **pin),
+                "meta": {"viewport": [float(v) for v in vp]}}
     if preserve:
-        return {}
-    return {"xaxis": dict(autorange=True), "yaxis": dict(autorange=True)}
+        return {"xaxis": dict(pin), "yaxis": dict(pin)} if pin else {}
+    return {"xaxis": dict(autorange=True, **pin),
+            "yaxis": dict(autorange=True, **pin)}
 
 
 def is_framed(viewport, dims: str) -> bool:
@@ -649,6 +981,40 @@ def coverage_children(color_by: str):
 
 
 def register(app):
+    # The skeleton stands in until the first real figure replaces the navy
+    # placeholder. Clientside, so a figure of 942,563 points is never posted
+    # back to the server just to flip one class.
+    app.clientside_callback(
+        """function (figure) {
+            const meta = figure && figure.layout && figure.layout.meta;
+            return meta && meta.placeholder ? "bm-map-skeleton"
+                                            : "bm-map-skeleton is-done";
+        }""",
+        Output("map-skeleton", "className"),
+        Input("manifold-graph", "figure"),
+    )
+
+    @app.callback(
+        Output("map-overlay-store", "data"),
+        Output("map-evidence-store", "data"),
+        Output("map-retrieval-store", "data"),
+        Input("hits-store", "data"),
+        # The map's own workspace, as a trigger. hits-store lives on the shell
+        # and never remounts, and after a client-side route change Dash reruns
+        # a callback only when one of its *inputs* is newly mounted - the same
+        # reason `derive_results` takes `results-panel.id`.
+        Input("map-workspace", "id"),
+    )
+    def derive_map_stores(hits_payload, _mounted):
+        """Read hits-store once per visit, and hand each consumer its cut.
+
+        The only map callback that takes the full payload. Everything that
+        fires per interaction - the figure on every zoom, the viewport on every
+        relayout, the drawer on every keystroke - reads one of the three cuts
+        instead. See docs/map-overlay-stores.md.
+        """
+        return map_stores(hits_payload)
+
     @app.callback(
         Output("manifold-graph", "figure"),
         Output("plot-badges", "children"),
@@ -669,24 +1035,28 @@ def register(app):
         Input("budget", "value"),
         Input("viewport-store", "data"),
         # The retrieval lives on the shell, so the map can draw a search that
-        # was run before the user walked over here. An Input rather than a
-        # State: running a new retrieval should redraw the map that is showing
-        # the old one.
-        Input("hits-store", "data"),
+        # was run before the user walked over here. This is its cut to the
+        # three fields a drawn hit reads, because this callback fires on every
+        # zoom and the full payload is 472 KB at k=1,000. An Input rather than
+        # a State: a new retrieval should redraw the map showing the old one.
+        Input("map-overlay-store", "data"),
         Input("show-retrieval", "value"),
         Input("find-store", "data"),
         Input("neighborhood-open-store", "data"),
         Input("neighborhood-arm", "value"),
         Input("neighborhood-focus-store", "data"),
+        # A State, not an Input: the reset already reaches this callback
+        # through `viewport-store`. It is read to name the axis revision.
+        State("reset-view", "n_clicks"),
     )
     def update_figure(method, dims, color_by, layers, budget, viewport,
-                      hits_payload, show_retrieval, found, open_state, arm,
-                      focus):
+                      overlay_store, show_retrieval, found, open_state, arm,
+                      focus, resets):
         vp = tuple(viewport) if viewport else None
         roles = _roles_from_checklist(show_retrieval)
-        retrieval = _retrieval_overlay(hits_payload, roles) if roles else None
+        retrieval = _retrieval_overlay(overlay_store, roles) if roles else None
         state = open_state or {}
-        neighborhood = (_neighborhood_overlays(hits_payload, arm or ROLE_A, focus, roles)
+        neighborhood = (_neighborhood_overlays(overlay_store, arm or ROLE_A, focus, roles)
                         if state.get("open") else None)
         fig, legend_data, badges = render.build_figure(
             method, dims, color_by, layers or [], budget,
@@ -697,7 +1067,9 @@ def register(app):
             "neighborhood-open-store", "neighborhood-arm",
             "neighborhood-focus-store",
         }
-        fig.update_layout(**viewport_axes(vp, dims, preserve=preserve_view))
+        fig.update_layout(**viewport_axes(
+            vp, dims, preserve=preserve_view,
+            revision=axis_revision(method, dims, resets)))
         badge_children = [_badge(b) for b in badges]
         items = legend_data.get("items", [])
 
@@ -705,8 +1077,7 @@ def register(app):
         # ticked, so an unticked cohort can keep its row, receded. `retrieval`
         # above is the drawn subset and is what the figure gets.
         key = layout.retrieval_key_children(
-            _retrieval_overlay(hits_payload), roles, dims,
-            neighborhood=neighborhood)
+            _retrieval_overlay(overlay_store), roles, dims)
         corpus = layout.corpus_key_children(layers)
         found_key = layout.found_key_children(found)
 
@@ -922,10 +1293,10 @@ def register(app):
         Output("frame-retrieval", "children"),
         Output("show-retrieval", "options"),
         Output("show-retrieval", "value"),
-        Input("hits-store", "data"),
+        Input("map-retrieval-store", "data"),
         Input("dims", "value"),
     )
-    def show_retrieval_group(hits_payload, dims):
+    def show_retrieval_group(summary, dims):
         """Reveal the retrieval control only when there is a retrieval.
 
         An always-visible control that does nothing until you have searched
@@ -944,37 +1315,25 @@ def register(app):
         what is drawn and therefore has to depend on the ticks - which this one
         writes, so it cannot also read them.
         """
-        freeze = ctx.triggered_id == "dims"
-        single = [{"label": " Show it on the map", "value": "on"}]
-
-        def ticks(options, value):
-            return ((no_update, no_update) if freeze else (options, value))
-
-        overlay = _retrieval_overlay(hits_payload)
-        if overlay is None:
-            return ({"display": "none"}, "Fit results", *ticks(single, ["on"]))
-
-        action_label = "Fit results" if dims == "2d" else "View results"
-        if len(overlay["cohorts"]) < 2:
-            return {}, action_label, *ticks(single, ["on"])
-        options = [
-            {"label": f"  {c['label'] or 'cohort'}", "value": key}
-            for c, key in zip(overlay["cohorts"], ("on", ROLE_B))
-        ]
-        return {}, action_label, *ticks(options, ["on", ROLE_B])
+        return retrieval_group_outputs(summary, dims,
+                                       freeze=ctx.triggered_id == "dims")
 
     @app.callback(
         Output("neighborhood-open-store", "data"),
         Input("frame-retrieval", "n_clicks"),
         Input("neighborhood-close", "n_clicks"),
-        Input("hits-store", "data"),
+        # A new retrieval closes the drawer. Only *that* one arrived matters
+        # here, so this is the store's timestamp rather than its 472 KB; the
+        # component id is still "hits-store", which is what the transition
+        # reads.
+        Input("hits-store", "modified_timestamp"),
         State("neighborhood-open-store", "data"),
+        State("map-retrieval-store", "data"),
         prevent_initial_call=True,
     )
-    def set_neighborhood_open(_frame, _close, hits_payload, previous):
-        has_retrieval = _retrieval_overlay(hits_payload) is not None
+    def set_neighborhood_open(_frame, _close, _stamp, previous, summary):
         return next_neighborhood_open_state(
-            ctx.triggered_id, previous, has_retrieval)
+            ctx.triggered_id, previous, summary is not None)
 
     @app.callback(
         Output("neighborhood-drawer", "style"),
@@ -1022,15 +1381,17 @@ def register(app):
         Output("neighborhood-tab", "options"),
         Output("neighborhood-search", "style"),
         Output("neighborhood-body", "children"),
-        Input("hits-store", "data"),
+        # Both evidence arms in full and nothing else: this fires on every tab
+        # and every keystroke in the drawer's search box.
+        Input("map-evidence-store", "data"),
         Input("neighborhood-arm", "value"),
         Input("neighborhood-tab", "value"),
         Input("neighborhood-search", "value"),
         Input("neighborhood-focus-store", "data"),
     )
-    def render_neighborhood(hits_payload, arm, tab, search, focus):
+    def render_neighborhood(evidence, arm, tab, search, focus):
         state = neighborhood_drawer_state(
-            hits_payload, arm or ROLE_A, tab or "overview", search, focus)
+            evidence, arm or ROLE_A, tab or "overview", search, focus)
         return (state["heading"], state["arm_options"],
                 state["arm_style"], state["tabs"], state["search_style"],
                 state["body"])
@@ -1043,15 +1404,17 @@ def register(app):
         Input({"type": "neighborhood-study", "value": ALL}, "n_clicks"),
         Input({"type": "neighborhood-sample", "value": ALL}, "n_clicks"),
         Input("manifold-graph", "clickData"),
-        Input("hits-store", "data"),
+        # A new retrieval resets the focus; its arrival is all that matters,
+        # so this is the timestamp, as in `set_neighborhood_open`.
+        Input("hits-store", "modified_timestamp"),
         State("neighborhood-focus-store", "data"),
         prevent_initial_call=True,
     )
     def select_neighborhood(_study_clicks, _sample_clicks, click_data,
-                            hits_payload, current_focus):
+                            stamp, current_focus):
         trigger = ctx.triggered_id
         if trigger == "hits-store":
-            changed = hits_payload
+            changed = stamp
         elif trigger == "manifold-graph":
             changed = click_data
         else:
@@ -1061,67 +1424,11 @@ def register(app):
 
     @app.callback(
         Output("retrieval-summary", "children"),
-        Input("hits-store", "data"),
+        Input("map-retrieval-store", "data"),
         Input("show-retrieval", "value"),
     )
-    def describe_the_retrieval(hits_payload, show_retrieval):
-        """One line saying what the ticks are currently drawing.
-
-        This used to be the map's only key for the retrieval: a swatch per
-        cohort and a paragraph explaining that a ring inside a square is a hit
-        both arms found. All of that moved onto the plot, into
-        `layout.retrieval_key_children`, next to the marks it decodes - the
-        ticks directly above already carry each cohort's name, so the rail was
-        naming them twice and explaining glyphs nowhere near them.
-
-        What is left is the control's own feedback, and it reads the ticks
-        rather than the payload so a hidden arm is reported as hidden.
-        """
-        full = _retrieval_overlay(hits_payload)
-        if full is None:
-            return ""
-
-        roles = _roles_from_checklist(show_retrieval)
-        shown = [c for c in full["cohorts"] if c["role"] in roles]
-        if not shown:
-            # The tick hides the overlay outright, and saying so is the whole
-            # job of this line. It used to describe the retrieval regardless, so
-            # unticking left the rail describing marks over a map with none of
-            # them on it.
-            return ("Not drawn. Tick it above to put it back on the map."
-                    if len(full["cohorts"]) < 2 else
-                    "Neither arm is drawn. Tick one to put it back on the map.")
-
-        if len(full["cohorts"]) < 2:
-            n = len(set(full["hit_points"]))
-            query = full["query_label"] or "an OSDR sample"
-            # The sentence used to carry a trailing clause about the marks
-            # sitting where they do in the space, which narrated the picture the
-            # reader is already looking at rather than telling them anything
-            # about it. Removed on 2026-08-11; the count is the part that
-            # carries information, so the sentence stops after it. The phrase is
-            # pinned in `tests/test_app.py::REMOVED_COPY`, which is why it is
-            # described here rather than quoted.
-            return [
-                html.B(query.split("|")[-1]),
-                f" and its {n} nearest ARCHS4 neighbor{'s' if n != 1 else ''}.",
-            ]
-
-        if len(shown) < 2:
-            return [html.B(shown[0]["label"] or "One arm"),
-                    " only. Tick both to see which samples they share."]
-        # Distinct samples, not drawn marks. `hit_points` is a concatenation
-        # across the arms, so a hit both retrieved appears in it twice - and
-        # quoting its length made the rail say "10 hits, 2 of them retrieved by
-        # both" for the same search whose banner on the other view said "share
-        # 2 of 8 retrieved samples". Two surfaces, one comparison, two numbers.
-        n_shared = len(full["shared_points"])
-        n_hits = len(set(full["hit_points"]))
-        return [
-            "Both arms drawn, ",
-            html.B(f"{n_hits}"), " samples retrieved, ",
-            html.B(f"{n_shared}"), " of them by both.",
-        ]
+    def describe_the_retrieval(summary, show_retrieval):
+        return retrieval_summary_children(summary, show_retrieval)
 
     @app.callback(
         Output("viewport-store", "data"),
@@ -1142,7 +1449,10 @@ def register(app):
         # frame button, which would be two ways to write one value and would
         # still leave a plain scroll-zoom with no way back.
         Input("reset-view", "n_clicks"),
-        State("hits-store", "data"),
+        # Fit results' windows, precomputed. This fires on every relayout, so
+        # carrying the hits here would post them on every zoom to answer the
+        # one click that frames them.
+        State("map-retrieval-store", "data"),
         State("find-store", "data"),
         State("method", "value"),
         State("dims", "value"),
@@ -1152,7 +1462,7 @@ def register(app):
         prevent_initial_call=True,
     )
     def update_viewport(relayout, method, dims, _frame_clicks, _find_clicks,
-                        _reset_clicks, hits_payload, found, method_state,
+                        _reset_clicks, summary, found, method_state,
                         dims_state, show_retrieval):
         from dash import ctx
         if ctx.triggered_id in ("method", "dims", "reset-view"):
@@ -1164,7 +1474,7 @@ def register(app):
             return None
         if ctx.triggered_id == "frame-retrieval":
             roles = _roles_from_checklist(show_retrieval) or (ROLE_A, ROLE_B)
-            window = _frame_for(hits_payload, method_state, dims_state, roles)
+            window = summary_frame(summary, method_state, dims_state, roles)
             return window if window else no_update
         if ctx.triggered_id == "frame-find":
             # `no_update`, never None. None is this callback's "reset to the

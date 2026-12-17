@@ -27,6 +27,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -50,16 +51,28 @@ STUDY = "OSD-137"
 # definition; the picker opens on its largest, which is what gets searched.
 SWEEP = [("OSD-101", 5), ("OSD-104", 12), ("OSD-168", 25)]
 
-NETWORK_READY_JS = """() => {
-  const gd = document.querySelector('#network-graph .js-plotly-plot');
-  if (!gd || !gd._fullData || !gd._fullData.length) return false;
-  return gd._fullData.some(t => t.customdata && t.customdata.length);
-}"""
+# The match table replaced the retrieval network as the result surface on
+# 2026-10-21. The network survives as one of four plot views under the table
+# (`#results-plot`, chosen with `#results-plot-kind`), so the node checks below
+# switch to it first; which GSMs were retrieved is read off the table.
+TABLE_GSMS_JS = """() => [...document.querySelectorAll(
+  '#results-table-wrap tr.result-row')].map(tr => tr.dataset.gsm)"""
+
+# One row per match, with each rank and score cell as the table prints it.
+# A blank rank is "not in that cohort's top k", rendered as visually hidden text.
+TABLE_ROWS_JS = """() => [...document.querySelectorAll(
+  '#results-table-wrap tr.result-row')].map(tr => {
+    const cell = k => tr.querySelector('td.col-' + k);
+    const read = k => { const td = cell(k);
+      return td && !td.classList.contains('is-missing') ? td.innerText.trim() : null; };
+    return {gsm: tr.dataset.gsm, rank_a: read('rank_a'), score_a: read('score_a'),
+            rank_b: read('rank_b'), score_b: read('score_b')};
+  })"""
 
 # Every node the network drew, by kind, read out of what Plotly is rendering
 # rather than out of what the callback returned.
 NODES_JS = """() => {
-  const gd = document.querySelector('#network-graph .js-plotly-plot');
+  const gd = document.querySelector('#results-plot .js-plotly-plot');
   if (!gd || !gd._fullData) return null;
   const out = {};
   for (const t of gd._fullData) {
@@ -85,7 +98,7 @@ INSPECTOR_FIT_JS = """() => {
 }"""
 
 QUERY_NODE_JS = """() => {
-  const gd = document.querySelector('#network-graph .js-plotly-plot');
+  const gd = document.querySelector('#results-plot .js-plotly-plot');
   if (!gd || !gd._fullData) return null;
   for (const t of gd._fullData) {
     if (!t.customdata) continue;
@@ -123,7 +136,7 @@ MAP_OVERLAY_JS = """() => {
   if (!gd || !gd._fullData) return null;
   const out = {members: [], hits: []};
   for (const t of gd._fullData) {
-    if (t.name !== 'query' && t.name !== 'retrieved hit') continue;
+    if (t.name !== 'query' && t.name !== 'retrieved match') continue;
     const pts = [];
     for (let i = 0; i < (t.x || []).length; i++) {
       pts.push(t.x[i].toFixed(4) + ',' + t.y[i].toFixed(4));
@@ -137,18 +150,36 @@ MAP_OVERLAY_JS = """() => {
 }"""
 
 
+# Since 2026-10-22 the explorer is the retrieved matches: each drawn cohort
+# has exactly one `retrieved match` trace and there is no separate 250-deep
+# `512-D evidence neighbor` layer and no white `retrieved hit` ring trace.
 NEIGHBORHOOD_EVIDENCE_JS = """() => {
   const gd = document.querySelector('#manifold-graph .js-plotly-plot');
   const raw = (gd && gd.data || []).filter(
-    t => t.name === '512-D evidence neighbor');
+    t => t.name === 'retrieved match');
   const full = (gd && gd._fullData || []).filter(
-    t => t.name === '512-D evidence neighbor');
+    t => t.name === 'retrieved match');
   return {
     sourceTraces: raw.length,
     renderedTraces: full.length,
     marks: full.map(t => t.x ? t.x.length : 0),
     symbols: full.map(t => t.marker.symbol),
+    legacy: (gd && gd._fullData || []).filter(t => ['512-D evidence neighbor',
+      'retrieved hit', 'focused evidence neighbor'].includes(t.name)).length,
   };
+}"""
+
+
+# Each arm's stored matches, and how many of them the map can place.
+STORED_MATCHES_JS = """() => {
+  let p = null;
+  try { p = JSON.parse(sessionStorage.getItem('hits-store') || 'null'); }
+  catch (e) { p = null; }
+  const located = hits => hits.filter(
+    h => h.archs4_index !== null && h.archs4_index !== undefined).length;
+  const a = (p && p.hits) || [];
+  const b = (p && p.comparison && p.comparison.hits_b) || [];
+  return {a: a.length, b: b.length, locA: located(a), locB: located(b)};
 }"""
 
 
@@ -191,31 +222,47 @@ def _response_evidence_gsms(response, arm="a") -> list[str]:
     """Read the exact evidence identity from the response being awaited."""
     figure = response.json()["response"]["manifold-graph"]["figure"]
     traces = [trace for trace in figure.get("data", [])
-              if trace.get("name") == "512-D evidence neighbor"
+              if trace.get("name") == "retrieved match"
               and trace.get("customdata") and trace["customdata"][0][7] == arm]
     if len(traces) != 1:
         raise AssertionError(
-            f"figure response contained {len(traces)} evidence traces")
+            f"figure response contained {len(traces)} match traces for arm {arm}")
     return [str(row[2] or "") for row in traces[0].get("customdata", [])]
 
 
 def _wait_for_evidence_gsms(page, expected: list[str], arm="a") -> dict:
-    """Wait until Plotly rendered the response's exact 250-sample identity."""
+    """Wait until Plotly rendered the response's exact match identity."""
     page.wait_for_function(
         """({expected, arm}) => {
           const gd = document.querySelector('#manifold-graph .js-plotly-plot');
-          const own = t => t.name === '512-D evidence neighbor'
+          const own = t => t.name === 'retrieved match'
             && t.customdata && t.customdata[0][7] === arm;
           const raw = (gd && gd.data || []).filter(own);
           const full = (gd && gd._fullData || []).filter(own);
           const rows = raw.length === 1 && Array.isArray(raw[0].customdata)
             ? raw[0].customdata : [];
           return raw.length === 1 && full.length === 1
-            && full[0].x && full[0].x.length === 250
+            && full[0].x && full[0].x.length === expected.length
             && rows.length === expected.length
             && rows.every((row, index) => String(row[2] || '') === expected[index]);
         }""", arg={"expected": expected, "arm": arm}, timeout=90_000)
     return page.evaluate(NEIGHBORHOOD_EVIDENCE_JS)
+
+
+def _overlay_with_arms(page, arms: int, timeout: int = 90_000) -> dict:
+    """The map overlay once it draws `arms` cohorts, or as it is at timeout.
+
+    A tick redraws the 942,563-point figure, which on a loaded machine takes
+    longer than any fixed pause; reading too early judged the previous figure.
+    """
+    try:
+        page.wait_for_function(
+            "(arms) => { const o = (" + MAP_OVERLAY_JS + ")();"
+            " return !!o && (o.members || []).length === arms; }",
+            arg=arms, timeout=timeout)
+    except Exception:
+        pass
+    return page.evaluate(MAP_OVERLAY_JS) or {}
 
 
 def _stable_map_span(page) -> float:
@@ -224,6 +271,91 @@ def _stable_map_span(page) -> float:
     ranges = page.wait_for_function(
         STABLE_MAP_RANGE_JS, timeout=90_000).json_value()
     return float(ranges["x"][1] - ranges["x"][0])
+
+
+FRAME_GEOMETRY_JS = """() => {
+  const gd = document.querySelector('#manifold-graph .js-plotly-plot');
+  const l = gd._fullLayout;
+  return {x: Array.from(l.xaxis.range).map(Number),
+          y: Array.from(l.yaxis.range).map(Number),
+          w: l._size.w, h: l._size.h,
+          viewport: (gd.layout.meta || {}).viewport || null};
+}"""
+
+
+def _frame_geometry(page) -> dict:
+    """The settled 2-D window, read against the frame the server stored.
+
+    A framed window is not judged by its x span. The axes are scale-anchored,
+    so the span along the unconstrained axis follows the canvas width, and a
+    span that survives a 390 px change of width is a stale range, not a held
+    one - which is exactly the defect this replaced a span check to catch.
+    What a frame owes the reader is its scale, its centre, and every point of
+    the stored window on screen.
+    """
+    _stable_map_span(page)
+    g = page.evaluate(FRAME_GEOMETRY_JS)
+    vp = g["viewport"]
+    g["scale_x"] = (g["x"][1] - g["x"][0]) / g["w"]
+    g["scale_y"] = (g["y"][1] - g["y"][0]) / g["h"]
+    g["centre"] = ((g["x"][0] + g["x"][1]) / 2, (g["y"][0] + g["y"][1]) / 2)
+    if vp:
+        g["fit"] = max((vp[1] - vp[0]) / g["w"], (vp[3] - vp[2]) / g["h"])
+        g["vp_centre"] = ((vp[0] + vp[1]) / 2, (vp[2] + vp[3]) / 2)
+        eps = g["fit"] * 0.5
+        g["contains"] = (g["x"][0] <= vp[0] + eps and g["x"][1] >= vp[1] - eps
+                         and g["y"][0] <= vp[2] + eps
+                         and g["y"][1] >= vp[3] - eps)
+    return g
+
+
+def _same(a: float, b: float, rel: float = 0.005) -> bool:
+    return abs(a - b) <= abs(b) * rel
+
+
+def _centred(g: dict) -> bool:
+    """Within a pixel of the stored window's centre, on both axes."""
+    return all(abs(a - b) <= g["fit"] for a, b in zip(g["centre"], g["vp_centre"]))
+
+
+DELAY_RESPONSES_JS = """(needle) => {
+  // Hold one callback's response so the other side of a race lands first.
+  // Installed once; `needle` names the output whose response is held, and
+  // null releases the hold for every later request.
+  // `__bmInFlight` counts Dash requests not yet handed back, held or not, so
+  // a check can wait for the map to have received everything it asked for.
+  window.__bmHoldOutput = needle;
+  if (window.__bmHoldInstalled) return;
+  window.__bmHoldInstalled = true;
+  window.__bmInFlight = 0;
+  const original = window.fetch;
+  window.fetch = async function (url, options) {
+    const body = options && typeof options.body === 'string' ? options.body : '';
+    window.__bmInFlight++;
+    try {
+      const response = await original.apply(this, arguments);
+      const needle = window.__bmHoldOutput;
+      if (needle && body.includes('"output":')
+          && body.split('"outputs"')[0].includes(needle)) {
+        await new Promise(resolve => setTimeout(resolve, 4000));
+      }
+      return response;
+    } finally {
+      window.__bmInFlight--;
+    }
+  };
+}"""
+
+
+def _settle(page) -> None:
+    """Wait until every Dash request is answered, then past Plotly's resize.
+
+    `Plots.resize` is debounced by 100 ms, and holding a frame across it is one
+    more relayout, so the quiet period is what the settled read stands on.
+    """
+    page.wait_for_function("() => window.__bmInFlight === 0", timeout=90_000)
+    page.wait_for_timeout(400)
+    page.wait_for_function("() => window.__bmInFlight === 0", timeout=90_000)
 
 
 class Checks:
@@ -247,6 +379,25 @@ class Checks:
 #: Which pass of `--loops` is running. Screenshots are namespaced by it, so a
 #: failure on the second pass does not land under the first pass's filename.
 _RUN = 1
+
+
+def text_once(page, selector: str, needle: str, timeout: int = 30_000) -> str:
+    """The element's text once it contains `needle`, or as it stands at timeout.
+
+    For a readout a callback fills: reading it straight after the click that
+    triggers the callback reads whatever was there before the response, which
+    on a loaded machine is the empty string. The check that follows still
+    decides; this only stops it judging a value that has not arrived yet.
+    """
+    try:
+        page.wait_for_function(
+            """([selector, needle]) => {
+              const el = document.querySelector(selector);
+              return !!el && el.innerText.includes(needle);
+            }""", arg=[selector, needle], timeout=timeout)
+    except Exception:
+        pass
+    return page.locator(selector).inner_text()
 
 
 def shot(page, name: str) -> None:
@@ -274,31 +425,120 @@ def banner(page) -> str:
     return page.locator("#search-status").inner_text().replace("\n", " ")
 
 
-def _topk_handle(page):
-    """Dash 4 renders dcc.Slider as a radix slider plus a *hidden* number input.
-
-    So the number box cannot be filled - Playwright refuses to type into an
-    invisible element, correctly - and the handle is driven by keyboard instead,
-    which is exact where dragging by pixel offset is not.
-    """
-    return page.locator("#topk-slider [role=slider]").first
-
-
 def topk_value(page) -> int:
-    return int(_topk_handle(page).get_attribute("aria-valuenow"))
+    """The exact k, which the number box beside the log slider holds.
+
+    The slider moves in log10(k) from 3 to 1,000 since 2026-10-21, so its
+    `aria-valuenow` is a logarithm and stepping it with arrow keys moves k by
+    a fraction of a percent; the box is the control that takes an exact k.
+    """
+    return int(page.locator("#topk-input").input_value())
 
 
 def set_topk(page, k: int) -> None:
-    handle = _topk_handle(page)
-    handle.focus()
-    current = topk_value(page)
-    key = "ArrowRight" if k > current else "ArrowLeft"
-    for _ in range(abs(k - current)):
-        page.keyboard.press(key)
-    page.wait_for_timeout(800)
+    box = page.locator("#topk-input")
+    box.fill(str(k))
+    # The box debounces, so the value is published on Enter or blur, the way a
+    # keyboard user commits it; `sync_match_count` then moves the slider.
+    box.press("Enter")
+    page.wait_for_function(
+        """k => { const s = document.querySelector('#topk-slider [role=slider]');
+                  return s && Math.abs(Math.pow(10, +s.getAttribute('aria-valuenow')) - k)
+                              < Math.max(0.6, k * 0.01); }""",
+        arg=k, timeout=30_000)
     got = topk_value(page)
     if got != k:
         raise AssertionError(f"could not set top-k to {k}, stuck at {got}")
+
+
+def _results_update(output: str):
+    """Match the completed results callback a new result (not a filter) caused."""
+    def matches(response) -> bool:
+        if (response.request.method != "POST"
+                or "/_dash-update-component" not in response.url):
+            return False
+        try:
+            payload = response.request.post_data_json or {}
+        except Exception:
+            return False
+        return (output in str(payload.get("output", ""))
+                and "results-store.data" in payload.get("changedPropIds", []))
+    return matches
+
+
+def _plot_update(changed_prop: str):
+    """Match the completed results-plot callback one interaction caused."""
+    def matches(response) -> bool:
+        if (response.request.method != "POST"
+                or "/_dash-update-component" not in response.url):
+            return False
+        try:
+            payload = response.request.post_data_json or {}
+        except Exception:
+            return False
+        return ("results-plot.figure" in str(payload.get("output", ""))
+                and changed_prop in payload.get("changedPropIds", []))
+    return matches
+
+
+def settle_table(page, response) -> list[str]:
+    """Wait until the table shows the rows the awaited response was built from.
+
+    The rows come from the request's own `results-store` input rather than from
+    the DOM before and after, so two searches with the same answer cannot pass
+    on the first one's table. The table pages at 50, best rank first.
+    """
+    rows: list = []
+    for item in (response.request.post_data_json or {}).get("inputs", []):
+        if (isinstance(item, dict) and item.get("id") == "results-store"
+                and item.get("property") == "data"):
+            rows = (item.get("value") or {}).get("rows") or []
+    expected = [str(r.get("gsm")) for r in rows]
+    page.wait_for_function(
+        """exp => { const got = [...document.querySelectorAll(
+                      '#results-table-wrap tr.result-row')].map(tr => tr.dataset.gsm);
+                    if (got.length !== Math.min(exp.length, 50)) return false;
+                    const want = new Set(exp);
+                    return got.every(g => want.has(g)); }""",
+        arg=expected, timeout=60_000)
+    return expected
+
+
+def settle_plot(page, response) -> None:
+    """Wait until Plotly is drawing the figure the awaited response carried."""
+    figure = response.json()["response"]["results-plot"]["figure"]
+    expected = [t.get("customdata") for t in figure.get("data", [])]
+    page.wait_for_function(
+        """exp => { const gd = document.querySelector('#results-plot .js-plotly-plot');
+                    if (!gd || !gd.data) return false;
+                    return JSON.stringify(gd.data.map(t => t.customdata || null))
+                        === JSON.stringify(exp.map(c => c || null)); }""",
+        arg=expected, timeout=60_000)
+
+
+def show_plot(page, label: str) -> None:
+    """Choose one of the four plot views and wait for it to be drawn."""
+    option = page.locator(
+        f"#results-plot-kind .dash-options-list-option:has-text('{label}')").first
+    if option.locator("input").is_checked():
+        return
+    with page.expect_response(_plot_update("results-plot-kind.value"),
+                              timeout=90_000) as plot_info:
+        option.click()
+    settle_plot(page, plot_info.value)
+    page.wait_for_timeout(300)
+
+
+def query_node(page):
+    """Pixel centre of the query star, with the plot scrolled into view.
+
+    The plot sits below the match table in a workspace that scrolls on its
+    own, so the star can be laid out below the fold, where a mouse click lands
+    on nothing.
+    """
+    page.locator("#results-plot").scroll_into_view_if_needed()
+    page.wait_for_timeout(300)
+    return page.evaluate(QUERY_NODE_JS)
 
 
 def offer_count(text: str) -> int:
@@ -329,15 +569,16 @@ def wait_for_map(page) -> None:
 def run_cohort_search(page, c: "Checks", timeout: int = 180_000) -> float:
     """Click Search and wait for *this* search, not for evidence of any search.
 
-    The obvious predicates - "the network has nodes", "the running indicator is
+    The obvious predicates - "the table has rows", "the running indicator is
     empty" - are both already true the moment a second search starts, because
-    the first one left a network on screen and an idle spinner. Waiting on them
+    the first one left a table on screen and an idle spinner. Waiting on them
     returns immediately and the caller then reads the *previous* result's
     banner, which is exactly how the comparison step first appeared to fail
     while the app was doing the right thing.
 
-    Wait for this callback's response and inspect its payload. The running
-    indicator and graph then settle before the visible result is read.
+    Wait for this callback's response and inspect its payload, then for the
+    table and the plot that response caused. The running indicator then settles
+    before the visible result is read.
     """
     t0 = time.time()
     def is_cohort_response(response):
@@ -346,7 +587,11 @@ def run_cohort_search(page, c: "Checks", timeout: int = 180_000) -> float:
         request = response.request.post_data_json or {}
         return "cohort-search-button.n_clicks" in request.get("changedPropIds", [])
 
-    with page.expect_response(is_cohort_response, timeout=timeout) as response_info:
+    with page.expect_response(is_cohort_response, timeout=timeout) as response_info, \
+            page.expect_response(_results_update("results-table-wrap.children"),
+                                 timeout=timeout) as table_info, \
+            page.expect_response(_results_update("results-plot.figure"),
+                                 timeout=timeout) as plot_info:
         page.locator("#cohort-search-button").click()
     payload = response_info.value.json()["response"]["hits-store"]["data"] or {}
     c.ok(bool(payload and payload.get("hits")), "the cohort response carries retrieved hits")
@@ -354,7 +599,8 @@ def run_cohort_search(page, c: "Checks", timeout: int = 180_000) -> float:
          "neither cohort result carries retired stability diagnostics")
     c.ok(page.locator("#stability-panel").count() == 0,
          "retrieval does not restore the retired stability panel")
-    page.wait_for_function(NETWORK_READY_JS, timeout=timeout)
+    settle_table(page, table_info.value)
+    settle_plot(page, plot_info.value)
     page.wait_for_function(
         "() => { const el = document.querySelector('#cohort-running-indicator');"
         " return el && !el.innerText.trim(); }", timeout=timeout)
@@ -376,7 +622,7 @@ def run_checks(page, c: "Checks", base: str, console_errors: list[str],
     # ---- 1. the rail opens on Sample and stays quiet ----------------
     print("\n=== 1. a cold load runs nothing ===")
     page.goto(f"{base}/", wait_until="load")
-    page.wait_for_selector(".sample-preview", timeout=60_000)
+    page.wait_for_selector(".sample-preview", timeout=120_000)
     page.wait_for_timeout(1500)
 
     c.ok(page.locator(".mode-tab").count() == 3,
@@ -400,8 +646,8 @@ def run_checks(page, c: "Checks", base: str, console_errors: list[str],
          f"no search ran at page load: {msg[:70]!r}")
     c.ok(not msg.strip(), "the status area stays empty before a search")
     c.ok("Select an OSDR sample, then run a search." in
-         page.locator("#network-graph").inner_text(),
-         "the empty network gives the next step")
+         page.locator("#results-plot").inner_text(),
+         "the empty plot gives the next step")
     shot(page, "01-sample-mode")
 
     # ---- 2. defining a cohort --------------------------------------
@@ -415,10 +661,11 @@ def run_checks(page, c: "Checks", base: str, console_errors: list[str],
          "the study picker is shared with Sample mode")
 
     chips = page.locator(".facet-chip")
-    c.ok(chips.count() == 3, f"three facets offered, saw {chips.count()}")
+    c.ok(chips.count() == 2, f"two facets offered, saw {chips.count()}")
     labels = {chips.nth(i).inner_text().strip() for i in range(chips.count())}
-    c.ok(labels == {"Study", "Tissue", "Spaceflight arm"},
-         f"and they are the curated grouping, nothing else: {sorted(labels)}")
+    # Tissue was removed on 2026-10-22; organ is pinned and draws no chip.
+    c.ok(labels == {"Study", "Spaceflight arm"},
+         f"Study and Spaceflight arm, no Tissue: {sorted(labels)}")
     study_chip = page.locator("button.facet-chip", has_text="Study").first
     c.ok(study_chip.is_disabled(), "Study is pinned and cannot be unticked")
     c.ok(bool(study_chip.get_attribute("title")),
@@ -427,11 +674,32 @@ def run_checks(page, c: "Checks", base: str, console_errors: list[str],
     c.ok(on.count() == chips.count(),
          f"every offered facet is on by default, saw {on.count()}")
 
-    summary = page.locator("#cohort-facet-summary").inner_text()
-    c.ok("212 cohorts" in summary,
+    summary = text_once(page, "#cohort-facet-summary", "204 cohorts")
+    c.ok("204 cohorts" in summary,
          f"the definition reports its consequence: {summary[:80]!r}")
-    c.ok("2,105 of 2,108" in summary,
+    c.ok("2,107 of 2,108" in summary,
          "and says how many samples it groups")
+
+    arm_chip = page.locator("button.facet-chip", has_text="Spaceflight arm").first
+    arm_chip.click()
+    try:
+        page.wait_for_function(
+            "document.querySelector('#cohort-facet-summary').textContent"
+            ".includes('79 cohorts')", timeout=15000)
+    except Exception:
+        pass
+    widened = page.locator("#cohort-facet-summary").inner_text()
+    c.ok("79 cohorts" in widened,
+         f"unticking the arm merges arms but never organs: {widened[:60]!r}")
+    arm_chip.click()
+    try:
+        page.wait_for_function(
+            "document.querySelector('#cohort-facet-summary').textContent"
+            ".includes('204 cohorts')", timeout=15000)
+    except Exception:
+        pass
+    c.ok("204 cohorts" in page.locator("#cohort-facet-summary").inner_text(),
+         "and ticking it again restores the default")
 
     choose(page, "study-dropdown", STUDY, exact=True)
     picked = page.locator("#cohort-dropdown").inner_text()
@@ -440,7 +708,7 @@ def run_checks(page, c: "Checks", base: str, console_errors: list[str],
 
     # ---- 3. the rail before a search -------------------------------
     print("\n=== 3. the rail says only what it knows yet ===")
-    card = page.locator("#cohort-card").inner_text()
+    card = text_once(page, "#cohort-card", "samples pooled into one query")
     c.ok("samples pooled into one query" in card,
          "the card states the pooled size")
     c.ok("STABILITY" not in card.upper(),
@@ -467,6 +735,7 @@ def run_checks(page, c: "Checks", base: str, console_errors: list[str],
 
     # ---- 4. a pooled search ----------------------------------------
     print("\n=== 4. pooling and searching ===")
+    cohort_label = page.locator("#cohort-dropdown").inner_text().strip()
     secs = run_cohort_search(page, c)
     depth = topk_value(page)
     msg = banner(page)
@@ -477,21 +746,39 @@ def run_checks(page, c: "Checks", base: str, console_errors: list[str],
     c.ok("pooled samples" in msg, "and says how many samples went in")
     c.ok(STUDY in msg, "and names the cohort rather than one animal")
 
+    listed = page.evaluate(TABLE_GSMS_JS)
+    c.ok(len(listed) == depth,
+         f"the table lists the {depth} matches asked for, saw {len(listed)}")
+    # The network is one of four plot views now, so the node and legend checks
+    # choose it first. It stays chosen for sections 5 and 7, which click nodes.
+    c.ok(not page.locator("#graph-legend").is_visible(),
+         "the network legend is hidden while the default plot is drawn")
+    show_plot(page, "Network")
     nodes = page.evaluate(NODES_JS) or {}
     c.ok(nodes.get("query", 0) == 1,
          f"one pooled query node, saw {nodes.get('query')}")
-    c.ok(nodes.get("gsm", 0) >= 5, f"the hits are drawn: {nodes.get('gsm')}")
+    c.ok(nodes.get("gsm", 0) == depth,
+         f"the network draws the same {depth} hits: {nodes.get('gsm')}")
     legend = page.locator("#graph-legend").inner_text()
     c.ok("Pooled cohort query" in legend,
          f"the legend says a cohort is the query: {legend[:60]!r}")
-    subtitle = page.locator("#canvas-subtitle").inner_text()
-    c.ok("Pooled OSDR cohort" in subtitle,
-         f"so does the subtitle: {subtitle[:60]!r}")
+    # The canvas subtitle that said "Pooled OSDR cohort" went with the canvas;
+    # the sentence above the table now carries its job, by naming the cohort
+    # rather than one animal.
+    summary = page.locator("#results-summary").inner_text()
+    # The picker reads "<label> · N samples[ · low N]", and the label itself
+    # carries " · " between its facets, so strip the size suffix, not a split.
+    named = re.sub(r"\s+·\s+\d+ samples.*$", "", cohort_label).strip()
+    # The ranking is named by whichever scoring ran (whitened by default since
+    # 2026-10-28, plain cosine on a machine without cache/whitening.npz).
+    c.ok(bool(named) and named in summary
+         and re.search(r"ranked by (whitened|cosine) similarity of the embeddings", summary),
+         f"so does the summary over the table: {summary[:80]!r}")
     shot(page, "04-pooled-search")
 
     # ---- 5. the inspector ------------------------------------------
     print("\n=== 5. the inspector describes a group ===")
-    pos = page.evaluate(QUERY_NODE_JS)
+    pos = query_node(page)
     if c.ok(pos is not None, "the query node is locatable"):
         page.mouse.click(pos["x"], pos["y"])
         page.wait_for_timeout(1500)
@@ -579,10 +866,12 @@ def run_checks(page, c: "Checks", base: str, console_errors: list[str],
     }""")
     c.ok(bounds, "both cohort definitions fit visibly in the desktop inspector")
     shot(page, "06-both-cohorts")
-    hit = page.evaluate(QUERY_NODE_JS.replace("!== 'query'", "!== 'gsm'"))
-    c.ok(hit is not None, "a match is available for inspector interaction")
-    if hit:
-        page.mouse.click(hit["x"], hit["y"])
+    # A match is opened from the table, the way a user does now; the query
+    # star below is still the network's, which section 4 left on screen.
+    hit = page.locator("#results-table-wrap tr.result-row").first
+    c.ok(hit.count() == 1, "a match is available for inspector interaction")
+    if hit.count():
+        hit.locator("td.col-title").click()
         page.locator(".comparison-selected-details").wait_for(state="visible", timeout=60000)
         c.ok(paired.count() == 2 and page.locator(".comparison-cohort[open]").count() == 0,
              "both cohort summaries remain above selected match metadata")
@@ -593,7 +882,7 @@ def run_checks(page, c: "Checks", base: str, console_errors: list[str],
         summary_b.press("Enter")
         c.ok(paired.nth(1).get_attribute("open") is not None,
              "Cohort B definitions expand from the keyboard while inspecting a match")
-        pos = page.evaluate(QUERY_NODE_JS)
+        pos = query_node(page)
         page.mouse.click(pos["x"], pos["y"])
         page.wait_for_function("document.querySelectorAll('.comparison-cohort[open]').length === 2")
 
@@ -631,13 +920,32 @@ def run_checks(page, c: "Checks", base: str, console_errors: list[str],
     c.ok("edge width" not in legend.lower(),
          "the legend no longer claims width measures cosine similarity")
     widths = page.evaluate("""() => {
-      const gd = document.querySelector('#network-graph .js-plotly-plot');
+      const gd = document.querySelector('#results-plot .js-plotly-plot');
       return [...new Set(gd._fullData.filter(t => t.mode === 'lines')
         .map(t => t.line.width))];
     }""")
     c.ok(widths == [3], "every rendered comparison edge has the same 3px width")
-    subtitle = page.locator("#canvas-subtitle").inner_text()
-    c.ok("Two pooled cohorts" in subtitle, "so does the subtitle")
+    # The canvas subtitle ("Two pooled cohorts searched separately") went with
+    # the canvas. Its job now belongs to the sentence over the table, and the
+    # table itself shows the two arms as two rank columns.
+    summary = page.locator("#results-summary").inner_text()
+    c.ok("across both cohorts" in summary,
+         f"so does the summary over the table: {summary[:80]!r}")
+    headers = [h.strip() for h in page.locator(
+        "#results-table-wrap thead th").all_inner_texts()]
+    c.ok(headers[:4] == ["Rank A", "Score A", "Rank B", "Score B"],
+         f"the table carries each cohort's own rank and score: {headers}")
+    c.ok(page.locator("#filter-retrieved-by-group").is_visible(),
+         "and offers the retrieved-by filter that only a comparison has")
+    table = page.evaluate(TABLE_ROWS_JS)
+    both = [r for r in table if r["rank_a"] and r["rank_b"]]
+    shared_banner = shared_count(page)
+    c.ok(len(both) == shared_banner,
+         f"rows ranked by both cohorts are the banner's shared hits: "
+         f"{len(both)} against {shared_banner}")
+    c.ok(all((r["rank_a"] is None) == (r["score_a"] is None)
+             and (r["rank_b"] is None) == (r["score_b"] is None) for r in table),
+         "a rank and its score are blank together, never one without the other")
 
     # Cohort roles remain explicit in the combined inspector.
     # .details-kicker is uppercased by CSS, so read it case-insensitively
@@ -679,9 +987,18 @@ def run_checks(page, c: "Checks", base: str, console_errors: list[str],
     c.ok(len(hits) == 2, f"two hit traces, one per cohort: {len(hits)}")
     c.ok(len({h["symbol"] for h in hits}) == 2,
          f"hits differ by ring shape: {[h['symbol'] for h in hits]}")
-    c.ok(len({str(h["colour"]).lower() for h in hits}) == 1,
-         "and every ring stays white, which is what keeps it visible "
-         "over any tissue colour")
+    c.ok({str(h["colour"]).lower() for h in hits} == {"#61ddd3"},
+         f"both arms' matches share the one match teal, so shape alone names "
+         f"the cohort: {[h['colour'] for h in hits]}")
+    stored = page.evaluate(STORED_MATCHES_JS)
+    c.ok(stored["a"] == depth and stored["b"] == depth,
+         f"each arm stores the {depth} matches asked for: {stored}")
+    c.ok(len(hits) == 2 and sorted(h["n"] for h in hits)
+         == sorted([stored["locA"], stored["locB"]]),
+         f"each arm's match trace holds every locatable match: "
+         f"{[h['n'] for h in hits]} against {stored}")
+    c.ok(page.evaluate(NEIGHBORHOOD_EVIDENCE_JS)["legacy"] == 0,
+         "no 512-D evidence neighbor or white retrieved-hit trace is drawn")
     c.ok(not any(h["hasText"] for h in hits),
          "rank numerals are dropped when two rank sets would compete")
 
@@ -703,23 +1020,23 @@ def run_checks(page, c: "Checks", base: str, console_errors: list[str],
     # adjacent and differ only in shape. That layout is the explanation;
     # no sentence has to assert the rule.
     key = page.locator("#legend-retrieval").inner_text()
-    c.ok("POOLED MEMBERS" in key.upper() and "RETRIEVED HITS" in key.upper(),
+    c.ok("POOLED MEMBERS" in key.upper() and "RETRIEVED MATCHES" in key.upper(),
          f"the key groups the marks by role: {key[:60]!r}")
     c.ok("retrieved by both" in key,
          f"and rows the doubled mark: {key[:90]!r}")
-    # Exact class tokens, not substrings: "is-hit-b" is a prefix of
-    # "is-hit-both", so a substring test counts the doubled mark as a
-    # cohort-B row and reports three hit rows as two.
+    # Exact class tokens, not substrings: "is-match-b" is a prefix of
+    # "is-match-both", so a substring test counts the doubled mark as a
+    # cohort-B row and reports three match rows as two.
     glyphs = page.eval_on_selector_all(
         "#legend-retrieval .bm-key-glyph",
         "els => els.map(e => [...e.classList])")
     shapes = [c for g in glyphs for c in g if c.startswith("is-")]
     c.ok(shapes.count("is-star") == 2,
          f"two member rows, same shape: {shapes}")
-    c.ok(shapes.count("is-hit-a") == 1 and shapes.count("is-hit-b") == 1,
-         f"two hit rows, different shapes: {shapes}")
-    c.ok(shapes == ["is-star", "is-star", "is-hit-a", "is-hit-b",
-                    "is-hit-both"],
+    c.ok(shapes.count("is-match") == 1 and shapes.count("is-match-b") == 1,
+         f"two match rows, different shapes: {shapes}")
+    c.ok(shapes == ["is-star", "is-star", "is-match", "is-match-b",
+                    "is-match-both"],
          f"grouped by role, so each pair varies in one channel: {shapes}")
     fills = page.eval_on_selector_all(
         "#legend-retrieval .bm-key-glyph-fill",
@@ -770,16 +1087,20 @@ def run_checks(page, c: "Checks", base: str, console_errors: list[str],
          "the comparison explorer opens on arm A")
     c.ok(evidence_a["sourceTraces"] == 2
          and evidence_a["renderedTraces"] == 2
-         and evidence_a["marks"] == [250, 250]
+         and evidence_a["marks"] == [stored["locA"], stored["locB"]]
          and evidence_a["symbols"] == ["circle-open", "square-open"]
-         and len(evidence_gsms_a) == 250,
-         "both cohorts draw their complete 250-point evidence sets "
+         and evidence_a["legacy"] == 0
+         and len(evidence_gsms_a) == stored["locA"],
+         "opening the explorer draws each cohort's matches once, no more "
          f"({evidence_a['sourceTraces']} source, "
          f"{evidence_a['renderedTraces']} rendered, {evidence_a['marks']} marks)")
+    samples_tab = page.locator(
+        "#neighborhood-tab .dash-options-list-option:has(input[value='samples'])")
+    c.ok(samples_tab.inner_text().split() == ["Samples", f"{stored['a']:,}"],
+         f"the explorer's Samples count is arm A's {stored['a']} matches: "
+         f"{samples_tab.inner_text()!r}")
 
-    page.locator(
-        "#neighborhood-tab .dash-options-list-option:has(input[value='samples'])"
-    ).click()
+    samples_tab.click()
     page.wait_for_function(
         """expected => {
           const rows = [...document.querySelectorAll(
@@ -818,20 +1139,23 @@ def run_checks(page, c: "Checks", base: str, console_errors: list[str],
          f"{heading_a!r} -> {heading_b!r}")
     c.ok(evidence_b["sourceTraces"] == 2
          and evidence_b["renderedTraces"] == 2
-         and evidence_b["marks"] == [250, 250]
+         and evidence_b["marks"] == [stored["locA"], stored["locB"]]
          and evidence_b["symbols"] == ["circle-open", "square-open"]
-         and len(evidence_gsms_b) == 250,
-         "selecting B preserves both complete 250-point evidence sets "
+         and len(evidence_gsms_b) == stored["locB"],
+         "selecting B preserves both cohorts' complete match traces "
          f"({evidence_b['sourceTraces']} source, "
          f"{evidence_b['renderedTraces']} rendered, {evidence_b['marks']} marks)")
+    c.ok(samples_tab.inner_text().split() == ["Samples", f"{stored['b']:,}"],
+         f"the Samples count follows arm B's {stored['b']} matches: "
+         f"{samples_tab.inner_text()!r}")
     c.ok(rows_a == evidence_gsms_a and rows_b == evidence_gsms_b
          and rows_a != rows_b,
-         "the complete 250-row Samples list changes with the selected arm")
+         f"the complete {depth}-row Samples list changes with the selected arm")
     c.ok(set(evidence_gsms_a) != set(evidence_gsms_b),
          f"the arms retain independently ranked evidence point sets "
          f"({len(set(evidence_gsms_a) & set(evidence_gsms_b))} shared)")
     c.ok((page.evaluate(MAP_OVERLAY_JS) or {}) == requested_before,
-         "arm switching preserves both cohorts' requested-hit traces")
+         "arm switching preserves both cohorts' match traces")
     c.ok({prop: dash_changes.count(prop) for prop in runs_before_neighborhood}
          == runs_before_neighborhood,
          "opening and switching evidence does not rerun either retrieval path")
@@ -847,28 +1171,32 @@ def run_checks(page, c: "Checks", base: str, console_errors: list[str],
         """() => {
           const gd = document.querySelector('#manifold-graph .js-plotly-plot');
           return gd && !(gd._fullData || []).some(t =>
-            ['512-D evidence neighbor', 'focused evidence neighbor'].includes(t.name));
+            ['512-D evidence neighbor', 'focused evidence neighbor',
+             'focused match', 'retrieved hit'].includes(t.name));
         }""", timeout=90_000)
     c.ok((page.evaluate(MAP_OVERLAY_JS) or {}) == requested_before,
-         "Close removes comparison evidence but preserves requested-hit traces")
+         "Close removes only the explorer's focus and keeps both cohorts' matches")
 
     # The claim that dropping the rank numerals is safe because "the
     # hover says strictly more" was untrue: two traces at one coordinate
     # resolve to one tooltip, so a shared hit named one arm only.
     shared_hover = page.evaluate("""() => {
       const gd = document.querySelector('.js-plotly-plot');
-      const hits = gd._fullData.filter(t => t.name === 'retrieved hit');
+      const hits = gd._fullData.filter(t => t.name === 'retrieved match');
       if (hits.length !== 2) return null;
-      const key = t => t.x.map((x, i) => x.toFixed(4) + ',' + t.y[i].toFixed(4));
+      // By accession, not by coordinate: two GEO accessions holding one
+      // deposited profile share a coordinate while being different matches.
+      const key = t => t.customdata.map(c => c[2]);
       const a = key(hits[0]), b = new Set(key(hits[1]));
       const i = a.findIndex(p => b.has(p));
-      return i < 0 ? null : hits[0].customdata[i][1];
+      // [kind, rank, gsm, gse, score, tissue, species, role, facts]
+      return i < 0 ? null : hits[0].customdata[i][8];
     }""")
     if c.ok(shared_hover is not None, "a shared hit is locatable"):
         c.ok(shared_hover.count("512-d rank") == 2,
              f"its hover carries both arms' ranks: {shared_hover[:120]!r}")
-        c.ok(shared_hover.count("cosine") == 2,
-             "and both cosines, which is what the numerals gave up for")
+        c.ok(shared_hover.count("cosine") + shared_hover.count("whitened") == 2,
+             "and both scores, which is what the numerals gave up for")
 
     # ---- 8b. one tick per cohort -----------------------------------
     print("\n=== 8b. unticking an arm ===")
@@ -879,8 +1207,7 @@ def run_checks(page, c: "Checks", base: str, console_errors: list[str],
     c.ok("Show it on the map" not in labels,
          f"each tick carries its cohort's own name: {labels[:70]!r}")
     ticks.nth(1).uncheck()
-    page.wait_for_timeout(2500)
-    solo = page.evaluate(MAP_OVERLAY_JS) or {}
+    solo = _overlay_with_arms(page, 1)
     c.ok(len(solo.get("members", [])) == 1,
          "unticking an arm removes it from the map")
     c.ok(any(h["hasText"] for h in solo.get("hits", [])),
@@ -965,8 +1292,7 @@ def run_checks(page, c: "Checks", base: str, console_errors: list[str],
     page.wait_for_timeout(4000)
 
     ticks.nth(1).check()
-    page.wait_for_timeout(2500)
-    c.ok(len((page.evaluate(MAP_OVERLAY_JS) or {}).get("members", [])) == 2,
+    c.ok(len(_overlay_with_arms(page, 2).get("members", [])) == 2,
          "and reticking brings it back")
 
     # ---- 8c. framing a comparison, and the one control that undoes it ----
@@ -983,25 +1309,56 @@ def run_checks(page, c: "Checks", base: str, console_errors: list[str],
     whole = _stable_map_span(page)
     c.ok(not page.locator("#reset-view").is_visible(),
          "the map is unframed until something frames it")
-    with page.expect_response(
-            _figure_response_for("viewport-store.data"), timeout=90_000):
-        page.locator("#frame-retrieval").click()
-    page.locator("#neighborhood-drawer").wait_for(
-        state="visible", timeout=30_000)
-    framed = _stable_map_span(page)
+    page.evaluate(DELAY_RESPONSES_JS, None)
+
+    def frame_and_dock() -> dict:
+        with page.expect_response(
+                _figure_response_for("viewport-store.data"), timeout=90_000):
+            page.locator("#frame-retrieval").click()
+        page.locator("#neighborhood-drawer").wait_for(
+            state="visible", timeout=30_000)
+        _settle(page)
+        return _frame_geometry(page)
+
+    def close_drawer() -> dict:
+        page.get_by_role("button", name="Close neighborhood explorer").click()
+        page.locator("#neighborhood-drawer").wait_for(
+            state="hidden", timeout=30_000)
+        _settle(page)
+        return _frame_geometry(page)
+
+    def fitted(g: dict) -> bool:
+        return (bool(g.get("viewport")) and _same(g["scale_x"], g["fit"])
+                and _same(g["scale_y"], g["fit"]) and _centred(g)
+                and g["contains"])
+
+    docked = frame_and_dock()
+    framed = docked["x"][1] - docked["x"][0]
     c.ok(framed < whole * 0.9,
          f"framing a comparison narrows the view ({framed:.2f} of {whole:.2f})")
     c.ok(page.locator("#reset-view").is_visible(),
          "and the reset appears once it has")
-    with page.expect_response(
-            _figure_response_for("neighborhood-open-store.data"),
-            timeout=90_000):
-        page.get_by_role("button", name="Close neighborhood explorer").click()
-    page.locator("#neighborhood-drawer").wait_for(
-        state="hidden", timeout=30_000)
-    framed_closed = _stable_map_span(page)
-    c.ok(abs(framed_closed - framed) < max(framed * 0.02, 0.001),
-         f"closing the drawer preserves the explicit frame ({framed_closed:.2f})")
+    # Plotly fits a window to equal-scale axes by widening one range and
+    # writing the widened range back into the layout. When the framed figure
+    # painted before the drawer docked, the docked map kept the full-width
+    # range and showed this frame 1.4x further out than it needed to - the
+    # race the old span check here was failing on, intermittently.
+    c.ok(fitted(docked),
+         f"the docked map shows the stored frame at exactly the scale that fits "
+         f"it ({docked['scale_x']:.6f} against {docked.get('fit', 0):.6f} per px)")
+
+    closed = close_drawer()
+    c.ok(closed["viewport"] == docked["viewport"],
+         "closing the drawer leaves the stored frame alone")
+    # Not the x span: a wider canvas at the same scale shows more around the
+    # frame, so the span along the unconstrained axis has to grow with it.
+    c.ok(_same(closed["scale_x"], docked["scale_x"])
+         and _same(closed["scale_y"], docked["scale_x"]),
+         f"closing the drawer is not a zoom ({closed['scale_x']:.6f} per px "
+         f"at {closed['w']:.0f} px, {docked['scale_x']:.6f} at {docked['w']:.0f})")
+    c.ok(_centred(closed) and closed["contains"],
+         "nor a pan, and the whole frame stays on screen")
+
     with page.expect_response(
             _figure_response_for("viewport-store.data"), timeout=90_000):
         page.locator("#reset-view").click()
@@ -1015,21 +1372,48 @@ def run_checks(page, c: "Checks", base: str, console_errors: list[str],
          f"both cohorts survive the reset: {len(after.get('members', []))} arms")
     c.ok(len(after.get("hits", [])) == len(drawn.get("hits", [])),
          "and so does every hit they retrieved")
+
+    # The race itself, forced rather than waited for: the drawer's response is
+    # held so the framed figure paints at full width and the dock lands after
+    # it. Before the fix this was the order that zoomed the docked map out.
+    page.evaluate(DELAY_RESPONSES_JS, "map-workspace.className")
+    reframed = frame_and_dock()
+    page.evaluate(DELAY_RESPONSES_JS, None)
+    c.ok(fitted(reframed) and _same(reframed["scale_x"], docked["scale_x"]),
+         f"re-framing gives the same window even when the figure paints before "
+         f"the drawer docks ({reframed['scale_x']:.6f} per px)")
+
+    # And the other order on the way out: the figure is held until the resize
+    # has happened, so the restated frame arrives at full width.
+    page.evaluate(DELAY_RESPONSES_JS, "manifold-graph.figure")
+    late = close_drawer()
+    page.evaluate(DELAY_RESPONSES_JS, None)
+    c.ok(_same(late["scale_x"], docked["scale_x"]) and _centred(late)
+         and late["contains"],
+         f"closing is not a zoom when the figure lands after the resize either "
+         f"({late['scale_x']:.6f} per px)")
     with page.expect_response(
             _figure_response_for("viewport-store.data"), timeout=90_000):
-        page.locator("#frame-retrieval").click()
-    page.locator("#neighborhood-drawer").wait_for(
-        state="visible", timeout=30_000)
-    reframed = _stable_map_span(page)
-    c.ok(abs(reframed - framed) < max(framed * 0.02, 0.001),
-         f"re-framing gives the same window, not a stale one ({reframed:.2f})")
+        page.locator("#reset-view").click()
+    _stable_map_span(page)
 
+    # A resize is not a reset. dcc.Graph forwards one as `{"autosize": true}`,
+    # which used to unframe the map: after any scroll-zoom, Fit results framed
+    # it, the drawer docked, and the resize put the whole corpus back.
+    box = page.locator("#manifold-graph").bounding_box()
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     with page.expect_response(
-            _figure_response_for("neighborhood-open-store.data"),
-            timeout=90_000):
-        page.get_by_role("button", name="Close neighborhood explorer").click()
-    page.locator("#neighborhood-drawer").wait_for(
-        state="hidden", timeout=30_000)
+            _figure_response_for("viewport-store.data"), timeout=90_000):
+        page.mouse.wheel(0, 400)
+    _stable_map_span(page)
+    zoomed_then_framed = frame_and_dock()
+    c.ok(page.locator("#reset-view").is_visible()
+         and fitted(zoomed_then_framed)
+         and _same(zoomed_then_framed["scale_x"], docked["scale_x"]),
+         f"Fit results still frames after a scroll-zoom "
+         f"({zoomed_then_framed['scale_x']:.6f} per px)")
+
+    close_drawer()
     with page.expect_response(
             _figure_response_for("viewport-store.data"), timeout=90_000):
         page.locator("#reset-view").click()
@@ -1044,7 +1428,7 @@ def run_checks(page, c: "Checks", base: str, console_errors: list[str],
     # of a correct answer, so the click was thrown away with it. No
     # settle here on purpose - the settle is what used to hide it.
     page.goto(f"{base}/")
-    page.wait_for_selector(".sample-preview", timeout=60_000)
+    page.wait_for_selector(".sample-preview", timeout=120_000)
     page.locator("#mode-tab-cohort").click()
     page.wait_for_timeout(2500)
     c.ok("is-active" in (page.locator("#mode-tab-cohort")
@@ -1055,7 +1439,7 @@ def run_checks(page, c: "Checks", base: str, console_errors: list[str],
 
     for study, topk in SWEEP:
         page.goto(f"{base}/")
-        page.wait_for_selector(".sample-preview", timeout=60_000)
+        page.wait_for_selector(".sample-preview", timeout=120_000)
         open_mode(page, "cohort")
         choose(page, "study-dropdown", study, exact=True)
         set_topk(page, topk)
@@ -1065,9 +1449,9 @@ def run_checks(page, c: "Checks", base: str, console_errors: list[str],
         c.ok("pooled mean" in msg,
              f"{study} at k={topk} answered from the pooled path "
              f"({secs:.1f}s): {label.strip()[:44]!r}")
-        nodes = page.evaluate(NODES_JS) or {}
-        c.ok(nodes.get("gsm", 0) == topk,
-             f"and drew exactly {topk} hits, saw {nodes.get('gsm')}")
+        listed = page.evaluate(TABLE_GSMS_JS)
+        c.ok(len(listed) == topk and len(set(listed)) == topk,
+             f"and listed exactly {topk} distinct hits, saw {len(listed)}")
         page.locator("#see-on-map").click()
         wait_for_map(page)
         drawn = page.evaluate(MAP_QUERY_JS) or {}
@@ -1116,6 +1500,27 @@ def run_checks(page, c: "Checks", base: str, console_errors: list[str],
          f"{network_errors[:2]}")
 
 
+REQUEST_LOG = re.compile(r'"(GET|POST|HEAD) [^"]*" \d{3}')
+
+
+def drain_server_output(server: subprocess.Popen) -> None:
+    """Keep reading the server's output for as long as it runs.
+
+    The dev server logs every request to this pipe, and nothing read it after
+    the start-up line. A pipe holds about 64 KB, so a few hundred callbacks
+    into a run the server blocked on writing a log line and every request after
+    that hung - a page that never loaded, a search that timed out - always late
+    in a run and most often in a second `--loops` pass. Request lines are
+    dropped; anything else, a traceback included, is still printed.
+    """
+    def drain():
+        for line in server.stdout:
+            if not REQUEST_LOG.search(line):
+                print("    [server] " + line.rstrip(), flush=True)
+
+    threading.Thread(target=drain, daemon=True).start()
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8064)
@@ -1146,6 +1551,7 @@ def main() -> int:
         else:
             print("server never announced itself")
             return 1
+        drain_server_output(server)
 
         with sync_playwright() as p:
             browser = p.chromium.launch(

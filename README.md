@@ -11,9 +11,12 @@ Bridge RNA is one app with two pages.
 ### Retrieve (`/`)
 
 Select an OSDR sample or cohort, including flight and ground-control groups, or upload mouse counts to embed and search.
-Bridge RNA searches the 940,455-sample ARCHS4 index and shows matches and their GEO studies in a network. The inspector links to source records; optional AI interpretation is available under **AI summary**.
+Bridge RNA searches the 940,455-sample ARCHS4 index and lists up to 1,000 matches in a ranked table.
+Filter them by GEO series, tissue category, species, minimum score or text, merge profiles deposited under two accessions, and download exactly the rows you kept as a CSV that records how it was made.
+A plot of the same rows shows how fast similarity falls with rank, which series the matches come from, or the classic query-to-study network.
+The inspector links to source records; optional AI interpretation is available under **AI summary**.
 
-![The Bridge RNA retrieval view: a mouse eye sample flown on Rodent Research-1, its five nearest Earth neighbours and the three GEO studies they came from drawn as a network, and the top hit's full GEO record open in the inspector](docs/bridge-rna-interface.png)
+![The Bridge RNA retrieval view: a mouse eye sample flown on Rodent Research-1, its five nearest Earth neighbours listed by rank with score, GEO series, title, tissue category and species, the score-by-rank curve to depth 1,000 below them, and the top hit's full GEO record open in the inspector](docs/bridge-rna-interface.png)
 
 The screenshot above is a real retrieval.
 The query is a mouse left-eye sample, and the studies it pulls back are all mouse retina studies.
@@ -23,7 +26,7 @@ Nothing in the pipeline was told the query was an eye; it found the retina on it
 
 Both collections, 2,108 OSDR samples and 940,455 ARCHS4 samples, have coordinates in a shared projection. The 2-D view can draw the full corpus; the 3-D view draws up to 40,000 ARCHS4 points plus OSDR samples to keep rotation responsive. This display limit does not change retrieval.
 You can rotate it, switch between 2-D and 3-D, recolor it, and overlay a retrieval to see where a query and its matches sit.
-From that retrieval, **Fit results** opens its exact top-250 cosine neighbors and frames the 2-D map. In 3-D, the same control is labelled **View results** and preserves the camera. The results panel provides deterministic tissue and study summaries, plus complete GSE and GSM lists that can be searched and focused on the map.
+From that retrieval, **Fit results** opens the neighborhood explorer on its matches and frames the 2-D map. In 3-D, the same control is labelled **View results** and preserves the camera. The results panel provides deterministic tissue and study summaries, plus complete GSE and GSM lists that can be searched and focused on the map.
 The subtle teal evidence marks are the nearest samples in the original 512-dimensional embedding; they are not a census of everything inside the framed 2-D or 3-D projection.
 
 ![The Bridge RNA map: a 3-D UMAP view of OSDR and ARCHS4 embeddings, colored by derived tissue category, with OSDR samples drawn as diamonds](docs/bridge-rna-map.png)
@@ -65,10 +68,12 @@ Two mice from the same cage, the same tissue and the same flight condition share
 That is not a defect in either query: the entire top-500 of a 940,455-sample index spans a range of similarity comparable to the gap between two animals in the same cage, so the ordering of the list is decided below the noise floor of the biology.
 
 **Cohort** mode asks the question the study is actually powered to answer.
-It groups the samples the way OSDR already curates them, by study, tissue and flight condition, averages the group's embeddings into one query, and searches with that.
-Measured over all 212 cohorts in the corpus, this raises the agreement of the result list from 0.16 to **0.74**, a 4.6-fold gain, and it still reads the index only once however large the group is.
+It groups the samples by study, organ and flight condition, averages the group's embeddings into one query, and searches with that.
+Measured over all 204 cohorts in the corpus, this raises the agreement of the result list from 0.16 to **0.75**, a 4.7-fold gain, and it still reads the index only once however large the group is.
 
-You can widen what counts as one cohort by dropping tissue or condition, which merges a study's organs or its arms into one larger group.
+Organ is OSDR's own tissue label, except that a few pairs measured to be the same organ pool together: left and right retina, heart and right ventricle, gastrocnemius and quadriceps.
+Different organs never pool, because the average of a liver and a brain profile resembles no real sample.
+You can widen what counts as one cohort by dropping the flight condition, which merges a study's arms into one larger group.
 Study is always part of the definition and cannot be removed, because samples from one study resemble each other for reasons that include how they were processed, and pooling across studies would average across that.
 Splitting finer than this is deliberately not offered: every further split makes the cohort smaller, and the gain above rises steeply with group size.
 
@@ -127,7 +132,7 @@ ARCHS4 has no tissue column at all, only 42,754 distinct free-text GEO strings.
 `manifold/tissue.py` folds both onto one list of 37 anatomical buckets plus "Other" and "Unknown", using ordered keyword rules where the first match wins.
 The order is what keeps "bone marrow" from being read as "bone" and "adrenal" from being read as "renal".
 Because both collections go through the same function, a liver in GEO and a NASA liver get the same color and the same legend row.
-All 48 OSDR values and 90.6% of the Earth samples land in a named bucket.
+All 48 OSDR values and 92.7% of the Earth samples land in a named bucket.
 
 The map will not paint a collection it cannot describe as though it were data.
 On a machine that has not fetched the GEO metadata, the 940,455 Earth points have no tissue, so rather than a flat grey cloud that reads as "measured and empty", they are drawn as faint context with no legend entry.
@@ -141,7 +146,8 @@ They were removed: each colored 2,108 points out of 942,563, scattered through a
 
 On the map, hovering an OSDR point shows its name and what it is under the current coloring.
 The Earth cloud carries no hover data on purpose, both for speed at a million points and because a click that returns nothing is how the app knows you clicked the background rather than a sample.
-In the retrieval view, the network graph draws the query, each matched sample, and the studies they belong to; clicking any node opens its full metadata in the inspector and fetches the study abstract from NCBI on demand.
+In the retrieval view, clicking a match's row, or any mark in the plot, opens its full metadata in the inspector and fetches the study abstract from NCBI on demand.
+Ranks are always positions among all 940,455 reference samples, so a filtered table can read 2, 9, 41 rather than renumbering, and the score-by-rank plot shows whether a top 5 actually stands apart from rank 50.
 
 ### The AI reading
 
@@ -287,7 +293,7 @@ Three scripts check the science rather than the software, against the real corpu
 
 ```bash
 .venv/bin/python precompute/validate_artifacts.py --mixing --quality
-.venv/bin/python precompute/validate_cohorts.py   # 6 checks over all 212 cohorts
+.venv/bin/python precompute/validate_cohorts.py   # 6 checks over all 204 cohorts
 .venv/bin/python tests/check_join.py              # the two halves address the same samples
 ```
 

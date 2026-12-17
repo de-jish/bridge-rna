@@ -20,6 +20,10 @@ Input: a counts CSV/TSV with mouse Ensembl gene IDs in column 0 and one or more
 sample columns (the OSDR counts-matrix format). Output: a float32 `.npy` of
 shape (512,). A one-line JSON summary is printed to stdout on success so the
 caller can report which column was embedded and how many genes mapped.
+
+With `--progress`, one JSON line `{"stage": ...}` is printed as each stage
+begins - `genes`, `model`, `encode` - so an upload job can show which stage is
+running (`bridge_rna.upload_jobs`). Without the flag the output is unchanged.
 """
 
 from __future__ import annotations
@@ -38,6 +42,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from manifold import paths  # noqa: E402
 from manifold.bridge_rna import load_bridge_rna_symbols  # noqa: E402
+from bridge_rna.util import counts_column_reason, counts_separator  # noqa: E402
 
 
 def _assert_gene_digest(canonical_genes: list[str], sym: dict) -> str:
@@ -62,8 +67,7 @@ def _assert_gene_digest(canonical_genes: list[str], sym: dict) -> str:
 
 def _read_counts(counts_path: Path) -> pd.DataFrame:
     """Read a counts matrix, tolerating CSV, TSV, and gzip, gene IDs in column 0."""
-    suffixes = {s.lower() for s in counts_path.suffixes}
-    sep = "\t" if (".tsv" in suffixes or ".txt" in suffixes) else ","
+    sep = counts_separator(counts_path)
     try:
         df = pd.read_csv(counts_path, sep=sep, index_col=0)
     except Exception as exc:  # noqa: BLE001 - surfaced as a clean one-liner upstream
@@ -108,6 +112,9 @@ def preprocess_counts(
             f"Available columns include: {preview}"
         )
 
+    reason = counts_column_reason(sample_column, counts_df[sample_column])
+    if reason:
+        raise SystemExit(f"ABORT: {reason}")
     counts = counts_df[sample_column].astype(np.float32)
     mapped_human = pd.Series(counts.index, index=counts.index).map(ensembl_to_human)
     keep = mapped_human.notna()
@@ -124,6 +131,12 @@ def preprocess_counts(
     c.index = mapped_human[keep].values
     c = c.groupby(level=0).sum()
     c = c.reindex(canonical_genes, fill_value=0.0).astype(np.float32)
+    if not float(c.sum()) > 0:
+        # Counts only on genes outside the model's 15,165: TPM would divide by 0.
+        raise SystemExit(
+            f"ABORT: column '{sample_column}' has no counts on any of the "
+            f"{len(canonical_genes):,} genes the model reads, so there is nothing to embed."
+        )
     c_tpm = normalize_tpm(c, human_length_map)
     x = np.log1p(np.maximum(c_tpm.values.astype(np.float32), 0.0))
     return x, str(sample_column), n_mapped
@@ -168,6 +181,12 @@ def embed(x: np.ndarray, model, device: torch.device) -> np.ndarray:
     return q.detach().float().cpu().numpy().reshape(-1).astype(np.float32)
 
 
+def _stage(enabled: bool, name: str) -> None:
+    """Announce a stage on stdout, for a caller that asked with --progress."""
+    if enabled:
+        print(json.dumps({"stage": name}), flush=True)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(
         description="Embed one uploaded OSDR counts file to a 512-d vector."
@@ -182,8 +201,11 @@ def main() -> None:
     ap.add_argument("--mouse-exon-lengths", default=str(paths.MOUSE_EXON_LENGTHS_CSV))
     ap.add_argument("--device", default="cpu",
                     help="cpu, mps, or cuda. Falls back to cpu when unavailable.")
+    ap.add_argument("--progress", action="store_true",
+                    help="Print a JSON stage line as each stage begins.")
     args = ap.parse_args()
 
+    _stage(args.progress, "genes")
     sym = load_bridge_rna_symbols()
 
     canonical_genes = (
@@ -208,7 +230,9 @@ def main() -> None:
         want = "cpu"
     device = torch.device(want)
 
+    _stage(args.progress, "model")
     model = load_model(Path(args.checkpoint), device, sym)
+    _stage(args.progress, "encode")
     vec = embed(x, model, device)
 
     out_path = Path(args.out)

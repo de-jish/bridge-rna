@@ -604,23 +604,23 @@ The OSDR overlay is always a white-ringed `diamond`, so the 2,108 spaceflight sa
 | `RETRIEVAL_QUERY_HALO_SIZE` | 46.0 | a single query point |
 | `RETRIEVAL_QUERY_HALO_SIZE_POOLED` | 32.0 | two or more members |
 | `RETRIEVAL_QUERY_HALO_ALPHA` | 0.50 | at k=1; `halo_rgba` divides by `sqrt(k)`, floored at 0.14 |
-| `RETRIEVAL_HIT_RING` | `#ffffff` | every hit ring, in both cohorts |
-| `RETRIEVAL_HIT_SIZE` / `_B` | 20.0 / 27.0 | B's square circumscribes A's circle |
-| `RETRIEVAL_HIT_SYMBOL` / `_B` | `circle-open` / `square-open` | both valid in `Scatter3d` |
-| `RETRIEVAL_HIT_LINE` | 2.2 | ring stroke width |
+| `MATCH_COLOR` | `#61ddd3` | every match, in both cohorts (white rings until 2026-10-22) |
+| `MATCH_SIZE` / `_B` | 7.0 / 10.0 | B's square circumscribes A's circle |
+| `MATCH_SYMBOL` / `_B` | `circle-open` / `square-open` | both valid in `Scatter3d` |
+| `MATCH_OPACITY` / `MATCH_LINE` | 0.9 / 1.6 | |
 | `RETRIEVAL_DIM_ARCHS4` / `_OSDR` | 0.35 / 0.30 | how far each corpus recedes behind a retrieval |
 | `RETRIEVAL_MAX_NUMERALS` | 25 | rank numerals stop here, and are off entirely in a comparison |
 
-**Which cohort a *member* belongs to is hue; which cohort retrieved a *hit* is ring shape.** Measured, against `PLOT_BG` and the eleven categorical hues:
+**Which cohort a *member* belongs to is hue; which cohort retrieved a *match* is mark shape.** Measured, against `PLOT_BG` and the eleven categorical hues:
 
 | candidate | worst contrast vs a categorical hue |
 | --- | --- |
-| `#2b7fff` (network cohort A) | **1.03:1** vs `#3987e5`, the 155,761-point Blood / immune bucket |
+| `#2b7fff` (network cohort A) | **1.03:1** vs `#3987e5`, the 155,757-point Blood / immune bucket |
 | `#d9791b` (network cohort B) | **1.00:1** vs `#9085e9` |
 | `#0bab9f` (network shared) | **1.07:1** vs `#c98500` |
 | `#ffffff` | **3.07:1** worst case, 16.9:1 vs `PLOT_BG` |
 
-So no hue can carry a hit ring, which is the same finding that made the ring white in the first place.
+So no per-cohort hue can carry a match, which is why matches were white rings until 2026-10-22 and are one shared teal (`#61ddd3`) since: against every tissue hue dimmed to `RETRIEVAL_DIM_ARCHS4` it measures 5.83:1 at worst, 10.28:1 against `PLOT_BG`.
 Hue is safe on a member because a member is a *filled* mark with a 2 px white outline: its findability comes from the outline, so the fill only has to separate A from B.
 `#ffc233` against `#0bab9f` is CIEDE2000 **43.4** normal, **31.7 / 45.0 / 48.0** under protanopia, deuteranopia and tritanopia, all far above the palette's 8.4 CVD bar; it is 10.5:1 on `PLOT_BG` and 17.0 dE from the nearest categorical hue.
 `ACCENT_WARM #d9791b` was rejected for the map: 0.3 dE from `CATEGORICAL[3]` under deuteranopia.
@@ -662,21 +662,21 @@ ARCHS4 has no curated tissue column at all; the signal is in GEO free text.
 Measured over `cache/archs4_metadata.parquet`: 90,449 distinct lowercased `source_name` values, and 433,961 samples carrying a `tissue:` key inside `characteristics` with 8,886 distinct lowercased values.
 `derive_tissue` reads eleven characteristics keys best-evidence-first (`tissue`, `organ`, `organ part`, `source tissue`, `tissue type`, `tissue region`, `anatomical site`, `body site`, `cell type`, `celltype`, `cell line`) and falls back to `source_name`; `cell type` is deliberately near the end because it often carries a cell-line name where `tissue` would have carried an organ.
 
-**851,881 of 940,455 ARCHS4 samples - 90.6% - land in a bucket other than `Other` or `Unknown`.**
+**871,816 of 940,455 ARCHS4 samples - 92.7% - land in a bucket other than `Other` or `Unknown`** (recounted 2026-10-22; 852,341 and 90.6% before the survey fixes).
 Top buckets over ARCHS4:
 
 | bucket | n | % of ARCHS4 |
 | --- | --- | --- |
-| Blood / immune | 155,761 | 16.6% |
-| Brain / CNS | 103,182 | 11.0% |
-| Other | 87,692 | 9.3% |
-| Embryo / stem cell | 67,408 | 7.2% |
+| Blood / immune | 155,757 | 16.6% |
+| Brain / CNS | 102,634 | 10.9% |
+| Other | 87,232 | 9.3% |
+| Embryo / stem cell | 66,353 | 7.1% |
 | Liver | 55,242 | 5.9% |
-| Tumor / cancer | 53,117 | 5.6% |
+| Tumor / cancer | 52,657 | 5.6% |
 | Lung | 40,710 | 4.3% |
 | Intestine | 35,318 | 3.8% |
 | Bone marrow | 34,409 | 3.7% |
-| Cultured cells | 32,042 | 3.4% |
+| Cultured cells | 31,930 | 3.4% |
 | Breast / mammary | 31,499 | 3.3% |
 
 The `Tissue` color-by therefore covers **942,563 of 942,563 points, 100%**.
@@ -832,7 +832,10 @@ The metadata fetch runs third because it joins onto artifacts `build_projections
 Flags that appear in older prose and no longer exist: `--skip-hnsw`, `--density-only`, `--pca-fit-sample`, `--umap-fit-sample`, `--pca-components`.
 The current `build_projections.py` takes `--umap-neighbors`, `--tsne-perplexity`, `--tsne-jobs`, `--pca-report`, `--batch`, `--knn-jobs`, `--seed`, `--archs4-limit`, `--skip-umap`, `--skip-tsne`, `--densmap`, and `--dens-lambda`.
 
-## 13. Cohort retrieval, measured (2026-08-05)
+## 13. Cohort retrieval, measured (2026-08-05, re-measured 2026-10-22)
+
+**The definition changed on 2026-10-22** from `(study, tissue, spaceflight)` to `(study, organ, spaceflight)`, with organ pinned and Spaceflight arm the only chip; the subsection "Re-measured under `(study, organ, spaceflight)`" at the end carries the current numbers.
+The 2026-08-05 tables below are kept as measured, under the old definition.
 
 Produced by `precompute/validate_cohorts.py` against the real 963 MB ARCHS4 memmap and the real 2,108 cached OSDR embeddings, over **all 212 cohorts** rather than a sample.
 The whole run is 9,270 query vectors scored in **one 73-second pass** over the memmap, using the same running-top-k streaming technique as `validate_artifacts.py --mixing`.
@@ -840,13 +843,13 @@ Full narrative in [`docs/design-notes.md`](docs/design-notes.md#cohort-retrieval
 
 ### What the user can change, and what was removed (2026-08-05)
 
-The definition is `(study, tissue, spaceflight)`; study is pinned, tissue and arm can be unticked to *widen* it.
+Until 2026-10-22 the definition was `(study, tissue, spaceflight)`; study was pinned, tissue and arm could be unticked to *widen* it.
 There is no way to narrow it, and that is the whole of the registry.
 
 Six further facets were offered and deleted: `sex`, `strain`, `genotype`, `habitat`, `duration`, `diet`.
 Every one of them could only ever split a cohort, and the stability curve below is a function of size, so they traded away the quantity pooling exists to buy.
 The columns remain in `cache/osdr_metadata.parquet`; re-adding one is a single line in `bridge_rna/cohorts.FACETS`, and the deletion touched no other source file, which is the registry design working. They were map color-bys too until 2026-08-12, when those nine were removed for a different reason - see section 7.
-**Every measurement in this section was taken under `(study, tissue, spaceflight)`, which is exactly what remains, so none of it needs re-measuring.**
+**The measurements in this section down to the re-measurement were taken under `(study, tissue, spaceflight)`.**
 
 `R̄`, the vMF resultant length shown as "Group tightness", was removed in the same pass and `resultant_length` deleted.
 Its measurement stands and is the reason: median **0.9991** over all 212 cohorts, and no lower at k=2 than at k=30.
@@ -962,3 +965,46 @@ Pooling a single sample normalizes it twice, once in `cohort_query_vector` and o
 The two runs permute an exact tie rather than disagreeing.
 The gate is therefore float32 score agreement plus an identical top-20 in order, not an identical top-100 - demanding more would demand precision float32 does not have.
 This is the same phenomenon as the rejected kNN tissue-transfer candidate, where the winner beat the runner-up by a median 0.00089 cosine and was "essentially arbitrary", and it is the reason cohort pooling exists.
+
+### Re-measured under `(study, organ, spaceflight)` (2026-10-22)
+
+`precompute/validate_cohorts.py`, full sweep, 9,246 query vectors in one 84.6 s pass. All six checks pass.
+
+| | |
+| --- | --- |
+| Cohorts with 2 or more members | **204** across 70 studies |
+| Size | median **10**, mean 10.3, max 38 |
+| Samples grouped | **2,107 of 2,108** |
+| Cohorts pooling two raw tissues | 10, all from `SAME_ORGAN` (OSD-194, OSD-397, OSD-401, OSD-580) |
+
+| depth | pooled | member vs member | gain |
+| --- | --- | --- | --- |
+| top-5 | **0.747** | **0.158** | 4.7x |
+| top-20 | 0.785 | 0.210 | 3.7x |
+| top-100 | 0.830 | 0.300 | 2.8x |
+
+Nulls: structure-free 0.343 (margin **+0.404**), within-study 0.673 (margin **+0.075**).
+
+| k | cohorts | stability | sd |
+| --- | --- | --- | --- |
+| 2 | 4 | 0.409 | 0.162 |
+| 3 | 16 | 0.449 | 0.288 |
+| 4 | 9 | 0.603 | 0.192 |
+| 5-9 (merged) | 71 | 0.734 | 0.179 |
+| 10-14 | 63 | 0.810 | 0.130 |
+| 15+ | 41 | 0.856 | 0.113 |
+
+The knee is still k >= 5, so `LOW_N_THRESHOLD` stands.
+Spherical against raw mean: median cosine 0.9999994, worst 0.99951, identical top-5 in 111 of 204 cohorts.
+
+Why organ is not the shared tissue vocabulary's bucket, measured as mean cosine within each tissue and between the two, per arm:
+
+| study | tissues | within | between | pooled? |
+| --- | --- | --- | --- | --- |
+| OSD-401 | gastrocnemius / quadriceps | 0.9997-0.9998 | 0.9994-0.9995 | yes |
+| OSD-580 | heart / right ventricle | 0.9964-0.9996 | 0.9969-0.9986 | yes |
+| OSD-397, OSD-194 | left / right retina | 0.9852-0.9990 | 0.9894-0.9981 | yes |
+| OSD-457 | brown / white adipose | 0.9981-0.9997 | 0.9581-0.9659 | no |
+| OSD-164 | liver / spleen | 0.9915-0.9999 | 0.8733-0.9102 | no |
+| OSD-457 | temporal bone / mandible | 0.9772-0.9978 | 0.8549-0.8763 | no |
+| OSD-457 | liver / cerebrum (reference) | - | 0.8774 | no |

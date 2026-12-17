@@ -1,0 +1,26 @@
+word,pair,side,series
+hsd,OSD-101|Left gastrocnemius,flight_only,1
+hsd,OSD-242|Liver,flight_only,1
+hsd,OSD-457|Temporal Bone,flight_only,1
+hsd,OSD-48|Liver,flight_only,1
+hsd,OSD-563|right hemisphere of cerebellum,flight_only,1
+hsd,OSD-612|Left cerebral hemisphere,ground_only,2
+medullary,OSD-515|thymus,flight_only,13
+medullary,OSD-421|thymus,flight_only,1
+medullary,OSD-457|thymus,flight_only,1
+mtec,OSD-515|thymus,flight_only,9
+mtec,OSD-421|thymus,flight_only,2
+mtec,OSD-457|thymus,flight_only,1
+sve,OSD-244|thymus,flight_only,1
+sve,OSD-457|Spleen,flight_only,1
+sve,OSD-457|white adipose tissue,flight_only,1
+sve,OSD-515|thymus,flight_only,1
+sve,OSD-270|Heart,ground_only,1
+sve,OSD-419|Right gastrocnemius,ground_only,1
+sve,OSD-599|Heart,ground_only,1
+when,OSD-242|Liver,flight_only,1
+when,OSD-421|thymus,flight_only,1
+when,OSD-457|thymus,flight_only,1
+when,OSD-612|Left cerebral hemisphere,flight_only,1
+when,OSD-686|Liver,flight_only,1
+when,OSD-244|thymus,ground_only,1

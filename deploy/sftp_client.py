@@ -3,7 +3,6 @@
 Only the SFTP subsystem is requested: no remote shell or exec channel.
 The path checks implement this workflow's boundary, not account permissions.
 """
-import os
 from pathlib import PurePosixPath
 import stat
 import struct
@@ -114,7 +113,7 @@ class SFTP:
         return ROOT + ('/' + str(p) if str(p) != '.' else '')
 
     def checked(self, relative, missing=False):
-        full = self.path(relative)
+        self.path(relative)  # refuses a path outside ROOT before anything is read
         parts = PurePosixPath(relative).parts
         result = None
         for i in range(len(parts)+1):
