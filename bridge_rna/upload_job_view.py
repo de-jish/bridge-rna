@@ -177,13 +177,12 @@ def render_card(state: dict[str, Any] | None) -> Any:
     job_id = state["id"]
     file_line = " · ".join(x for x in (snap.get("filename"), snap.get("column")) if x)
     head = html.Div(className="job-card-head", children=[
-        html.H3(TITLES.get(status, "Upload search"), className="job-card-title",
-                role="status"),
+        html.H3(TITLES.get(status, "Upload search"), className="job-card-title"),
         html.P(file_line, className="job-card-file") if file_line else None,
     ])
 
     if status == "missing":
-        return html.Section(className="job-card is-ended", children=[
+        return html.Section(className="job-card is-ended", **{"data-job": job_id}, children=[
             head,
             html.P(f"This link is not valid, or its result has expired. Upload "
                    f"searches are kept for {U.RETENTION_DAYS:g} days.", className="job-card-note"),
@@ -206,7 +205,7 @@ def render_card(state: dict[str, Any] | None) -> Any:
                 "Cancelling..." if snap.get("cancel_requested") else "Cancel search",
                 id="job-cancel", n_clicks=0, className="btn-ghost btn-compact job-cancel",
                 disabled=bool(snap.get("cancel_requested")))
-        return html.Section(className="job-card is-active", children=[
+        return html.Section(className="job-card is-active", **{"data-job": job_id}, children=[
             head,
             _stage_list(snap),
             html.P(timing, className="job-card-meta"),
@@ -231,7 +230,7 @@ def render_card(state: dict[str, Any] | None) -> Any:
         # one of them stale after the next search.
         summary = (build_status_banner(snap.get("summary") or "Finished.", kind="good")
                    if show is not None else None)
-        return html.Section(className="job-card is-done", children=[
+        return html.Section(className="job-card is-done", **{"data-job": job_id}, children=[
             head,
             summary,
             show,
@@ -248,10 +247,23 @@ def render_card(state: dict[str, Any] | None) -> Any:
                                 detail=snap.get("error_detail") or None)
             if status == J.FAILED else
             html.P("Stopped before it finished. Nothing was saved.", className="job-card-note"))
-    return html.Section(className="job-card is-ended", children=[
+    return html.Section(className="job-card is-ended", **{"data-job": job_id}, children=[
         head, body,
         _dismiss(),
     ])
+
+
+def announcement(state: dict[str, Any] | None) -> str:
+    """What a screen reader hears when the job changes state: its title, once.
+
+    The card is redrawn whole on each change, so a live region inside it is a
+    new node every time and is not reliably announced; this text goes to one
+    persistent region beside it instead. The clocks are never in it.
+    """
+    snap = (state or {}).get("snap") or {}
+    if not state or not state.get("id") or not snap:
+        return ""
+    return TITLES.get(snap.get("status"), "")
 
 
 def render_strip(state: dict[str, Any] | None) -> tuple[Any, dict[str, str]]:
@@ -408,12 +420,13 @@ def register(app) -> None:
         Output("upload-job-panel", "children"),
         Output("results-job-strip", "children"),
         Output("results-job-strip", "style"),
+        Output("upload-job-announce", "children"),
         Input("job-store", "data"),
         Input("upload-job-panel", "id"),
     )
     def draw_job(state, _mounted):
         strip, strip_style = render_strip(state)
-        return render_card(state), strip, strip_style
+        return render_card(state), strip, strip_style, announcement(state)
 
     @app.callback(
         Output("job-cancel", "disabled"),

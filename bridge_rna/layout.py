@@ -524,6 +524,8 @@ def build_view() -> html.Div:
                                     # mode tab, because a job opened from its
                                     # link may land on any of them.
                                     html.Div(id="upload-job-panel"),
+                                    html.Div(id="upload-job-announce", role="status",
+                                             className="visually-hidden"),
                                     html.Div(
                                         id="search-status",
                                         children=None,

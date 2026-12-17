@@ -484,6 +484,36 @@ def _check(should_stop: Callable[[], bool]) -> None:
         raise Cancelled()
 
 
+def _cancellable(fn, should_stop, *args, poll_s: float = 0.25):
+    """Run `fn(*args)` on a daemon thread, returning its result unless cancelled.
+
+    GEO and PubMed enrichment makes one network round trip per hit, minutes at
+    k=1,000, and has no hook to stop it between requests. Rather than thread a
+    cancel flag through `geo.py`, the stage runs beside the consumer, which
+    keeps checking for a cancel; a cancelled stage's thread is abandoned and
+    its result discarded, and it dies with the consumer when the queue empties.
+    """
+    import threading
+
+    box: dict[str, Any] = {}
+
+    def run():
+        try:
+            box["value"] = fn(*args)
+        except BaseException as exc:  # noqa: BLE001 - re-raised on the consumer's thread
+            box["error"] = exc
+
+    worker = threading.Thread(target=run, daemon=True, name="upload-job-stage")
+    worker.start()
+    while worker.is_alive():
+        worker.join(poll_s)
+        if worker.is_alive():
+            _check(should_stop)
+    if "error" in box:
+        raise box["error"]
+    return box["value"]
+
+
 def execute(s: J.JobStore, job: J.Job) -> None:
     """Run one claimed job to a final state. Never raises for a job's own failure."""
     import numpy as np
@@ -514,7 +544,7 @@ def execute(s: J.JobStore, job: J.Job) -> None:
         if enriched:
             _check(should_stop)
             s.set_stage(job.id, "enrich")
-            hits = _enrich_hits_from_ncbi_eutils(hits, email)
+            hits = _cancellable(_enrich_hits_from_ncbi_eutils, should_stop, hits, email)
         _check(should_stop)
         s.set_stage(job.id, "save")
         payload, message = build_upload_payload(

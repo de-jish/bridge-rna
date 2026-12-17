@@ -13,6 +13,7 @@ import os
 import re
 import shutil
 import tempfile
+import time
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs
@@ -210,7 +211,31 @@ def _upload_dir() -> Path:
     return _UPLOAD_DIR
 
 
+#: How long a staged upload outlives its last use. The file is reachable only
+#: through `upload-store`, which lives in the page's memory, so a reloaded or
+#: closed tab can never use or discard its file again; without this, each such
+#: file stayed on disk until the server process exited, which on the NASA
+#: server is weeks. A search refreshes the file's clock, so a tab that keeps
+#: searching one upload keeps it.
+STAGED_UPLOAD_TTL_S = 6 * 3600
+
+
+def _reap_stale_uploads(now: float | None = None) -> list[Path]:
+    """Remove this process's staged uploads unused for `STAGED_UPLOAD_TTL_S`."""
+    cutoff = (time.time() if now is None else now) - STAGED_UPLOAD_TTL_S
+    reaped = []
+    for f in _upload_dir().glob("upload_*"):
+        try:
+            if f.is_file() and f.stat().st_mtime < cutoff:
+                f.unlink()
+                reaped.append(f)
+        except OSError:
+            pass
+    return reaped
+
+
 def _stage_upload(raw: bytes, suffix: str) -> str:
+    _reap_stale_uploads()
     fh = tempfile.NamedTemporaryFile(
         prefix="upload_", suffix=suffix, dir=str(_upload_dir()), delete=False)
     try:
@@ -290,7 +315,13 @@ def _staged_upload_path(store: dict[str, Any] | None) -> Path | None:
         p = Path(path).resolve()
     except OSError:
         return None
-    return p if p.is_file() and p.parent == _upload_dir().resolve() else None
+    if not (p.is_file() and p.parent == _upload_dir().resolve()):
+        return None
+    try:
+        os.utime(p)  # in use: restart its clock (see STAGED_UPLOAD_TTL_S)
+    except OSError:
+        return None
+    return p
 
 
 def _format_bytes(n: int) -> str:

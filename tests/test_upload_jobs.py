@@ -426,3 +426,26 @@ def test_the_fingerprint_lists_every_repository_module_the_embedder_imports():
                     if candidate.exists():
                         todo.append(candidate)
     assert seen - listed == set(), f"not fingerprinted: {sorted(map(str, seen - listed))}"
+
+
+def test_a_slow_stage_is_cancelled_while_it_runs():
+    """Enrichment has no cancel hook of its own; the stage still stops promptly."""
+    import threading
+    import time
+
+    release = threading.Event()
+    cancel = {"now": False}
+
+    def slow():
+        release.wait(30)
+        return "late"
+
+    threading.Timer(0.3, lambda: cancel.update(now=True)).start()
+    t0 = time.monotonic()
+    with pytest.raises(U.Cancelled):
+        U._cancellable(slow, lambda: cancel["now"], poll_s=0.05)
+    assert time.monotonic() - t0 < 2
+    release.set()
+    assert U._cancellable(lambda x: x * 2, lambda: False, 21) == 42
+    with pytest.raises(ZeroDivisionError):
+        U._cancellable(lambda: 1 / 0, lambda: False)

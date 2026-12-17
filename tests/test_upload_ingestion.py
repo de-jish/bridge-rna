@@ -503,3 +503,26 @@ def test_a_gzipped_tsv_is_read_as_tab_separated(tmp_path):
         assert callbacks._upload_columns(staged, counts_separator(staged)) == ["S1", "S2"]
     finally:
         callbacks._discard_upload({"path": str(staged)})
+
+
+def test_a_staged_upload_no_page_can_reach_is_reaped_after_its_ttl():
+    """upload-store is page memory: a reloaded tab's staged file is unreachable.
+
+    Before this, such a file stayed on disk until the server process exited.
+    A search refreshes the clock, so a tab still using its upload keeps it.
+    """
+    import os
+    import time
+
+    from bridge_rna import callbacks
+
+    old = Path(callbacks._stage_upload(b"gene,S1\n", ".csv"))
+    used = Path(callbacks._stage_upload(b"gene,S2\n", ".csv"))
+    past = time.time() - callbacks.STAGED_UPLOAD_TTL_S - 60
+    os.utime(old, (past, past))
+    os.utime(used, (past, past))
+    assert callbacks._staged_upload_path({"path": str(used)}) == used.resolve()  # a search
+    reaped = callbacks._reap_stale_uploads()
+    assert old in reaped and not old.exists()
+    assert used.exists()
+    used.unlink()

@@ -156,3 +156,10 @@ def test_the_recent_list_drops_jobs_that_were_swept(jobs_dir, staged):
     for _ in range(V.HISTORY_LIMIT + 2):
         history = V.remember(history, kept)
     assert [e["id"] for e in history].count(kept.id) == 1
+
+
+def test_the_announcement_is_the_state_title_and_never_a_clock(jobs_dir, staged):
+    job = _submit(staged)
+    state = {"id": job.id, "snap": U.snapshot(job.id)}
+    assert V.announcement(state) == "Upload search queued"
+    assert V.announcement(None) == ""

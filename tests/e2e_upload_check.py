@@ -332,13 +332,75 @@ def picked_column(page) -> str:
     return page.locator("#upload-sample-column .dash-dropdown-value").inner_text().strip()
 
 
-def upload_search(page) -> float:
+JOB_IN_URL_JS = "() => (location.search.match(/[?&]job=([A-Za-z0-9_-]{22})/) || [])[1] || ''"
+
+
+def job_in_url(page) -> str:
+    return page.evaluate(JOB_IN_URL_JS)
+
+
+def wait_job_final(page, job: str, timeout: int = 300_000) -> str:
+    """Wait until this job's card is finished; return "done" or "ended"."""
+    page.wait_for_function(
+        """id => !!document.querySelector(
+             `.job-card[data-job="${id}"].is-done, .job-card[data-job="${id}"].is-ended`)""",
+        arg=job, timeout=timeout)
+    return "done" if page.locator(f'.job-card[data-job="{job}"].is-done').count() else "ended"
+
+
+def wait_job_shown(page, job: str) -> None:
+    """Wait until hits-store holds this job's result and the table draws its rows.
+
+    The result reaches the table through the browser (job-result-store, the
+    hand-off gate, hits-store, then the server's results-store), so the check
+    is on what the page holds rather than on one response.
+    """
+    page.wait_for_function(
+        "id => (sessionStorage.getItem('hits-store') || '').includes(`\"job_id\": \"${id}\"`)"
+        " || (sessionStorage.getItem('hits-store') || '').includes(`\"job_id\":\"${id}\"`)",
+        arg=job, timeout=60_000)
+    page.wait_for_function(
+        """() => { let hits = [];
+                   try { hits = JSON.parse(sessionStorage.getItem('hits-store')).hits || []; }
+                   catch (e) { return false; }
+                   const exp = hits.map(h => String(h.gsm)).slice(0, 50);
+                   const got = [...document.querySelectorAll(
+                       '#results-table-wrap tr.result-row')].map(tr => tr.dataset.gsm);
+                   return got.length === exp.length && got.every((g, i) => g === exp[i]); }""",
+        timeout=60_000)
+    page.wait_for_timeout(300)
+
+
+def start_upload_job(page) -> str:
+    """Click Embed & search and return the new job's id, from the URL."""
     open_mode(page, "upload")
-    with page.expect_response(_table_update, timeout=300_000) as table_info:
-        page.locator("#upload-search-button").click()
-        secs = _wait_run(page, "#upload-running-indicator")
-    settle_table(page, table_info.value)
-    return secs
+    before = job_in_url(page)
+    page.locator("#upload-search-button").click()
+    page.wait_for_function(
+        "old => { const m = location.search.match(/[?&]job=([A-Za-z0-9_-]{22})/);"
+        " return !!m && m[1] !== old; }", arg=before, timeout=30_000)
+    return job_in_url(page)
+
+
+def upload_search(page) -> float:
+    """Run an upload search as a user does: submit, follow the job, see the table.
+
+    Returns the seconds from click to final state. A failed job leaves the
+    table as it was; `job_banner` reads its reason.
+    """
+    t0 = time.time()
+    job = start_upload_job(page)
+    if wait_job_final(page, job) == "done":
+        wait_job_shown(page, job)
+    return time.time() - t0
+
+
+def job_banner(page) -> tuple[str, str]:
+    """The job card's own banner: the failure reason, or the waiting summary."""
+    el = page.locator("#upload-job-panel .status-banner").first
+    if el.count() == 0:
+        return "", ""
+    return el.inner_text().strip(), (el.get_attribute("class") or "")
 
 
 def catalog_search(page) -> float:
@@ -370,9 +432,14 @@ def main() -> int:
     fx = build_fixtures(tmp)
     print(f"fixtures in {tmp}")
 
+    # Every server this run starts shares one private job table, the way two
+    # Gunicorn workers share `.runtime/jobs`, and none touches the real one.
+    jobs_dir = tmp / "jobs"
+    env = {**os.environ, "BRIDGE_RNA_JOBS_DIR": str(jobs_dir)}
     server = subprocess.Popen(
-        [PY, "app.py", "--port", str(args.port)], cwd=REPO,
+        [PY, "app.py", "--port", str(args.port)], cwd=REPO, env=env,
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    second = None
     try:
         t0 = time.time()
         while time.time() - t0 < 180:
@@ -499,12 +566,20 @@ def main() -> int:
                         if cycle == 1:
                             page.screenshot(path=str(SHOTS / "02-upload-rejected.png"))
                         continue
+                    before_hits = read_hits(page)
                     upload_search(page)
-                    msg, kind = banner(page)
+                    msg, kind = job_banner(page)
                     hits = read_hits(page)
                     c.ok("status-error" in kind and expect in msg.lower(),
-                         f"{name}: rejected with the reason: {msg[:90]}")
-                    c.ok(not hits, f"{name}: no matches are listed for a rejected file")
+                         f"{name}: the job card gives the reason: {msg[:90]}")
+                    c.ok("Traceback" not in msg,
+                         f"{name}: the reason is a sentence, not a Python error")
+                    # A failed upload is not a result: the table keeps the last
+                    # one, whose own summary line names its query.
+                    c.ok(hits == before_hits,
+                         f"{name}: the earlier result stays in the table untouched")
+                    c.ok(not banner(page)[0],
+                         f"{name}: no stale success line is left under the card")
                     c.ok(page.evaluate(FITS_JS),
                          f"{name}: the view still fits the window after a rejection")
                     tape.append((f"reject::{name}", msg))
@@ -532,10 +607,15 @@ def main() -> int:
             # Measured while the server is still up, because that is the
             # property that matters: one session doing ~20 uploads must leave
             # one staged file, not twenty. (The first version of this feature
-            # left every one of them, and they outlived the process.)
+            # left every one of them, and they outlived the process.) Only
+            # this run's server is counted - another app on the machine has
+            # staging directories of its own - and it is measured before the
+            # job section, which reloads pages: a reloaded tab forgets its
+            # upload-store, and its file is reaped by age instead
+            # (`callbacks.STAGED_UPLOAD_TTL_S`, pinned in test_upload_ingestion).
             print("\n=== staging ===")
             staged = sorted(Path(tempfile.gettempdir())
-                            .glob("bridge_rna_uploads_*/upload_*"))
+                            .glob(f"bridge_rna_uploads_{server.pid}_*/upload_*"))
             n_up = args.cycles * 10
             print(f"     {len(staged)} staged file(s) after ~{n_up} uploads")
             c.ok(len(staged) <= 1,
@@ -543,6 +623,151 @@ def main() -> int:
                  f"({len(staged)} found after ~{n_up})")
             c.ok(not list(Path(tempfile.gettempdir()).glob("bridge_upload_*")),
                  "nothing is staged outside the app's own upload directory")
+
+            # --- 6. the job: links, closing the page, cancel, two workers -----
+            print("\n=== 6. upload jobs ===")
+            base = f"http://127.0.0.1:{args.port}"
+            df = pd.read_csv(EXAMPLE, index_col=0)
+
+            def fresh(tag: str) -> Path:
+                """The FLT column under a new header: new bytes, so nothing is reused."""
+                q = tmp / f"fresh_{tag}.csv"
+                df[[FLT_COL]].rename(columns={FLT_COL: f"retina_{tag}"}).to_csv(q)
+                return q
+
+            # a. the stages that actually ran, each with its time.
+            upload(page, fresh("stages"))
+            job = start_upload_job(page)
+            page.wait_for_selector(f'.job-card[data-job="{job}"] .job-stage.is-current',
+                                   timeout=30_000)
+            c.ok(page.locator("#results-job-strip").is_visible(),
+                 "the Matches panel says an upload search is under way")
+            c.ok("keeps running if you close the page" in
+                 page.locator("#upload-job-panel").inner_text(),
+                 "the card says the search survives closing the page")
+            wait_job_final(page, job)
+            wait_job_shown(page, job)
+            stages = page.evaluate(
+                "() => [...document.querySelectorAll('#upload-job-panel .job-stage.is-done')]"
+                ".map(li => [...li.children].map(e => e.textContent.trim()).join(' '))")
+            c.ok(len(stages) >= 5 and all(re.search(r"\d s$", x) for x in stages),
+                 f"every stage that ran is listed with its time: {stages}")
+            c.ok(not page.locator("#results-job-strip").is_visible(),
+                 "the strip goes once the search has finished")
+            fresh_hits = read_hits(page)
+            c.ok(same_answer(fresh_hits, truth[FLT_ID]),
+                 "a fresh file's job returns the catalog answer")
+            link = f"{base}/?job={job}"
+
+            # b. the link, in a browser with none of this session's state.
+            other = browser.new_context(viewport={"width": 1440, "height": 900})
+            reader = other.new_page()
+            reader.goto(link, wait_until="load")
+            wait_job_final(reader, job, timeout=60_000)
+            wait_job_shown(reader, job)
+            c.ok(read_hits(reader) == fresh_hits,
+                 "the link reopens the identical result in a fresh browser")
+            msg, _ = banner(reader)
+            c.ok("uploaded counts matrix live" in msg,
+                 f"and the status line names the uploaded path: {msg[:70]}")
+            c.ok(reader.locator("#job-cancel").count() == 0,
+                 "a reader holding only the link is offered no Cancel")
+            other.close()
+
+            # c. close the page mid-search; the job finishes anyway.
+            upload(page, fresh("closed"))
+            closed_job = start_upload_job(page)
+            page.goto(f"{base}/", wait_until="load")   # the tab moves away
+            ctx2 = browser.new_context(viewport={"width": 1440, "height": 900})
+            back = ctx2.new_page()
+            back.goto(f"{base}/?job={closed_job}", wait_until="load")
+            c.ok(wait_job_final(back, closed_job) == "done",
+                 "a search whose page was closed still finishes")
+            wait_job_shown(back, closed_job)
+            c.ok(same_answer(read_hits(back), truth[FLT_ID]),
+                 "and its link shows the right answer afterwards")
+            ctx2.close()
+
+            # d. cancel stops the embed and keeps the table.
+            page.goto(f"{base}/", wait_until="load")
+            # This tab still follows the job it submitted, link or no link.
+            wait_job_final(page, closed_job)
+            wait_job_shown(page, closed_job)
+            c.ok(True, "a reloaded tab picks its own job back up without the link")
+            kept = read_hits(page)
+            upload(page, fresh("cancel"))
+            cancel_job = start_upload_job(page)
+            page.wait_for_selector(f'.job-card[data-job="{cancel_job}"] #job-cancel',
+                                   timeout=30_000)
+            page.locator("#job-cancel").click()
+            c.ok(wait_job_final(page, cancel_job, timeout=60_000) == "ended"
+                 and "cancelled" in page.locator("#upload-job-panel").inner_text().lower(),
+                 "Cancel search stops the job and says so")
+            c.ok(read_hits(page) == kept, "cancelling leaves the table as it was")
+            leftover = sorted(x.name for x in (jobs_dir / cancel_job).iterdir())
+            c.ok(not any(n.startswith("input") for n in leftover),
+                 f"a cancelled job's counts are deleted ({leftover})")
+
+            # e. a newer search wins; the finished upload is offered, not forced.
+            upload(page, fresh("gate"))
+            gate_job = start_upload_job(page)
+            catalog_search(page)
+            catalog = read_hits(page)
+            wait_job_final(page, gate_job)
+            page.wait_for_selector("#job-show-results", timeout=30_000)
+            c.ok(read_hits(page) == catalog,
+                 "an upload finishing after a newer search does not replace its table")
+            page.locator("#job-show-results").click()
+            wait_job_shown(page, gate_job)
+            c.ok(same_answer(read_hits(page), truth[FLT_ID]),
+                 "Show these results then brings the upload's result in")
+
+            # f. an unknown link says so plainly.
+            page.goto(f"{base}/?job={'A' * 22}", wait_until="load")
+            page.wait_for_selector('.job-card[data-job="' + "A" * 22 + '"]', timeout=30_000)
+            c.ok("not valid, or its result has expired" in
+                 page.locator("#upload-job-panel").inner_text(),
+                 "an unknown or expired link says so")
+            page.locator("#job-dismiss").click()
+            page.wait_for_function("() => !/job=/.test(location.search)", timeout=10_000)
+            c.ok(True, "Dismiss clears the link from the address bar")
+
+            # g. two server processes, one job table: submit on one, poll on the other.
+            port2 = args.port + 1
+            second = subprocess.Popen(
+                [PY, "app.py", "--port", str(port2)], cwd=REPO, env=env,
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            t0 = time.time()
+            while time.time() - t0 < 180:
+                line = second.stdout.readline()
+                if not line or "serving on" in line:
+                    break
+            drain_server_output(second)
+            upload(page, fresh("workers"))
+            worker_job = start_upload_job(page)
+            ctx3 = browser.new_context(viewport={"width": 1440, "height": 900})
+            elsewhere = ctx3.new_page()
+            elsewhere.goto(f"http://127.0.0.1:{port2}/?job={worker_job}", wait_until="load")
+            c.ok(wait_job_final(elsewhere, worker_job) == "done",
+                 "a job submitted on one server process is followed on another")
+            wait_job_shown(elsewhere, worker_job)
+            wait_job_final(page, worker_job)
+            wait_job_shown(page, worker_job)
+            c.ok(read_hits(elsewhere) == read_hits(page),
+                 "and both processes show the identical result")
+            ctx3.close()
+
+            # h. what is left on disk: results and vectors only, all private.
+            files = [f for f in jobs_dir.rglob("*") if f.is_file()
+                     and f.parent != jobs_dir]
+            c.ok(not [f for f in files if f.name.startswith("input")],
+                 "no uploaded counts are kept once their jobs end")
+            loose = [f"{f.name} {oct(f.stat().st_mode & 0o777)}" for f in files
+                     if f.stat().st_mode & 0o077]
+            c.ok(not loose, f"every job file is private to the server user {loose[:3]}")
+            c.ok(not subprocess.run(["pgrep", "-f", "bridge_rna.upload_jobs consume"],
+                                    capture_output=True).stdout.strip(),
+                 "the consumer exits once the queue is empty")
 
             print("\n=== console ===")
             real = [e for e in console_errors
@@ -553,6 +778,12 @@ def main() -> int:
 
             browser.close()
     finally:
+        if second is not None:
+            second.terminate()
+            try:
+                second.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                second.kill()
         server.terminate()
         try:
             server.wait(timeout=10)

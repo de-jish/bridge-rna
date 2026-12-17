@@ -1,9 +1,7 @@
 """Linux Gunicorn control. Explicit identities and pidfds; never signal a group."""
-import json
 import os
 from pathlib import Path
 import signal
-import subprocess
 import time
 from urllib.parse import urlsplit
 
