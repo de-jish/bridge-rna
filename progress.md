@@ -6,6 +6,20 @@ Update after each meaningful change so another session can resume without losing
 This file used to track Bridge Manifold alone.
 The two repositories were merged on 2026-07-22 and it now covers the whole product; entries before that date describe the map half.
 
+## 2026-12-17 (upload searches become jobs; branch `feature/upload-jobs`, not shipped)
+
+Joshua asked for a clear sign that an upload search is still running, and for searches that keep running after the page is closed, at a unique URL, with polling; he suggested Celery and asked for a better design if there was one.
+Built instead: a SQLite job table under `.runtime/jobs` and one on-demand consumer process, with no new dependency, no broker and no supervised worker, which the NASA server does not have.
+The card shows the stages that actually ran with measured durations, the Matches panel shows a strip where the results will land, and `/?job=<id>` reopens the job from any browser for seven days.
+Design, measurements and both Codex reviews with every disposition: [`docs/upload-jobs.md`](docs/upload-jobs.md).
+
+Codex reviewed the built branch (22 findings: 21 fixed, one partly accepted) and then the fixes (five new defects fixed, one finding rejected with its reason in the doc).
+The most consequential: a file staged by one Gunicorn worker was refused by the other, which would have failed about half of production submissions; and a consumer that finished quickly held back the launch the next job needed, so that job waited for good if its tab was closed.
+Two flaky behaviours found on the way were fixed: the concurrent first-use test of the job store failed about one run in five (WAL was requested on every connection), and the browser suite counted every app's staged files and every consumer on the machine rather than its own.
+
+Validation on `feature/upload-jobs`: 1,254 pytest tests; browser suites `e2e_check.py` 217, `e2e_cohort_check.py` 196, `e2e_results_check.py` 86, `e2e_upload_check.py` 114, `e2e_help_check.py` 45, `e2e_network_style.py` 44, `e2e_cleanup_check.py` 3, all passing.
+Not shipped: shipping needs Joshua's go-ahead and `deploy/ship.py`.
+
 ## 2026-11-24 (Shared terms ships)
 
 Joshua asked for Shared terms (`feature/match-digest`) to ship after testing it locally; the deploy line now carries it, plus five AI-summary and number-box fixes from the same branch.

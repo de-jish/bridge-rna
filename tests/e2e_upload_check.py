@@ -571,8 +571,13 @@ def main() -> int:
                     c.ok(same_answer(hits, truth[sid]),
                          f"uploaded {column} returns exactly the catalog result for "
                          f"{sid} ({len(hits)} hits, {secs:.1f}s)")
-                    c.ok("status-good" in kind and "uploaded counts matrix live" in msg,
-                         f"the banner names the uploaded path: {msg[:80]}")
+                    # This tab searched this file and column in an earlier
+                    # cycle, so its saved embedding is reused, and the banner
+                    # must say so rather than claim a live embed.
+                    wording = ("saved by an earlier search" if cycle > 1
+                               else "uploaded counts matrix live")
+                    c.ok("status-good" in kind and wording in msg,
+                         f"the banner names the uploaded path ({wording!r}): {msg[:80]}")
                     # The network's query node carried this id in its hover; the
                     # network is no longer drawn by default, and the inspector,
                     # which describes the query until a match is selected, is
