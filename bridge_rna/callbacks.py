@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import atexit
 import base64
+import contextlib
+import fcntl
 import os
 import re
 import shutil
@@ -254,17 +256,35 @@ def _is_staged_upload(path: str) -> Path | None:
     return None
 
 
+@contextlib.contextmanager
+def _staging_lock():
+    """One lock across every worker for "is this staged file still in use?".
+
+    The reaper's look-then-delete and a search's look-then-refresh each take
+    it, so a file is never deleted on an age read just before a search
+    restarted its clock (Codex): whichever goes first, the other sees it.
+    """
+    fd = os.open(os.path.join(tempfile.gettempdir(), "bridge_rna_uploads.lock"),
+                 os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
+
+
 def _reap_stale_uploads(now: float | None = None) -> list[Path]:
     """Remove staged uploads, any worker's, unused for `STAGED_UPLOAD_TTL_S`."""
     cutoff = (time.time() if now is None else now) - STAGED_UPLOAD_TTL_S
     reaped = []
-    for f in (f for d in _staging_dirs() for f in d.glob("upload_*")):
-        try:
-            if f.is_file() and f.stat().st_mtime < cutoff:
-                f.unlink()
-                reaped.append(f)
-        except OSError:
-            pass
+    with _staging_lock():
+        for f in (f for d in _staging_dirs() for f in d.glob("upload_*")):
+            try:
+                if f.is_file() and f.stat().st_mtime < cutoff:
+                    f.unlink()
+                    reaped.append(f)
+            except OSError:
+                pass
     return reaped
 
 
@@ -351,13 +371,14 @@ def _staged_upload_path(store: dict[str, Any] | None) -> Path | None:
     upload-store lives in the browser, so its path is the browser's claim;
     `_is_staged_upload` decides whether to believe it.
     """
-    p = _is_staged_upload(_safe_str((store or {}).get("path")))
-    if p is None:
-        return None
-    try:
-        os.utime(p)  # in use: restart its clock (see STAGED_UPLOAD_TTL_S)
-    except OSError:
-        return None
+    with _staging_lock():
+        p = _is_staged_upload(_safe_str((store or {}).get("path")))
+        if p is None:
+            return None
+        try:
+            os.utime(p)  # in use: restart its clock (see STAGED_UPLOAD_TTL_S)
+        except OSError:
+            return None
     return p
 
 
@@ -1214,7 +1235,7 @@ def register(app) -> None:
                 scoring=S.resolve(matching),
                 enrich=enable_biopython,
                 entrez_email=_safe_str(entrez_email) or GENERIC_ENTREZ_EMAIL,
-                reuse_from=[e.get("id") for e in (history or []) if isinstance(e, dict)],
+                reuse_from=(followed or {}).get("secrets"),
             )
         except upload_jobs.SubmitError as exc:
             return (no_update,) * 4 + (build_status_banner(str(exc), kind="error"),)

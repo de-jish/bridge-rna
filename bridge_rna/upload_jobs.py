@@ -23,6 +23,7 @@ the synchronous path did, which keeps the serving app's no-torch invariant.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -143,7 +144,7 @@ def _copy_private(src: Path, dest: Path) -> tuple[str, int]:
 
 def submit(staged_path: str | Path, *, filename: str, column: str, topk: int,
            scoring: str, enrich: bool, entrez_email: str,
-           reuse_from: list[str] | tuple[str, ...] = ()) -> J.Job:
+           reuse_from: dict[str, str] | None = None) -> J.Job:
     """Queue an uploaded file for embedding and ranking; never blocks on either.
 
     The staged file is copied, not moved: the session keeps its own copy so
@@ -151,9 +152,10 @@ def submit(staged_path: str | Path, *, filename: str, column: str, topk: int,
     is enqueued only after its input is fully written, so a consumer can never
     claim a half-copied file.
 
-    `reuse_from` is the job ids this browser submitted before (its recent
-    list). A saved vector is reused only from one of those, so a stranger
-    cannot learn from the stage list whether someone else searched a file.
+    `reuse_from` is {job id: cancel secret} for the jobs this tab submitted.
+    A saved vector is reused only from a job whose secret is right, so a
+    stranger, even one sent a job's link, cannot learn from the stage list
+    whether a file of theirs is the one someone else searched.
     """
     s = store()
     s.sweep(RETENTION_S)
@@ -192,7 +194,7 @@ def submit(staged_path: str | Path, *, filename: str, column: str, topk: int,
         "input_name": input_name,
         "input_sha256": sha,
         "input_bytes": size,
-        "reuse_from": [j for j in reuse_from if J.valid_job_id(j)][:20],
+        "reuse_from": s.owned(reuse_from)[:MAX_ACTIVE],
     }
     try:
         # The count is checked again inside the insert's transaction: two
@@ -209,13 +211,24 @@ _QUEUE_FULL = (f"{MAX_ACTIVE} uploaded searches are already waiting on this serv
                "Try again in a few minutes.")
 
 
+LAUNCH_STAMP = "consumer.launched"
+
+
+def _launch_settled(s: J.JobStore) -> None:
+    with contextlib.suppress(FileNotFoundError):
+        (s.root / LAUNCH_STAMP).unlink()
+
+
 def ensure_consumer() -> bool:
     """Start a consumer unless one is already working the queue. Never raises.
 
     Two callers racing here may both start one; the second fails to take the
     lock and exits at once, so the race costs a process start, not a
-    duplicated job. A failure to start is logged and retried by a later poll,
-    at most once per `LAUNCH_BACKOFF_S`, and never fails the request that
+    duplicated job. A launch leaves a stamp that the consumer removes as soon
+    as it reaches the lock, so the stamp outlives only a launch still starting
+    or one that never arrived; while it is younger than `LAUNCH_BACKOFF_S` no
+    second launch is made, so a broken consumer is not relaunched by every
+    poll of every tab. A failure is logged and never fails the request that
     asked: a job already in the table must still reach its submitter.
     Returns whether a consumer was started.
     """
@@ -225,7 +238,7 @@ def ensure_consumer() -> bool:
         # `running` needs a new consumer to reclaim it.
         if s.consumer_alive() or not s.count_active(KIND):
             return False
-        stamp = s.root / "consumer.launched"
+        stamp = s.root / LAUNCH_STAMP
         try:
             if time.time() - stamp.stat().st_mtime < LAUNCH_BACKOFF_S:
                 return False
@@ -699,6 +712,12 @@ def consume() -> int:
     signal.signal(signal.SIGTERM, _terminate)
     while True:
         with s.consumer_lock(wait_s=2.0) as got:
+            # This launch arrived (or lost to a consumer already working):
+            # either way it is no longer in flight, so the backoff in
+            # `ensure_consumer` must not hold back the next one. Left in
+            # place, a consumer that finished in under LAUNCH_BACKOFF_S
+            # stranded a job submitted just after it exited.
+            _launch_settled(s)
             if not got:
                 return 0
             for orphan in s.reclaim_orphans(KIND):

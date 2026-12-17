@@ -161,8 +161,18 @@ class JobStore:
             return
         self.root.mkdir(parents=True, exist_ok=True)
         os.chmod(self.root, 0o700)  # it holds researchers' unpublished counts
-        with self._connect() as con:
-            con.executescript(_SCHEMA)
+        # Switching a new database to WAL takes an exclusive lock, and SQLite
+        # can answer a concurrent switch with "database is locked" without
+        # consulting the busy timeout. WAL is stored in the file, so it is set
+        # once, here, by one process at a time, never on every connection.
+        fd = os.open(self.root / ".init.lock", os.O_RDWR | os.O_CREAT, 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            with self._connect() as con:
+                con.execute("PRAGMA journal_mode=WAL")
+                con.executescript(_SCHEMA)
+        finally:
+            os.close(fd)
         for suffix in ("", "-wal", "-shm"):
             # A sibling process closing the last connection can remove a
             # sidecar between any check and the chmod, so just try it.
@@ -176,7 +186,6 @@ class JobStore:
         try:
             con.row_factory = sqlite3.Row
             con.execute("PRAGMA busy_timeout=15000")
-            con.execute("PRAGMA journal_mode=WAL")
             con.execute("PRAGMA synchronous=NORMAL")
             yield con
         finally:
@@ -430,6 +439,26 @@ class JobStore:
         return done
 
     # --- the app's side ----------------------------------------------------
+
+    def owned(self, claims: Any) -> list[str]:
+        """The job ids in `claims` ({id: cancel secret}) whose secret is right.
+
+        The cancel secret is the only proof that a browser submitted a job;
+        an id alone is a read capability anyone sent the link holds.
+        """
+        if not isinstance(claims, dict):
+            return []
+        wanted = {j: c for j, c in claims.items()
+                  if valid_job_id(j) and isinstance(c, str) and c}
+        if not wanted:
+            return []
+        marks = ",".join("?" * len(wanted))
+        self._ensure()
+        with self._connect() as con:
+            rows = con.execute(f"SELECT id, cancel_secret FROM jobs WHERE id IN ({marks})",
+                               list(wanted)).fetchall()
+        return [r["id"] for r in rows
+                if secrets.compare_digest(r["cancel_secret"], wanted[r["id"]])]
 
     def request_cancel(self, job_id: str, secret: str) -> bool:
         """Ask the consumer to stop a job. Needs the secret only the submitter holds."""

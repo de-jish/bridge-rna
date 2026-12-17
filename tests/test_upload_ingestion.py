@@ -526,3 +526,38 @@ def test_a_staged_upload_no_page_can_reach_is_reaped_after_its_ttl():
     assert old in reaped and not old.exists()
     assert used.exists()
     used.unlink()
+
+
+def test_the_reaper_never_deletes_a_file_a_search_is_refreshing():
+    """Codex: a reaper that read an old age could delete the file just after a
+    search on another worker restarted its clock. Both now take one lock, so
+    a reaper that has to wait sees the refreshed age."""
+    import os
+    import threading
+    import time
+
+    from bridge_rna import callbacks
+
+    staged = Path(callbacks._stage_upload(b"gene,S1\n", ".csv"))
+    past = time.time() - callbacks.STAGED_UPLOAD_TTL_S - 60
+    os.utime(staged, (past, past))
+    done = []
+    with callbacks._staging_lock():  # a search is between its check and its refresh
+        reaper = threading.Thread(target=lambda: done.append(callbacks._reap_stale_uploads()))
+        reaper.start()
+        reaper.join(0.3)
+        assert reaper.is_alive(), "the reaper looked without the lock"
+        os.utime(staged)  # the search's refresh
+    reaper.join(5)
+    assert done == [[]] and staged.exists()
+
+    # And a search waits for a reaper the same way.
+    with callbacks._staging_lock():
+        search = threading.Thread(
+            target=lambda: done.append(callbacks._staged_upload_path({"path": str(staged)})))
+        search.start()
+        search.join(0.3)
+        assert search.is_alive(), "the search refreshed without the lock"
+    search.join(5)
+    assert done[-1] == staged.resolve()
+    staged.unlink()

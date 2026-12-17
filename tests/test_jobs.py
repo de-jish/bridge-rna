@@ -291,3 +291,11 @@ def test_concurrent_first_use_of_a_store_never_fails(tmp_path):
     for t in threads:
         t.join()
     assert errors == []
+
+
+def test_ownership_is_proved_by_the_cancel_secret_not_the_id(store):
+    s = store
+    a, b = _enqueue(s), _enqueue(s)
+    assert s.owned({a.id: a.cancel_secret, b.id: "wrong"}) == [a.id]
+    assert s.owned({a.id: ""}) == [] and s.owned([a.id]) == [] and s.owned(None) == []
+    assert s.owned({"../etc": "x"}) == []

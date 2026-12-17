@@ -340,7 +340,9 @@ def _signature(snap: dict[str, Any] | None) -> dict[str, Any]:
     return snap
 
 
-SECRETS_KEPT = 10
+# Every job this tab can have active at once (the queue's own cap), so no
+# job it is still waiting on can lose its cancel secret to a newer one.
+SECRETS_KEPT = U.MAX_ACTIVE
 
 
 def submitted_state(job: J.Job, hits_stamp: Any, previous: dict[str, Any] | None) -> dict[str, Any]:
@@ -532,7 +534,9 @@ def register(app) -> None:
 
 def _status_changed(state: dict[str, Any] | None) -> bool:
     snap = (state or {}).get("snap") or {}
-    return snap.get("status") in J.FINAL or snap.get("status") == J.QUEUED
+    # "missing" too: a job that expired while on the card must leave the
+    # recent list, on screen and in storage, when the card says so.
+    return snap.get("status") in (*J.FINAL, J.QUEUED, "missing")
 
 
 def remember(history: list[dict[str, Any]] | None, job: J.Job) -> list[dict[str, Any]]:

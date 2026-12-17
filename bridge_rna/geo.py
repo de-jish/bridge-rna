@@ -43,13 +43,36 @@ def _accession(value: Any, prefix: str) -> str:
     return raw
 
 
+class _Stopped(Exception):
+    """Raised instead of sending a request once enrichment was told to stop.
+
+    An Exception on purpose: the per-request handlers below already treat a
+    failed request as "no record", so a stop turns every remaining request
+    into an instant miss and the per-match check then ends the loop.
+    """
+
+
+class _StoppableSession(requests.Session):
+    """A session that refuses to send anything once `should_stop()` is true."""
+
+    def __init__(self, should_stop):
+        super().__init__()
+        self._should_stop = should_stop
+
+    def request(self, *args, **kwargs):
+        if self._should_stop is not None and self._should_stop():
+            raise _Stopped()
+        return super().request(*args, **kwargs)
+
+
 def _enrich_hits_from_ncbi_eutils(hits_df: pd.DataFrame, entrez_email: str, *,
                                   should_stop=None) -> pd.DataFrame:
     """Enrich hit rows with GEO metadata via NCBI E-utilities.
 
     This fallback works even without local ARCHS4 H5 metadata or Biopython.
-    `should_stop`, checked before each match, ends the requests early; the
-    matches not reached yet keep their local metadata.
+    `should_stop` is checked before every request, not only before each
+    match, so a cancel or a time limit sends nothing further; the matches not
+    reached yet keep their local metadata.
     """
     email = _safe_str(entrez_email)
     if hits_df.empty or not email:
@@ -57,7 +80,7 @@ def _enrich_hits_from_ncbi_eutils(hits_df: pd.DataFrame, entrez_email: str, *,
 
     esearch_url = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi"
     esummary_url = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi"
-    session = requests.Session()
+    session = _StoppableSession(should_stop)
 
     base_params = {
         "tool": "osdr_dash_app",

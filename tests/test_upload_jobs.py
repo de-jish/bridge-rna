@@ -188,7 +188,7 @@ def test_the_same_file_and_column_reuse_the_saved_vector(jobs_dir, staged, monke
     fake = FakeRun(monkeypatch)
     first = _submit(staged, topk=4)
     assert _run_next().status == J.SUCCEEDED
-    _submit(staged, topk=6, scoring="cosine", reuse_from=[first.id])
+    _submit(staged, topk=6, scoring="cosine", reuse_from={first.id: first.cancel_secret})
     again = _run_next()
     assert again.status == J.SUCCEEDED
     assert fake.embeds == 1
@@ -199,7 +199,7 @@ def test_the_same_file_and_column_reuse_the_saved_vector(jobs_dir, staged, monke
     assert "live" not in again.summary
 
     # Another column of the same file is a different sample: embedded afresh.
-    _submit(staged, column="S2", reuse_from=[first.id])
+    _submit(staged, column="S2", reuse_from={first.id: first.cancel_secret})
     assert [k for k, _ in _run_next().stages][0] == "genes"
     assert fake.embeds == 2
 
@@ -213,17 +213,22 @@ def test_a_strangers_vector_is_never_reused(jobs_dir, staged, monkeypatch):
     mine = _submit(staged)            # this browser's list holds nothing yet
     _run_next()
     assert fake.embeds == 2
-    _submit(staged, reuse_from=[mine.id])
+    # Holding a job's link (its id) is not owning it: the secret is the proof.
+    _submit(staged, reuse_from={mine.id: "a guess"})
     _run_next()
-    assert fake.embeds == 2
+    assert fake.embeds == 3
+    _submit(staged, reuse_from={mine.id: mine.cancel_secret})
+    _run_next()
+    assert fake.embeds == 3
 
 
 def test_a_changed_embedder_never_reuses_an_old_vector(jobs_dir, staged, monkeypatch):
     fake = FakeRun(monkeypatch)
-    _submit(staged)
+    first = _submit(staged)
     _run_next()
     monkeypatch.setattr(U, "embedder_fingerprint", lambda: "a different checkpoint")
-    _submit(staged)
+    # Reuse is allowed from `first`, so only the fingerprint can refuse it.
+    _submit(staged, reuse_from={first.id: first.cancel_secret})
     _run_next()
     assert fake.embeds == 2
 
@@ -610,6 +615,34 @@ def test_a_consumer_that_cannot_start_never_fails_the_request_and_is_not_relaunc
     assert len(launches) == 1, "relaunched inside the backoff window"
 
 
+def test_a_consumer_that_finished_quickly_never_holds_back_the_next_launch(
+        tmp_path, monkeypatch, staged):
+    """Codex: every launch left its stamp behind, so a job submitted within
+    LAUNCH_BACKOFF_S of a consumer that had already finished and exited got
+    no consumer at all, and waited for good if its tab was closed."""
+    monkeypatch.setenv(U.JOBS_DIR_ENV, str(tmp_path / "jobs"))
+    monkeypatch.setattr(U, "embedder_fingerprint", lambda: "fp")
+    launches = []
+
+    class Launched:
+        def wait(self, timeout=None):
+            return 0
+
+    def launch(*a, **k):
+        launches.append(a)
+        return Launched()
+
+    monkeypatch.setattr(U.subprocess, "Popen", launch)
+    monkeypatch.setattr(U, "execute", lambda s, job: s.finish(job.id, J.SUCCEEDED, summary="ok"))
+    first = _submit(staged)
+    assert len(launches) == 1
+    assert U.consume() == 0  # the launched consumer runs the job and exits at once
+    assert U.store().get(first.id).status == J.SUCCEEDED
+    second = _submit(staged)
+    assert len(launches) == 2, "the next job's consumer was held back by the backoff"
+    assert U.store().get(second.id).status == J.QUEUED
+
+
 def test_the_fingerprint_does_not_import_torch():
     """The consumer must not load torch or the checkpoint to decide a stage."""
     code = textwrap.dedent("""
@@ -626,3 +659,44 @@ def test_the_fingerprint_does_not_import_torch():
     out = sp.run([sys.executable, "-c", code], cwd=REPO, env=env,
                  capture_output=True, text=True, timeout=120)
     assert out.returncode == 0 and "ok" in out.stdout, out.stderr[-2000:]
+
+
+def test_a_stop_sends_no_further_ncbi_request(monkeypatch):
+    """Codex: the stop used to be checked only between matches, so a cancel
+    during a match's first request still let that match send its esummary,
+    PubMed and SOFT requests. Now every request checks first."""
+    import pandas as pd
+    import requests
+
+    from bridge_rna import geo
+
+    sent = []
+    stop = {"now": False}
+
+    class FakeResponse:
+        status_code = 200
+
+        def __init__(self, payload):
+            self._payload = payload
+            self.content = b""
+
+        def json(self):
+            return self._payload
+
+    def fake_request(self, method, url, *args, **kwargs):
+        sent.append(url)
+        stop["now"] = True  # the cancel lands while this first request is in flight
+        return FakeResponse({"esearchresult": {"idlist": ["200012345"]}})
+
+    monkeypatch.setattr(requests.Session, "request", fake_request)
+    monkeypatch.setattr(geo.time, "sleep", lambda *_: None)
+    hits = pd.DataFrame({"gsm": ["GSM1", "GSM2", "GSM3"], "gse": ["", "", ""],
+                         "title": ["", "", ""]})
+    geo._enrich_hits_from_ncbi_eutils(hits, "a@b.c", should_stop=lambda: stop["now"])
+    assert len(sent) == 1, sent
+
+    # Without a stop, the same first match goes on to its next request.
+    sent.clear()
+    stop["now"] = False
+    geo._enrich_hits_from_ncbi_eutils(hits.head(1), "a@b.c", should_stop=lambda: False)
+    assert len(sent) > 1

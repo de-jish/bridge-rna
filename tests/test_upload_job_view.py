@@ -276,3 +276,9 @@ def test_the_recent_list_drops_jobs_that_are_gone_or_expired(jobs_dir, staged, m
         con.execute("UPDATE jobs SET finished_at=? WHERE id=?", (later - 10, live.id))
     monkeypatch.setattr(U.time, "time", lambda: later)
     assert [e["id"] for e in V.live_history(entries)] == [live.id]
+
+
+def test_a_job_that_expires_on_the_card_redraws_the_recent_list():
+    """Codex: "missing" did not count as a change, so an expired job stayed listed."""
+    assert V._status_changed({"snap": {"status": "missing"}})
+    assert not V._status_changed({"snap": {"status": J.RUNNING}})

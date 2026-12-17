@@ -412,6 +412,64 @@ def catalog_search(page) -> float:
     return secs
 
 
+SEARCHED_AT_JS = """() => { try { return JSON.parse(sessionStorage.getItem('hits-store'))
+                                     .searched_at || null; } catch (e) { return null; } }"""
+
+
+def rerun_same_search(page) -> None:
+    """Click Search again for the sample already on screen: an identical result.
+
+    The table does not change, so this waits for the payload's own
+    `searched_at` instead, which is what moves hits-store's timestamp.
+    """
+    open_mode(page, "sample")
+    before = page.evaluate(SEARCHED_AT_JS)
+    page.locator("#search-button").click()
+    page.wait_for_function(f"() => ({SEARCHED_AT_JS})() !== {before!r}".replace("None", "null"),
+                           timeout=300_000)
+    page.wait_for_timeout(500)
+
+
+def consumer_alive(jobs_dir: Path, wait_s: float = 10.0) -> bool:
+    """Whether this suite's own consumer still holds its lock.
+
+    Asked of the lock file, not of the process table: a consumer of another
+    app or another suite on this machine is none of this check's business.
+    """
+    import fcntl
+    lock = jobs_dir / "consumer.lock"
+    if not lock.exists():
+        return False
+    deadline = time.monotonic() + wait_s
+    fd = os.open(lock, os.O_RDWR)
+    try:
+        while True:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                fcntl.flock(fd, fcntl.LOCK_UN)
+                return False
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    return True
+                time.sleep(0.25)
+    finally:
+        os.close(fd)
+
+
+def wait_hits(page, expected, timeout_s: float = 30.0) -> list[tuple[str, str]]:
+    """The table once it shows `expected`, or what it shows at the deadline.
+
+    The table and the job card are drawn by separate callbacks, so after a
+    reload one can appear before the other.
+    """
+    deadline = time.monotonic() + timeout_s
+    while True:
+        rows = read_hits(page)
+        if rows == expected or time.monotonic() >= deadline:
+            return rows
+        page.wait_for_timeout(250)
+
+
 # --- the run ----------------------------------------------------------------
 
 def main() -> int:
@@ -709,14 +767,22 @@ def main() -> int:
                  f"a cancelled job's counts are deleted ({leftover})")
 
             # e. a newer search wins; the finished upload is offered, not forced.
-            upload(page, fresh("gate"))
-            gate_job = start_upload_job(page)
+            # The newer search is the *same* sample search run again, whose
+            # result is identical: dcc.Store moves its timestamp only on a
+            # change, which is why every search payload carries searched_at.
             catalog_search(page)
             catalog = read_hits(page)
+            upload(page, fresh("gate"))
+            gate_job = start_upload_job(page)
+            rerun_same_search(page)
             wait_job_final(page, gate_job)
             page.wait_for_selector("#job-show-results", timeout=30_000)
             c.ok(read_hits(page) == catalog,
-                 "an upload finishing after a newer search does not replace its table")
+                 "an upload finishing after a newer (identical) search does not replace it")
+            page.reload(wait_until="load")
+            page.wait_for_selector("#job-show-results", timeout=30_000)
+            c.ok(wait_hits(page, catalog) == catalog,
+                 "after a reload the upload is still offered, and still not forced")
             page.locator("#job-show-results").click()
             wait_job_shown(page, gate_job)
             c.ok(same_answer(read_hits(page), truth[FLT_ID]),
@@ -765,8 +831,7 @@ def main() -> int:
             loose = [f"{f.name} {oct(f.stat().st_mode & 0o777)}" for f in files
                      if f.stat().st_mode & 0o077]
             c.ok(not loose, f"every job file is private to the server user {loose[:3]}")
-            c.ok(not subprocess.run(["pgrep", "-f", "bridge_rna.upload_jobs consume"],
-                                    capture_output=True).stdout.strip(),
+            c.ok(not consumer_alive(jobs_dir),
                  "the consumer exits once the queue is empty")
 
             print("\n=== console ===")

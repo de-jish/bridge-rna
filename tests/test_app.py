@@ -618,6 +618,8 @@ def test_embed_and_search_queues_a_job_and_puts_its_link_in_the_url(app, monkeyp
     assert str(seen["path"]) == str(Path(staged).resolve())
     assert seen["column"] == "Sample A" and seen["topk"] == 7 and seen["enrich"] is True
     assert seen["entrez_email"] == retrieval_callbacks.GENERIC_ENTREZ_EMAIL
+    # Reuse is claimed with this tab's secrets, never with its list of ids.
+    assert seen["reuse_from"] == {"B" * 22: "older"}
     assert state == {"id": "J" * 22, "secret": "secret", "origin": "submitted",
                      "hits_stamp": 12345,
                      # The older job's secret survives, so it can still be cancelled.
