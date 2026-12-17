@@ -285,3 +285,68 @@ def test_a_job_that_expires_on_the_card_redraws_the_recent_list():
     """Codex: "missing" did not count as a change, so an expired job stayed listed."""
     assert V._status_changed({"snap": {"status": "missing"}})
     assert not V._status_changed({"snap": {"status": J.RUNNING}})
+
+
+# --- the estimate admits an overrun ------------------------------------------
+
+
+def _estimate_span(elapsed, typical):
+    span = V._estimate(elapsed, typical)
+    return span.children if span is not None else None
+
+
+def test_the_estimate_reads_usual_until_the_search_runs_past_it():
+    assert _estimate_span(5.0, 19.0) == " · usually about 19 s"
+    assert _estimate_span(25.0, 19.0) == " · taking longer than the usual 19 s"
+    assert _estimate_span(5.0, None) is None
+
+
+def test_the_browser_switches_the_estimate_when_its_clock_passes_it():
+    """The card is redrawn only on a stage change, so the browser has to do it:
+    on 2026-12-17 a 22 s embed read "usually about 19 s" at 0:25."""
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    span = V._estimate(17.0, 19.0)
+    attrs = {k: v for k, v in span.to_plotly_json()["props"].items() if k.startswith("data-")}
+    script = f"""
+        globalThis.window = globalThis;
+        window.dash_clientside = {{}};
+        let now = 1000000;
+        Date.now = () => now;
+        const attrs = {json.dumps(attrs)};
+        const el = {{textContent: {json.dumps(span.children)}, getAttribute: (k) => attrs[k]}};
+        globalThis.document = {{
+          querySelectorAll: (q) => q === "[data-estimate-base]" ? [el] : [],
+          addEventListener: () => {{}},
+        }};
+        let tick = null;
+        globalThis.setInterval = (fn) => {{ tick = fn; return 0; }};
+        require({json.dumps(str(GATE_JS))});
+        const seen = [];
+        tick(); seen.push(el.textContent);
+        now += 1000; tick(); seen.push(el.textContent);
+        now += 2000; tick(); seen.push(el.textContent);
+        process.stdout.write(JSON.stringify(seen));
+    """
+    done = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=30)
+    assert done.returncode == 0, done.stderr
+    assert json.loads(done.stdout) == [
+        " · usually about 19 s", " · usually about 19 s",
+        " · taking longer than the usual 19 s"]
+
+
+def test_two_searches_of_one_column_are_told_apart_in_the_recent_list(jobs_dir, staged):
+    """On 2026-12-17 two rows read "osdr_upload_example.csv · ..._M23 / Ready ·
+    Dec 17" and nothing said which was which."""
+    first = _submit(staged, topk=5, scoring="whitened")
+    second = _submit(staged, topk=1000, scoring="cosine")
+    s = U.store()
+    for job in (first, second):
+        s.claim_next(U.KIND)
+        s.finish(job.id, J.SUCCEEDED, summary="ok")
+    a, b = (V.history_meta(s.get(j.id)) for j in (first, second))
+    assert a.startswith("5 matches · Ready · ") and "plain cosine" not in a
+    assert b.startswith("1,000 matches · plain cosine · Ready · ")
+    assert V.fmt_when(0) == "" and ", " in V.fmt_when(1_797_000_000)
+    assert "1,000 matches" in _text(V.render_history(
+        [{"id": second.id, "filename": "counts.csv", "column": "S1"}]))

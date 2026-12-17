@@ -591,8 +591,9 @@ details[open] > .advanced-summary::after { transform: rotate(45deg); }
 .invalid-banner {
   margin: 0 var(--space-4) var(--space-3);
   padding: var(--space-3) var(--space-4);
-  border: 1px solid rgba(214, 69, 69, 0.4);
-  border-left: 4px solid var(--status-error);
+  /* A whole border in the status color, not a thick left stripe: weight
+     comes from the solid edge, the title and the extra padding. */
+  border: 1px solid var(--status-error);
   border-radius: var(--radius-md);
   background: var(--status-error-soft);
   color: #8f2727;
@@ -622,8 +623,7 @@ details[open] > .advanced-summary::after { transform: rotate(45deg); }
 .setup-banner {
   margin: 0 var(--space-4) var(--space-3);
   padding: var(--space-3) var(--space-4);
-  border: 1px solid rgba(183, 121, 31, 0.35);
-  border-left: 4px solid var(--status-warn);
+  border: 1px solid var(--status-warn);
   border-radius: var(--radius-md);
   background: var(--status-warn-soft);
   color: #7a5210;
@@ -1849,11 +1849,13 @@ summary:focus-visible,
 
 /* Recent upload searches, from this browser. */
 .job-history { margin-top: var(--space-3); }
-.job-history-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.job-history-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+/* Two lines: the link keeps the full width, because the meta line (depth,
+   scoring, status, time) is what tells two searches of one column apart and
+   beside the link it squeezed the filename to an ellipsis in the rail. */
 .job-history-row {
   display: flex;
-  justify-content: space-between;
-  gap: var(--space-2);
+  flex-direction: column;
   font-size: var(--text-sm);
 }
 .job-history-link {
@@ -1863,5 +1865,5 @@ summary:focus-visible,
   white-space: nowrap;
   color: var(--link-color);
 }
-.job-history-meta { flex: none; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.job-history-meta { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .job-history-meta.is-failed { color: var(--status-error); }

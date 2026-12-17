@@ -10,7 +10,8 @@
  *   on screen is read from hits-store itself, never from a stored flag.
  * - the clocks. The server redraws the job card only when a stage changes;
  *   between redraws each [data-elapsed-base] span counts up from the value the
- *   server measured, so the card is never a frozen number.
+ *   server measured, so the card is never a frozen number, and the estimate
+ *   beside it admits when a search has run past it.
  * - Copy link, because the clipboard is a browser API.
  */
 (function () {
@@ -52,16 +53,29 @@
     return m + ":" + String(s % 60).padStart(2, "0");
   }
 
+  // Seconds since the server measured `base`, counted from when this browser
+  // first saw that value on this element.
+  function elapsedFrom(el, attr, now) {
+    const base = el.getAttribute(attr);
+    let entry = seen.get(el);
+    if (!entry || entry.base !== base) {
+      entry = {base: base, t0: now};
+      seen.set(el, entry);
+    }
+    return parseFloat(base) + (now - entry.t0) / 1000;
+  }
+
   function tick() {
     const now = Date.now();
     document.querySelectorAll("[data-elapsed-base]").forEach(function (el) {
-      const base = el.getAttribute("data-elapsed-base");
-      let entry = seen.get(el);
-      if (!entry || entry.base !== base) {
-        entry = {base: base, t0: now};
-        seen.set(el, entry);
-      }
-      const text = clock(parseFloat(base) + (now - entry.t0) / 1000);
+      const text = clock(elapsedFrom(el, "data-elapsed-base", now));
+      if (el.textContent !== text) el.textContent = text;
+    });
+    // "usually about 19 s" stops being true once the clock passes 19 s.
+    document.querySelectorAll("[data-estimate-base]").forEach(function (el) {
+      const over = elapsedFrom(el, "data-estimate-base", now) >
+        parseFloat(el.getAttribute("data-typical"));
+      const text = el.getAttribute(over ? "data-over" : "data-usual");
       if (el.textContent !== text) el.textContent = text;
     });
   }

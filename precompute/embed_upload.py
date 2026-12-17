@@ -42,7 +42,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from manifold import paths  # noqa: E402
 from manifold.bridge_rna import load_bridge_rna_symbols  # noqa: E402
-from bridge_rna.util import counts_separator, text_counts_reason  # noqa: E402
+from bridge_rna.util import counts_column_reason, counts_separator  # noqa: E402
 
 
 def _assert_gene_digest(canonical_genes: list[str], sym: dict) -> str:
@@ -112,7 +112,7 @@ def preprocess_counts(
             f"Available columns include: {preview}"
         )
 
-    reason = text_counts_reason(sample_column, counts_df[sample_column])
+    reason = counts_column_reason(sample_column, counts_df[sample_column])
     if reason:
         raise SystemExit(f"ABORT: {reason}")
     counts = counts_df[sample_column].astype(np.float32)
@@ -131,6 +131,12 @@ def preprocess_counts(
     c.index = mapped_human[keep].values
     c = c.groupby(level=0).sum()
     c = c.reindex(canonical_genes, fill_value=0.0).astype(np.float32)
+    if not float(c.sum()) > 0:
+        # Counts only on genes outside the model's 15,165: TPM would divide by 0.
+        raise SystemExit(
+            f"ABORT: column '{sample_column}' has no counts on any of the "
+            f"{len(canonical_genes):,} genes the model reads, so there is nothing to embed."
+        )
     c_tpm = normalize_tpm(c, human_length_map)
     x = np.log1p(np.maximum(c_tpm.values.astype(np.float32), 0.0))
     return x, str(sample_column), n_mapped

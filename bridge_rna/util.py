@@ -10,6 +10,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pandas as pd
 
 
@@ -69,6 +70,32 @@ def text_counts_reason(column: str, values: pd.Series) -> str:
     return (f"Column '{column}' holds text where counts were expected (for example "
             f"'{example}'). Expected mouse Ensembl gene IDs in the first column "
             "and numeric counts in each sample column.")
+
+
+def counts_column_reason(column: str, values: pd.Series, *, complete: bool = True) -> str:
+    """One plain sentence if a sample column cannot be a counts column, else "".
+
+    `text_counts_reason`, then the three things only numbers can get wrong: a
+    negative or infinite count, and a column with no counts at all. An empty
+    column used to pass every check and come back with five matches for a
+    vector the model made out of nothing (reproduced 2026-12-17 with the
+    blank upload template). Empty cells beside real counts still read as 0.
+    `complete=False` says `values` are only the first rows of the column, where
+    a run of zeros proves nothing, so "no counts" is not judged.
+    """
+    reason = text_counts_reason(column, values)
+    if reason:
+        return reason
+    numbers = pd.to_numeric(values, errors="coerce")
+    if (numbers < 0).any():
+        return (f"Column '{column}' holds negative values. Expected raw, unnormalized "
+                "counts, which are never below 0.")
+    if numbers.isin([np.inf, -np.inf]).any():
+        return f"Column '{column}' holds an infinite value. Expected raw counts."
+    if complete and not (numbers.fillna(0) > 0).any():
+        return (f"Column '{column}' has no counts: every cell is empty or 0. Fill in "
+                "raw counts for each gene before searching.")
+    return ""
 
 
 class RetrievalError(RuntimeError):

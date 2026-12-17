@@ -561,3 +561,93 @@ def test_the_reaper_never_deletes_a_file_a_search_is_refreshing():
     search.join(5)
     assert done[-1] == staged.resolve()
     staged.unlink()
+
+
+# --- a column with nothing in it is not a sample ------------------------------
+#
+# Reproduced 2026-12-17 in the browser: the blank upload template (gene IDs,
+# empty count cells) passed every check, was embedded, and came back "finished"
+# with five matches for a vector the model made out of nothing.
+
+TEMPLATE = REPO / "examples" / "upload_template.csv"
+
+
+def test_a_column_with_no_counts_is_named_in_a_plain_sentence():
+    from bridge_rna.util import counts_column_reason
+
+    assert "has no counts" in counts_column_reason("S1", pd.Series([None, None]))
+    assert "has no counts" in counts_column_reason("S1", pd.Series([0, 0, None]))
+    assert "negative" in counts_column_reason("S1", pd.Series([5, -1]))
+    assert "infinite" in counts_column_reason("S1", pd.Series([5, np.inf]))
+    # Empty cells beside real counts read as 0, as before.
+    assert counts_column_reason("S1", pd.Series([5, None, 0])) == ""
+    # On the first rows only, a run of zeros proves nothing.
+    assert counts_column_reason("S1", pd.Series([0, 0]), complete=False) == ""
+    assert "holds text" in counts_column_reason("S1", pd.Series(["Actb", "1"]))
+
+
+def test_the_blank_template_is_refused_when_it_is_loaded():
+    from bridge_rna import callbacks
+
+    with pytest.raises(ValueError, match="'sample_1' has no counts"):
+        callbacks._upload_columns(TEMPLATE, ",")
+
+
+def test_a_long_file_is_not_refused_for_zeros_in_its_first_rows(tmp_path, monkeypatch):
+    from bridge_rna import callbacks
+
+    monkeypatch.setattr(callbacks, "UPLOAD_PREVIEW_ROWS", 2)
+    sparse = tmp_path / "sparse.csv"
+    sparse.write_text("gene,S1\nENSMUSG00000000001,0\nENSMUSG00000000002,0\n"
+                      "ENSMUSG00000000003,7\n")
+    assert callbacks._upload_columns(sparse, ",") == ["S1"]
+
+
+def test_the_shipped_synthetic_example_loads_with_its_three_samples():
+    from bridge_rna import callbacks
+
+    path = REPO / "examples" / "synthetic_upload_example.csv"
+    assert callbacks._upload_columns(path, ",") == [
+        "synthetic_eye_A", "synthetic_eye_B", "synthetic_eye_C"]
+
+
+def _run_embed_script(tmp_path, counts, sample):
+    _, resolved = preflight_retrieval_requirements()
+    out = tmp_path / "vec.npy"
+    cmd = [
+        sys.executable, str(REPO / "precompute" / "embed_upload.py"),
+        "--counts", str(counts), "--out", str(out), "--sample", sample,
+        "--checkpoint", str(resolved["checkpoint"]),
+        "--orthologs", str(resolved["orthologs"]),
+        "--canonical-genes", str(resolved["canonical_genes"]),
+        "--mouse-exon-lengths", str(resolved["mouse_exon_lengths"]),
+        "--device", "cpu",
+    ]
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
+    last = [ln for ln in (proc.stderr + proc.stdout).splitlines() if ln.strip()][-1]
+    return proc.returncode, last, out
+
+
+@pytest.mark.skipif(not _HAVE_STACK, reason="canonical genes / torch stack not available")
+def test_the_embed_script_refuses_an_empty_column(tmp_path):
+    code, last, out = _run_embed_script(tmp_path, TEMPLATE, "sample_1")
+    assert code != 0 and last.startswith("ABORT: ") and "has no counts" in last
+    assert not out.exists()
+
+
+@pytest.mark.skipif(not _HAVE_STACK, reason="canonical genes / torch stack not available")
+def test_the_embed_script_refuses_counts_only_on_genes_the_model_never_reads(tmp_path):
+    """Mapped mouse genes outside the canonical 15,165: TPM would divide by 0."""
+    from manifold.bridge_rna import load_bridge_rna_symbols
+
+    sym = load_bridge_rna_symbols()
+    _, resolved = preflight_retrieval_requirements()
+    canonical = set(pd.read_csv(resolved["canonical_genes"])["gene_symbol"].astype(str))
+    to_human, _ = sym["build_mouse_to_human_maps"](resolved["orthologs"],
+                                                   resolved["mouse_exon_lengths"])
+    outside = next(m for m, h in to_human.items() if h not in canonical)
+    counts = tmp_path / "outside.csv"
+    counts.write_text(f"gene,S1\n{outside},50\n")
+    code, last, out = _run_embed_script(tmp_path, counts, "S1")
+    assert code != 0 and "genes the model reads" in last
+    assert not out.exists()

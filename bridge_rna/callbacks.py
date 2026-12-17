@@ -65,7 +65,7 @@ from .payloads import (
     _scoring_fields,
     _scoring_note,
 )
-from .util import _last_nonempty_line, _safe_str, counts_separator, text_counts_reason
+from .util import _last_nonempty_line, _safe_str, counts_column_reason, counts_separator
 
 
 # --- Cohort mode -------------------------------------------------------------
@@ -329,8 +329,12 @@ def _upload_columns(path: str | Path, sep: str) -> list[str]:
         raise ValueError("No sample columns found. Expected mouse Ensembl gene IDs in the "
                          "first column and one or more sample columns.")
     # A text column (gene symbols beside the counts, say) is not a sample, so it
-    # is left out of the picker; a file with no numeric column at all is refused.
-    reasons = {str(c): text_counts_reason(str(c), head[c]) for c in head.columns}
+    # is left out of the picker; a file with no usable column at all is refused.
+    # Fewer rows than asked for means the preview is the whole file, so an empty
+    # column (the blank template) is refused here rather than after a queue.
+    complete = len(head) < UPLOAD_PREVIEW_ROWS
+    reasons = {str(c): counts_column_reason(str(c), head[c], complete=complete)
+               for c in head.columns}
     cols = [c for c, reason in reasons.items() if not reason]
     if not cols:
         raise ValueError(next(iter(reasons.values())))

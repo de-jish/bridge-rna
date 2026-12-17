@@ -27,6 +27,7 @@ from urllib.parse import parse_qs, urlencode
 from dash import ClientsideFunction, Input, Output, State, ctx, html, no_update
 
 from . import jobs as J
+from . import scoring as S
 from . import upload_jobs as U
 from .panels import build_status_banner
 
@@ -106,10 +107,48 @@ def fmt_day(epoch: float | None) -> str:
     return f"{d:%b} {d.day}"
 
 
+def fmt_when(epoch: float | None) -> str:
+    """When a search was submitted, to the minute: "Dec 17, 14:42".
+
+    The day alone left two searches of one file and column on one day
+    indistinguishable in the recent list.
+    """
+    if not epoch:
+        return ""
+    d = datetime.fromtimestamp(epoch)
+    return f"{d:%b} {d.day}, {d:%H:%M}"
+
+
+def history_meta(job: J.Job) -> str:
+    """What tells two searches of the same column apart: depth, scoring, time."""
+    k = job.params.get("topk")
+    parts = [f"{k:,} match{'es' if k != 1 else ''}" if isinstance(k, int) else "",
+             "plain cosine" if job.params.get("scoring") == S.COSINE else "",
+             STATUS_WORDS.get(job.status, job.status), fmt_when(job.created_at)]
+    return " · ".join(p for p in parts if p)
+
+
 def _ticking(seconds: float, className: str) -> html.Span:
     """A clock the browser advances each second from this base (`upload-jobs.js`)."""
     return html.Span(fmt_clock(seconds), className=className,
                      **{"data-elapsed-base": f"{seconds:.1f}"})
+
+
+def _estimate(elapsed: float, typical: float | None) -> html.Span | None:
+    """How long a search usually takes, until this one has run past it.
+
+    The card is redrawn only when a stage changes, so a search that overruns
+    inside one stage would go on reading "usually about 19 s" at 0:40. The
+    browser switches the text when the clock passes the estimate
+    (`upload-jobs.js`); both wordings are rendered here so the two never differ.
+    """
+    if not typical:
+        return None
+    usual = f" · usually about {fmt_seconds(typical)}"
+    over = f" · taking longer than the usual {fmt_seconds(typical)}"
+    return html.Span(over if elapsed > typical else usual, className="job-estimate",
+                     **{"data-estimate-base": f"{elapsed:.1f}", "data-typical": f"{typical:.1f}",
+                        "data-usual": usual, "data-over": over})
 
 
 # --- the job card ------------------------------------------------------------
@@ -196,9 +235,9 @@ def render_card(state: dict[str, Any] | None) -> Any:
                       html.Span(f" · {ahead} search{'es' if ahead != 1 else ''} ahead"
                                 if ahead else "")]
         else:
-            typical = snap.get("typical")
-            timing = [_ticking(snap.get("elapsed") or 0.0, "job-clock"), html.Span(" elapsed"),
-                      html.Span(f" · usually about {fmt_seconds(typical)}" if typical else "")]
+            elapsed = snap.get("elapsed") or 0.0
+            timing = [_ticking(elapsed, "job-clock"), html.Span(" elapsed"),
+                      _estimate(elapsed, snap.get("typical"))]
         cancel = None
         if state.get("secret"):
             cancel = html.Button(
@@ -318,8 +357,7 @@ def render_history(entries: list[dict[str, Any]] | None) -> Any:
         label = " · ".join(x for x in (e.get("filename"), e.get("column")) if x) or job_id
         rows.append(html.Li(className="job-history-row", children=[
             html.A(label, href=f"/?job={job_id}", className="job-history-link"),
-            html.Span(f"{STATUS_WORDS.get(job.status, job.status)} · {fmt_day(job.created_at)}",
-                      className=f"job-history-meta is-{job.status}"),
+            html.Span(history_meta(job), className=f"job-history-meta is-{job.status}"),
         ]))
     if not rows:
         return None
