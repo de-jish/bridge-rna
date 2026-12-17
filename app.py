@@ -27,6 +27,7 @@ from bridge_rna import callbacks as rna_callbacks
 from bridge_rna import guide as rna_guide
 from bridge_rna import help as rna_help
 from bridge_rna import layout as rna_layout
+from bridge_rna import upload_job_view
 from bridge_rna.config import ROOT
 from bridge_rna.util import _format_count
 
@@ -218,6 +219,18 @@ def build_app() -> Dash:
                 # above. The router compares against this so it can decline to
                 # repaint a view that is already on screen - see `render_page`.
                 dcc.Store(id="route-store", data=route["key"]),
+                # Upload jobs (`bridge_rna/upload_job_view.py`). They live on the
+                # shell for the same reason as hits-store: a job keeps running,
+                # and its result keeps arriving, while the reader is on the map.
+                # job-store is the job this tab follows, with its cancel secret,
+                # so it is session storage and never leaves this tab; the
+                # history is local storage, so a closed tab with a lost link is
+                # still one click away; the result store is memory, because it
+                # carries one whole payload for exactly one hand-off.
+                dcc.Store(id="job-store", storage_type="session"),
+                dcc.Store(id="job-history", storage_type="local"),
+                dcc.Store(id="job-result-store"),
+                dcc.Interval(id="job-poll", interval=upload_job_view.POLL_MS, disabled=True),
                 # In-app help. Both sit beside the two replaceable slots rather
                 # than in them, so a route change cannot destroy an open guide
                 # or the explanations an open popover was copied from. Neither

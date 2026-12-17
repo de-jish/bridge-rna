@@ -105,6 +105,16 @@ def mounted_ids(app):
     trees.append(html.Div(results_view.render_table(
         [row], {"k": 1, "comparison": False, "rows": [row]},
         results_view.DEFAULT_SORT)))
+    # The upload job card exists only while a job is followed, and its buttons
+    # only in the states that offer them, so each state is mounted through the
+    # renderer the callback uses.
+    from bridge_rna import upload_job_view
+
+    job = {"id": "J" * 22, "secret": "s", "origin": "submitted"}
+    trees.append(html.Div(upload_job_view.render_card(
+        {**job, "snap": {"status": "running", "stage": "encode", "stages": []}})))
+    trees.append(html.Div(upload_job_view.render_card(
+        {**job, "handoff": "waiting", "snap": {"status": "succeeded", "stages": []}})))
     # The Shared terms row exists only once a search returns: each word is a
     # button whose id carries the word, so it is mounted through its builder.
     from bridge_rna import digest
@@ -561,29 +571,16 @@ def test_demo_sample_callback_keeps_hits_and_marks_evidence_unavailable(
         in payload["neighborhood"]["reason"]
 
 
-def test_upload_callback_marks_its_matches_explorable_and_keeps_its_profile(
-    app, monkeypatch
-):
-    from bridge_rna import callbacks as retrieval_callbacks
+def test_an_uploaded_result_marks_its_matches_explorable_and_keeps_its_profile():
+    """The payload an upload job saves, read the way the map reads it."""
+    from bridge_rna import upload_jobs
     from manifold import callbacks as map_callbacks
 
     hits = _retrieval_frame("GSM-U-", 2)
     neighborhood = _retrieval_frame("GSM-U-", 4)
-    monkeypatch.setattr(
-        retrieval_callbacks,
-        "run_uploaded_retrieval_with_neighborhood",
-        lambda **_kwargs: (hits, neighborhood, [0.9, 0.8]),
-    )
-
-    payload, _status = _callback_for(app, "upload-search-button")(
-        1,
-        {"path": "counts.csv", "filename": "counts.csv", "columns": ["Sample A"]},
-        "Sample A",
-        2,
-        None,
-        "",
-        [],
-    )
+    payload, _message = upload_jobs.build_upload_payload(
+        "A" * 22, filename="counts.csv", column="Sample A", scoring="cosine",
+        enriched=False, hits=hits, neighborhood=neighborhood, profile=[0.9, 0.8])
 
     assert len(payload["hits"]) == 2
     assert payload["score_profile"] == [0.9, 0.8]
@@ -593,6 +590,54 @@ def test_upload_callback_marks_its_matches_explorable_and_keeps_its_profile(
     explored = map_callbacks._neighborhood_payload_for_arm(payload, "a")
     assert explored["depth_returned"] == 2
     assert [row["gsm"] for row in explored["hits"]] == ["GSM-U-0", "GSM-U-1"]
+
+
+def test_embed_and_search_queues_a_job_and_puts_its_link_in_the_url(app, monkeypatch):
+    """The click returns at once with a job; nothing is embedded in the request."""
+    from types import SimpleNamespace
+
+    from bridge_rna import callbacks as retrieval_callbacks
+    from bridge_rna import upload_jobs
+
+    staged = retrieval_callbacks._stage_upload(b"gene,S\nENSMUSG1,1\n", ".csv")
+    seen = {}
+
+    def fake_submit(path, **kwargs):
+        seen.update(kwargs, path=path)
+        return SimpleNamespace(id="J" * 22, cancel_secret="secret",
+                               params={"filename": kwargs["filename"],
+                                       "column": kwargs["column"]})
+
+    monkeypatch.setattr(upload_jobs, "submit", fake_submit)
+    submit = _callback_for(app, "upload-search-button")
+    state, history, search, poll_disabled, status = submit(
+        1, {"path": staged, "filename": "counts.csv", "columns": ["Sample A"]},
+        "Sample A", 7, None, "", ["on"], None, None, 12345, "?q=OSD-1|x")
+
+    assert str(seen["path"]) == str(Path(staged).resolve())
+    assert seen["column"] == "Sample A" and seen["topk"] == 7 and seen["enrich"] is True
+    assert seen["entrez_email"] == retrieval_callbacks.GENERIC_ENTREZ_EMAIL
+    assert state == {"id": "J" * 22, "secret": "secret", "origin": "submitted",
+                     "hits_stamp": 12345, "loaded": False}
+    assert history[0]["id"] == "J" * 22
+    assert "job=" + "J" * 22 in search and "q=OSD-1" in search
+    assert poll_disabled is False and status is None
+
+
+def test_embed_and_search_refuses_a_path_it_did_not_stage(app, monkeypatch, tmp_path):
+    """upload-store is the browser's claim; a path outside the staging dir is no file."""
+    from bridge_rna import upload_jobs
+
+    called = []
+    monkeypatch.setattr(upload_jobs, "submit", lambda *a, **k: called.append(a))
+    elsewhere = tmp_path / "secret.csv"
+    elsewhere.write_text("gene,S\nENSMUSG1,1\n")
+    submit = _callback_for(app, "upload-search-button")
+    *_ignored, status = submit(
+        1, {"path": str(elsewhere), "filename": "x.csv", "columns": ["S"]},
+        "S", 5, None, "", [], None, None, -1, "")
+    assert called == []
+    assert "Upload a counts file first" in str(status)
 
 
 def test_comparison_callback_keeps_independent_matches_for_both_arms(

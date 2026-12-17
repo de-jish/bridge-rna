@@ -144,7 +144,7 @@ def test_the_banner_names_the_uploaded_path():
 
 
 def test_uploaded_query_series_carries_what_the_figure_and_panel_read():
-    from bridge_rna.callbacks import _uploaded_query_series
+    from bridge_rna.payloads import _uploaded_query_series
 
     q = _uploaded_query_series("mysample.csv", "SampleA")
     assert q["sample_name"] == "SampleA"
@@ -243,7 +243,7 @@ def test_the_osdr_study_block_is_omitted_for_an_uploaded_query(monkeypatch):
     sends a lookup for a study that does not exist.
     """
     from bridge_rna import panels
-    from bridge_rna.callbacks import _uploaded_query_series
+    from bridge_rna.payloads import _uploaded_query_series
 
     calls: list[str] = []
     monkeypatch.setattr(panels, "_fetch_osdr_study_summary",

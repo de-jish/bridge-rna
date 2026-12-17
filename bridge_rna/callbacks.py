@@ -31,18 +31,13 @@ from .ai import (
 )
 from . import cohorts as C
 from . import digest
+from . import upload_job_view, upload_jobs
 from . import scoring as S
 from .config import GENERIC_ENTREZ_EMAIL, MAX_UPLOAD_BYTES
 from .geo import _enrich_hits_from_ncbi_eutils
 from .layout import (
-    ARCHS4_SAMPLE_COUNT,
     QUERY_MODES,
     samples_df,
-)
-from .neighborhoods import (
-    evidence_unavailable_reason,
-    marker_payload,
-    unavailable_payload,
 )
 from .panels import (
     build_cohort_card,
@@ -55,67 +50,19 @@ from .retrieval import (
     TIER_CACHED,
     TIER_SUBPROCESS,
     TIER_UNAVAILABLE,
-    UPLOAD_MODE,
     cached_query_vectors,
     run_cohort_retrieval_with_neighborhood,
-    run_uploaded_retrieval_with_neighborhood,
     sample_tier,
     search_hits_with_neighborhood,
 )
-from .util import _format_count, _last_nonempty_line, _safe_str, counts_separator, text_counts_reason
-
-
-def _evidence_payload(frame: pd.DataFrame | None, label: str = "", *,
-                      mode: str = "") -> dict:
-    """Whether the map can explore this retrieval's matches, and their label.
-
-    `frame` is None for a path that cannot locate its matches on the map. The
-    rows themselves are the stored hits; see `neighborhoods`.
-    """
-    if frame is None:
-        return unavailable_payload(evidence_unavailable_reason(mode))
-    return marker_payload(label)
-
-
-def _retrieval_phrase(mode: str) -> str:
-    """The clause the status banner uses to name the path that answered.
-
-    Kept in one place so the dropdown path and the uploaded path describe
-    themselves consistently, and so a new path names itself here rather than in a
-    callback body. The invariant is that the interface always says which ran.
-    """
-    return {
-        "cached": "from the precomputed OSDR embedding, scored against all "
-                  f"{_format_count(ARCHS4_SAMPLE_COUNT)} ARCHS4 samples",
-        "precomputed": "from a supplied query-embedding table",
-        "demo": "by embedding the counts matrix from scratch",
-        UPLOAD_MODE: "by embedding the uploaded counts matrix live, scored against "
-                     f"all {_format_count(ARCHS4_SAMPLE_COUNT)} ARCHS4 samples",
-        COHORT_MODE: "from the pooled mean of the cohort's precomputed "
-                     "embeddings, scored against all "
-                     f"{_format_count(ARCHS4_SAMPLE_COUNT)} ARCHS4 samples",
-    }.get(mode, mode)
-
-
-def _scoring_fields(effective: str) -> dict[str, str]:
-    """What the payload records about the scoring that actually ran.
-
-    Recorded per result, never read from the Matching control afterwards:
-    switching the control must not relabel a result already on screen, and a
-    result saved before whitening existed carries no tag and stays plain cosine.
-    """
-    return {"scoring": effective,
-            "scoring_id": S.transform_id() if effective == S.WHITENED else ""}
-
-
-def _scoring_note(requested: str, effective: str) -> str:
-    """The banner's clause about ranking, so the interface says what ran."""
-    if effective == S.WHITENED:
-        return " Ranked by whitened similarity."
-    if requested == S.WHITENED:
-        return (" Ranked by plain cosine: whitening needs the precomputed "
-                "embedding, which this path does not use.")
-    return ""
+from .payloads import (
+    _evidence_payload,
+    _query_dict,
+    _retrieval_phrase,
+    _scoring_fields,
+    _scoring_note,
+)
+from .util import _last_nonempty_line, _safe_str, counts_separator, text_counts_reason
 
 
 # --- Cohort mode -------------------------------------------------------------
@@ -182,25 +129,6 @@ def _cohort_options(study: str, facets: list[str]) -> list[dict[str, Any]]:
     return opts
 
 
-def _uploaded_query_series(filename: str, column: str) -> pd.Series:
-    """A minimal query row standing in for an uploaded sample.
-
-    An uploaded sample is not in `samples_df`, so the figure and inspector need a
-    query identity synthesized from the file. OSDR spaceflight data is Mus
-    musculus - which `_build_query_details` already hardcodes - and the finer
-    biology fields are genuinely unknown, so they are left blank rather than
-    guessed.
-    """
-    return pd.Series({
-        "sample_id": f"UPLOAD|{filename}::{column}",
-        "sample_name": column or filename,
-        "study_id": "Uploaded file",
-        "tissue": "",
-        "condition": "",
-        "strain": "",
-        "sex": "",
-        "duration": "",
-    })
 
 
 def _query_series(hits_payload: dict[str, Any] | None) -> pd.Series | None:
@@ -218,9 +146,6 @@ def _query_series(hits_payload: dict[str, Any] | None) -> pd.Series | None:
     return match.iloc[0] if not match.empty else None
 
 
-def _query_dict(query: pd.Series) -> dict[str, str]:
-    """A JSON-safe, NaN-free view of a query row for the hits-store payload."""
-    return {str(k): _safe_str(v) for k, v in query.to_dict().items()}
 
 
 # --- staging an uploaded counts file ----------------------------------------
@@ -348,6 +273,24 @@ def _discard_upload(previous: dict[str, Any] | None) -> None:
             p.unlink()
     except OSError:
         pass
+
+
+def _staged_upload_path(store: dict[str, Any] | None) -> Path | None:
+    """The staged file an upload-store names, if it is one this process wrote.
+
+    upload-store lives in the browser, so its path is the browser's claim. Only
+    a file directly inside `_upload_dir()` is accepted, the same confinement as
+    `_discard_upload`; anything else would let a crafted store submit an
+    arbitrary server file as counts.
+    """
+    path = _safe_str((store or {}).get("path"))
+    if not path:
+        return None
+    try:
+        p = Path(path).resolve()
+    except OSError:
+        return None
+    return p if p.is_file() and p.parent == _upload_dir().resolve() else None
 
 
 def _format_bytes(n: int) -> str:
@@ -1133,7 +1076,10 @@ def register(app) -> None:
         return store, preview, options, cols[0], col_style, False
 
     @app.callback(
-        Output("hits-store", "data", allow_duplicate=True),
+        Output("job-store", "data", allow_duplicate=True),
+        Output("job-history", "data"),
+        Output("url", "search", allow_duplicate=True),
+        Output("job-poll", "disabled", allow_duplicate=True),
         Output("search-status", "children", allow_duplicate=True),
         Input("upload-search-button", "n_clicks"),
         State("upload-store", "data"),
@@ -1143,14 +1089,16 @@ def register(app) -> None:
         State("entrez-email-input", "value"),
         State("biopython-toggle", "value"),
         State("matching", "value"),
+        State("job-history", "data"),
+        State("hits-store", "modified_timestamp"),
+        State("url", "search"),
         running=[
             (Output("upload-search-button", "disabled"), True, False),
-            (Output("upload-running-indicator", "children"),
-             "Embedding the uploaded sample and retrieving neighbors...", ""),
+            (Output("upload-running-indicator", "children"), "Saving the upload...", ""),
         ],
         prevent_initial_call=True,
     )
-    def run_uploaded_search(
+    def submit_uploaded_search(
         n_clicks: int,
         upload_store: dict[str, Any] | None,
         sample_column: str | None,
@@ -1158,65 +1106,51 @@ def register(app) -> None:
         topk_position: float,
         entrez_email: str | None,
         biopython_toggle: list[str] | None,
-        matching: str | None = None,
+        matching: str | None,
+        history: list[dict[str, Any]] | None,
+        hits_stamp: int | None,
+        search: str | None,
     ):
+        """Queue the uploaded sample as a job and hand the page its link.
+
+        The embed takes tens of seconds, far longer than a request should hold
+        a worker, and a reader who closes the tab should not lose it. So this
+        only copies the staged file into the job's own directory and returns;
+        the consumer process does the work, and `upload_job_view` follows it.
+        """
         # See run_cohort_search: this one was firing at page load too, and
         # announcing "Upload a counts file first" before anyone had done
         # anything at all.
         if not n_clicks:
-            return no_update, no_update
+            return (no_update,) * 5
 
-        if not upload_store or not upload_store.get("path"):
-            return no_update, build_status_banner(
-                "Upload a counts file first.", kind="info")
+        staged = _staged_upload_path(upload_store)
+        if staged is None:
+            return (no_update,) * 4 + (build_status_banner(
+                "Upload a counts file first.", kind="info"),)
 
-        filename = _safe_str(upload_store.get("filename")) or "uploaded file"
-        columns = upload_store.get("columns") or [""]
+        columns = (upload_store or {}).get("columns") or [""]
         column = _safe_str(sample_column) or _safe_str(columns[0])
         enable_biopython = bool(biopython_toggle and "on" in biopython_toggle)
-        email_value = _safe_str(entrez_email) or GENERIC_ENTREZ_EMAIL
-        scoring = S.resolve(matching)
-
         try:
-            hits_df, neighborhood_df, profile = run_uploaded_retrieval_with_neighborhood(
-                counts_path=upload_store["path"],
-                sample_column=column,
+            job = upload_jobs.submit(
+                staged,
+                filename=_safe_str(upload_store.get("filename")) or "uploaded file",
+                column=column,
                 topk=requested_match_count(topk, topk_position),
-                entrez_email=email_value,
-                enable_biopython_metadata=enable_biopython,
-                scoring=scoring,
+                scoring=S.resolve(matching),
+                enrich=enable_biopython,
+                entrez_email=_safe_str(entrez_email) or GENERIC_ENTREZ_EMAIL,
             )
-        except Exception as exc:
-            detail = getattr(exc, "detail", "") or _safe_str(exc)
-            return (
-                None,
-                build_status_banner(
-                    _last_nonempty_line(_safe_str(exc))
-                    or "Embedding the uploaded sample failed.",
-                    kind="error", detail=detail,
-                ),
-            )
+        except upload_jobs.SubmitError as exc:
+            return (no_update,) * 4 + (build_status_banner(str(exc), kind="error"),)
 
-        query = _uploaded_query_series(filename, column)
-        enriched = bool(enable_biopython and _safe_str(entrez_email))
-        status_message = (
-            f"Retrieved {len(hits_df):,} hits {_retrieval_phrase(UPLOAD_MODE)}"
-            + (", plus GEO and PubMed enrichment." if enriched else ".")
-            + _scoring_note(scoring, scoring)
-        )
-        status = build_status_banner(status_message, kind="good")
-        payload = {
-            **_scoring_fields(scoring),
-            "sample_id": _safe_str(query["sample_id"]),
-            "entrez_email": email_value,
-            "biopython_enabled": bool(enable_biopython),
-            "mode": UPLOAD_MODE,
-            "hits": hits_df.to_dict(orient="records"),
-            "score_profile": profile,
-            "query": _query_dict(query),
-            "neighborhood": _evidence_payload(neighborhood_df, label=column),
-        }
-        return payload, status
+        state = {"id": job.id, "secret": job.cancel_secret, "origin": "submitted",
+                 "hits_stamp": hits_stamp, "loaded": False}
+        return (state, upload_job_view.remember(history, job),
+                upload_job_view.search_with_job(search, job.id), False, None)
+
+    upload_job_view.register(app)
 
     # The browser assembles the request (the first AI_SUMMARY_MAX_ROWS visible
     # matches' full GEO records, picked out of hits-store), so this callback can

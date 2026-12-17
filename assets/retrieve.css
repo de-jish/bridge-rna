@@ -1683,3 +1683,185 @@ summary:focus-visible,
   .digest-term { transition: none; }
   .digest-term:active { transform: none; }
 }
+
+/* ==========================================================================
+   Upload jobs (bridge_rna/upload_job_view.py)
+   An uploaded sample is embedded live, which takes tens of seconds, so its
+   search runs as a job. The card says which stage is running and how long
+   each finished one took; the strip says the same where the results land.
+   ========================================================================== */
+
+#upload-job-panel:empty { display: none; }
+.job-card {
+  margin-top: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-inset);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.job-card.is-active { border-color: var(--border-strong); background: var(--bg-panel); }
+.job-card-head { display: flex; flex-direction: column; gap: 2px; }
+.job-card-title {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.job-card-file {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.job-card-note, .job-card-meta, .job-link-note {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+.job-card-meta { font-variant-numeric: tabular-nums; }
+.job-clock { font-family: var(--font-mono); color: var(--text-primary); }
+.job-card .status-good { border-top: 0; padding-top: 0; }
+.job-card .btn-ghost { align-self: flex-start; }
+.job-card-ready { display: flex; flex-direction: column; gap: var(--space-2); }
+.job-card-ready .btn-secondary { width: auto; align-self: flex-start; }
+.job-card-details > summary {
+  cursor: pointer;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+.job-card-details[open] > summary { margin-bottom: var(--space-2); }
+
+/* Stages: done, current, still to come. */
+.job-stages {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.job-stage {
+  display: grid;
+  grid-template-columns: 14px 1fr auto;
+  align-items: center;
+  column-gap: var(--space-2);
+  font-size: var(--text-sm);
+  line-height: 1.35;
+}
+.job-stage-label { color: var(--text-secondary); }
+.job-stage.is-current .job-stage-label { color: var(--text-primary); font-weight: 600; }
+.job-stage-time {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+.job-stage.is-current .job-stage-time { color: var(--text-primary); }
+.job-stage-mark {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+.job-stage.is-pending .job-stage-mark { border: 1.5px solid var(--border-strong); }
+.job-stage.is-pending .job-stage-label { color: var(--text-secondary); }
+.job-stage.is-current .job-stage-mark {
+  border: 2px solid var(--accent-dim);
+  border-top-color: var(--control-ink);
+  animation: spin 0.7s linear infinite;
+}
+.job-stage.is-done .job-stage-mark {
+  position: relative;
+  background: var(--status-good);
+}
+.job-stage.is-done .job-stage-mark::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 2px;
+  width: 3px;
+  height: 6px;
+  border: solid var(--bg-panel);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+
+/* The link that reopens the job. */
+.job-link { display: flex; flex-direction: column; gap: var(--space-1); }
+.job-link-row { display: flex; gap: var(--space-2); align-items: stretch; }
+.job-link-text {
+  flex: 1;
+  min-width: 0;
+  padding: 6px var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-panel);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.job-link-row .job-copy { width: auto; flex: none; white-space: nowrap; }
+
+/* The strip in the Matches panel. */
+.results-job-strip {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-inset);
+  overflow: hidden;
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+}
+.job-strip-text { flex: 1; min-width: 0; }
+.job-strip-clock { font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+/* A sliding segment on the strip's top edge: work is happening, with no false
+   claim of how far along it is. Under reduced motion it is a still line. */
+.job-strip-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 2px;
+  width: 30%;
+  background: var(--accent);
+  animation: job-strip-slide 1.6s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+@keyframes job-strip-slide {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(340%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .job-strip-bar { width: 100%; animation: none; transform: none; }
+  .job-stage.is-current .job-stage-mark { animation: none; border-color: var(--control-ink); }
+}
+
+/* Recent upload searches, from this browser. */
+.job-history { margin-top: var(--space-3); }
+.job-history-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.job-history-row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+}
+.job-history-link {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--link-color);
+}
+.job-history-meta { flex: none; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.job-history-meta.is-failed { color: var(--status-error); }

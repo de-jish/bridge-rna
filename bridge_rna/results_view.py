@@ -213,6 +213,10 @@ def build_results_panel() -> Any:
                     dcc.Download(id="results-download"),
                 ]),
             ]),
+            # An upload search under way, said where its results will land.
+            # Filled and shown by `upload_job_view.draw_job`.
+            html.Div(id="results-job-strip", className="results-job-strip",
+                     style={"display": "none"}),
             html.Div(id="results-filters", className="results-filters", children=[
                 html.Div(
                     className="results-filter results-filter--wide",

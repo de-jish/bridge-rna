@@ -396,6 +396,7 @@ def build_view() -> html.Div:
                                                 ],
                                             ),
                                             dcc.Store(id="upload-store"),
+                                            html.Div(id="job-history-panel"),
                                         ],
                                     ),
                                     dcc.Store(id="query-mode-store", data=DEFAULT_QUERY_MODE),
@@ -519,6 +520,10 @@ def build_view() -> html.Div:
                                                      className="running-indicator"),
                                         ],
                                     ),
+                                    # The upload job this tab follows, on every
+                                    # mode tab, because a job opened from its
+                                    # link may land on any of them.
+                                    html.Div(id="upload-job-panel"),
                                     html.Div(
                                         id="search-status",
                                         children=None,

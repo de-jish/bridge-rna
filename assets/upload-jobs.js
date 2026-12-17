@@ -1,0 +1,106 @@
+/* The browser half of upload jobs (bridge_rna/upload_job_view.py).
+ *
+ * Three things live here because only the browser can do them:
+ *
+ * - handOff, the gate between a finished job and the results on screen. It
+ *   reads hits-store's timestamp at the instant it writes, so a sample or
+ *   cohort search run after the upload was submitted is never overwritten,
+ *   whatever order the server's responses arrived in. A job opened from its
+ *   link always shows, because opening the link is asking for it.
+ * - the clocks. The server redraws the job card only when a stage changes;
+ *   between redraws each [data-elapsed-base] span counts up from the value the
+ *   server measured, so the card is never a frozen number.
+ * - Copy link, because the clipboard is a browser API.
+ */
+(function () {
+  "use strict";
+
+  function stampOf(value) {
+    return typeof value === "number" ? value : -1;
+  }
+
+  window.dash_clientside = Object.assign({}, window.dash_clientside, {
+    uploadJobs: {
+      handOff: function (result, state, stamp) {
+        const skip = window.dash_clientside.no_update;
+        if (!result || !state || result.id !== state.id || state.loaded) {
+          return [skip, skip];
+        }
+        const untouched = stampOf(stamp) === stampOf(state.hits_stamp);
+        if (state.origin === "link" || untouched) {
+          return [result.payload,
+                  Object.assign({}, state, {loaded: true, handoff: "done"})];
+        }
+        return [skip, Object.assign({}, state, {handoff: "waiting"})];
+      },
+    },
+  });
+
+  // --- clocks ---------------------------------------------------------------
+
+  const seen = new WeakMap();
+
+  function clock(seconds) {
+    const s = Math.max(0, Math.floor(seconds));
+    const m = Math.floor(s / 60);
+    return m + ":" + String(s % 60).padStart(2, "0");
+  }
+
+  function tick() {
+    const now = Date.now();
+    document.querySelectorAll("[data-elapsed-base]").forEach(function (el) {
+      const base = el.getAttribute("data-elapsed-base");
+      let entry = seen.get(el);
+      if (!entry || entry.base !== base) {
+        entry = {base: base, t0: now};
+        seen.set(el, entry);
+      }
+      const text = clock(parseFloat(base) + (now - entry.t0) / 1000);
+      if (el.textContent !== text) el.textContent = text;
+    });
+  }
+
+  window.setInterval(tick, 1000);
+
+  // --- copy link ------------------------------------------------------------
+
+  document.addEventListener("click", function (event) {
+    const button = event.target.closest && event.target.closest("[data-copy-from]");
+    if (!button) return;
+    const field = document.getElementById(button.getAttribute("data-copy-from"));
+    if (!field) return;
+    const label = button.getAttribute("data-label") || button.textContent;
+    button.setAttribute("data-label", label);
+
+    function done(text) {
+      button.textContent = text;
+      window.clearTimeout(button._copyTimer);
+      button._copyTimer = window.setTimeout(function () {
+        button.textContent = label;
+      }, 1600);
+    }
+
+    const text = field.textContent.trim();
+
+    // Plain http (an internal server) has no clipboard API, so the link is
+    // selected and copied the old way, or left selected for the reader.
+    function fallback() {
+      const range = document.createRange();
+      range.selectNodeContents(field);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      let ok = false;
+      try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+      done(ok ? "Copied" : "Link selected");
+    }
+
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(function () {
+        done("Copied");
+      }, fallback);
+    } else {
+      fallback();
+    }
+  });
+})();
