@@ -129,7 +129,7 @@ def test_single_query_contract_shape():
     assert res["profile_b"] == []
     row = res["rows"][0]
     assert set(row) == {"gsm", "gse", "title", "source_name", "tissue", "species",
-                        "archs4_index", "rank_a", "score_a", "cosine_a",
+                        "archs4_index", "condition", "rank_a", "score_a", "cosine_a",
                         "rank_b", "score_b", "cosine_b", "identical"}
     # The long free-text fields stay in hits-store.
     assert "characteristics" not in row and "geo_summary" not in row
@@ -265,7 +265,7 @@ def test_default_filters_are_inactive_and_valid():
     f = R.default_filters()
     assert f == R.normalize_filters(None)
     assert not R.filters_active(f)
-    assert set(f) == {"series", "tissue", "species", "min_score", "text",
+    assert set(f) == {"series", "tissue", "species", "condition", "min_score", "text",
                       "retrieved_by"}
 
 
@@ -283,7 +283,7 @@ def test_normalize_filters_coerces_widget_values():
         "series_mode": "hide", "merge_identical": ["on"],
     })
     assert f == {"series": ["GSE1"], "tissue": ["Eye"],
-                 "species": [], "min_score": 0.95, "text": "retina",
+                 "species": [], "condition": [], "min_score": 0.95, "text": "retina",
                  "retrieved_by": "both"}
 
 
@@ -524,7 +524,8 @@ def test_filter_options_exclude_empty_values():
 
 
 def test_filter_options_on_no_rows():
-    assert R.filter_options([]) == {"series": [], "tissue": [], "species": []}
+    assert R.filter_options([]) == {"series": [], "tissue": [], "species": [],
+                                    "condition": []}
 
 
 # --- describe_filters and filters_active ------------------------------------
@@ -610,7 +611,7 @@ def test_csv_single_round_trip_and_columns():
     df = read(export(res))
     assert list(df.columns) == ["rank", "gsm", "score", "gse", "title", "source_name",
                                 "characteristics", "tissue_category", "species",
-                                "identical_profile_gsms", "archs4_index"]
+                                "disease_label", "identical_profile_gsms", "archs4_index"]
     assert df["gsm"].tolist() == ["GSM10", "GSM11", "GSM12", "GSM13", "GSM14"]
     assert df["rank"].tolist() == ["1", "2", "3", "4", "5"]
     assert df.loc[0, "characteristics"] == "age: 8 wk, sex: M"

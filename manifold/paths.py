@@ -93,6 +93,13 @@ ARCHS4_METADATA_PARQUET = CACHE_DIR / "archs4_metadata.parquet"
 # without it that row names the command that builds it.
 ARCHS4_TERMS_PARQUET = CACHE_DIR / "archs4_terms.parquet"
 
+# One disease-state label per ARCHS4 row and, beside it, how often each label
+# occurs per (tissue, species): built by precompute/build_conditions.py and read
+# by bridge_rna/conditions.py for the results view's "Disease labels" row.
+# Optional, like the term table.
+ARCHS4_CONDITIONS_PARQUET = CACHE_DIR / "archs4_conditions.parquet"
+ARCHS4_CONDITION_RATES_PARQUET = CACHE_DIR / "archs4_conditions_rates.parquet"
+
 
 def ensure_cache_dirs() -> None:
     """Create the writable cache directory if it does not yet exist."""

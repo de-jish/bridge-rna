@@ -11,6 +11,8 @@ docs/retrieval-results.md.
 
 from __future__ import annotations
 
+from urllib.parse import parse_qs
+
 import math
 from datetime import datetime, timezone
 from typing import Any
@@ -18,7 +20,9 @@ from typing import Any
 import pandas as pd
 from dash import ALL, ClientsideFunction, Input, Output, State, ctx, dcc, html, no_update
 
+from . import conditions as CND
 from . import digest as DG
+from . import example as EXAMPLE
 from . import result_plots as P
 from . import help as info_help
 from . import results as R
@@ -54,6 +58,7 @@ FILTER_INPUTS = (
     ("filter-series", "series"),
     ("filter-tissue", "tissue"),
     ("filter-species", "species"),
+    ("filter-condition", "condition"),
     ("filter-min-score", "min_score"),
     ("filter-text", "text"),
     ("filter-retrieved-by", "retrieved_by"),
@@ -68,7 +73,7 @@ def clamp_match_count(value: Any) -> int:
     """A usable k from whatever the box or a stale caller sent."""
     try:
         k = int(round(float(value)))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):  # "1e309" is inf
         return MATCH_COUNT_DEFAULT
     return max(MATCH_COUNT_MIN, min(MATCH_COUNT_MAX, k))
 
@@ -104,8 +109,24 @@ def k_from_slider(position: Any) -> int:
     return clamp_match_count(raw)
 
 
-def build_topk_control() -> Any:
+def requested_k(search: str | None) -> int | None:
+    """A `?k=` in the address, clamped, or None when there is none to honour.
+
+    How the guided example (`bridge_rna/example.py`) opens at 30 matches rather than 5. Read by
+    a callback rather than at layout time, because Dash fetches the layout
+    from `/_dash-layout`, a request that carries no query string.
+    """
+    raw = parse_qs((search or "").lstrip("?")).get("k", [""])[0].strip()
+    # Whole numbers only: "30.5" has no exact answer, and Python and the
+    # example runner would round it differently.
+    if not raw.isdigit():
+        return None
+    return max(MATCH_COUNT_MIN, min(MATCH_COUNT_MAX, int(raw)))
+
+
+def build_topk_control(k: int = MATCH_COUNT_DEFAULT) -> Any:
     """The number of matches: a log slider for range and a box for an exact k."""
+    k = clamp_match_count(k)
     return html.Div(
         className="control topk-control",
         role="group",
@@ -123,7 +144,7 @@ def build_topk_control() -> Any:
                 # passes what was typed and `sync_match_count` writes back the
                 # clamped value, which the reader then sees.
                 dcc.Input(id="topk-input", type="number", step=1,
-                          value=MATCH_COUNT_DEFAULT,
+                          value=k,
                           debounce=True, className="topk-input",
                           inputMode="numeric"),
             ]),
@@ -131,7 +152,7 @@ def build_topk_control() -> Any:
                 dcc.Slider(
                     id="topk-slider",
                     min=_log_k(MATCH_COUNT_MIN), max=_log_k(MATCH_COUNT_MAX),
-                    step=0.001, value=_log_k(MATCH_COUNT_DEFAULT),
+                    step=0.001, value=_log_k(k),
                     marks={_log_k(k): f"{k:,}" for k in _MATCH_MARKS},
                     allow_direct_input=False,
                     updatemode="drag",
@@ -201,6 +222,7 @@ def build_results_panel() -> Any:
                                "matches"),
                     html.P(id="results-summary", className="panel-subtitle",
                            **{"aria-live": "polite"}),
+                    reading_guide(),
                 ]),
                 html.Div(className="results-actions", children=[
                     html.Button("Clear filters", id="filter-clear", n_clicks=0,
@@ -244,6 +266,17 @@ def build_results_panel() -> Any:
                                  className="results-dropdown"),
                     info="filter-species",
                 ),
+                # Shown only when some match carries a label; pressing a label
+                # under Disease labels writes it here, so the filter is visible
+                # and Clear filters undoes it.
+                _filter_group(
+                    "filter-condition-label", "Disease label",
+                    dcc.Dropdown(id="filter-condition", multi=True, options=[],
+                                 value=[], placeholder="All",
+                                 className="results-dropdown"),
+                    id="filter-condition-group",
+                    style={"display": "none"},
+                ),
                 html.Div(className="results-filter", children=[
                     _label_row(html.Label("Minimum score", htmlFor="filter-min-score",
                                           className="control-label"), "filter-min-score"),
@@ -275,8 +308,7 @@ def build_results_panel() -> Any:
                      style={"display": "none"}),
             html.Div(id="results-table-wrap", className="results-table-wrap",
                      tabIndex="-1",
-                     children=empty_table_message(
-                         "Run a search to list its matches here.")),
+                     children=no_results_yet()),
             html.Nav(className="results-pager", **{"aria-label": "Match pages"},
                      children=[
                          html.Button("Previous", id="results-prev", n_clicks=0,
@@ -339,6 +371,34 @@ def build_plot_panel(graph_legend: Any) -> Any:
             ),
         ],
     )
+
+
+def no_results_yet() -> Any:
+    """The table before any search: what goes here, and a way to see it."""
+    return empty_table_message(
+        "Run a search to list its matches here.",
+        action=html.A(f"Or see an example: {EXAMPLE.EXAMPLE_LABEL.lower()}",
+                      href=EXAMPLE.example_href(), className="results-empty-link"))
+
+
+READING_GUIDE: tuple[str, ...] = (
+    "Each row is one public Earth sample (a GSM) whose overall gene activity "
+    "resembles your query. Rank 1 is the closest of all 940,455.",
+    "Read the pattern, not one row: which tissues, studies (Series), shared "
+    "words and disease labels keep coming back.",
+    "Scores near the top often differ only in the third decimal, and several "
+    "rows from one study are one experiment, not independent agreement.",
+    "A match is a resemblance in gene activity, not proof of the same biology. "
+    "Select a row and read its GEO record before drawing a conclusion.",
+)
+
+
+def reading_guide() -> Any:
+    """A short, closed disclosure: how to read a ranked list of matches."""
+    return html.Details(className="results-reading", children=[
+        html.Summary("How to read these results"),
+        html.Ul([html.Li(line) for line in READING_GUIDE]),
+    ])
 
 
 def empty_table_message(text: str, *, action: Any = None) -> Any:
@@ -550,11 +610,14 @@ def _digest_row(description: dict, active_text: str, *, side: str = "",
     return html.Div(className="digest-row", children=[*head, body])
 
 
-def describe_payload(payload: dict | None, table: Any = None) -> dict | None:
+def describe_payload(payload: dict | None, table: Any = None,
+                     conditions_table: Any = None) -> dict | None:
     """The `digest-store` dict for a hits-store payload, or None with no matches.
 
     Computed once per result so a keystroke in the text filter never uploads
     the hits-store again: at k=1,000 that payload is about half a megabyte.
+    It carries both descriptions of the result: the shared words
+    (`bridge_rna/digest.py`) and the disease labels (`bridge_rna/conditions.py`).
     """
     hits_a, _hits_b = DG.hits_of(payload)
     comparison = isinstance(payload, dict) and isinstance(payload.get("comparison"), dict)
@@ -565,11 +628,17 @@ def describe_payload(payload: dict | None, table: Any = None) -> dict | None:
         names = [R._label(payload.get("query")) or "Cohort A",
                  R._label(payload["comparison"].get("query_b")) or "Cohort B"]
     return {"comparison": comparison, "names": names,
-            "descriptions": DG.describe_all(payload, table)}
+            "descriptions": DG.describe_all(payload, table),
+            "conditions": CND.describe_all(payload, conditions_table)}
 
 
-def render_digest(stored: dict | None, active_text: str = "") -> tuple[list[Any], dict]:
-    """The Shared terms block for a `digest-store` dict, and its style."""
+def render_digest(stored: dict | None, active_text: str = "",
+                  active_conditions: Any = None) -> tuple[list[Any], dict]:
+    """The Shared terms block for a `digest-store` dict, and its style.
+
+    `active_text` marks the word in the text filter and `active_conditions` the
+    labels in the Disease label filter, so a pressed chip reads as pressed.
+    """
     if not isinstance(stored, dict) or not stored.get("descriptions"):
         return [], {"display": "none"}
     descriptions = stored["descriptions"]
@@ -583,8 +652,84 @@ def render_digest(stored: dict | None, active_text: str = "") -> tuple[list[Any]
                 for d, s, n in zip(descriptions, ("a", "b"), names)]
     else:
         rows = [_digest_row(descriptions[0], active_text)]
-    return ([head, html.Div(rows, className="digest-rows", role="group",
-                            **{"aria-labelledby": "digest-label"})], {})
+    block: list[Any] = [head, html.Div(rows, className="digest-rows", role="group",
+                                       **{"aria-labelledby": "digest-label"})]
+    active = R.normalize_filters({"condition": active_conditions})["condition"]
+    return block + _conditions_block(stored, active), {}
+
+
+def _condition_row(description: dict, active: list[str], *, side: str = "",
+                   name: str = "") -> Any:
+    """One result set's disease labels as buttons, or the sentence saying why there are none.
+
+    Pressing a label filters the table to the matches carrying it, which is how
+    a reader gets from "6 studies" to which six: the Series column names them.
+    """
+    head: list[Any] = []
+    if side:
+        head = [html.Span(className=f"digest-role-dot is-{side}", **{"aria-hidden": "true"}),
+                html.Span(name, className="digest-cohort-name")]
+    labels = description.get("labels") or []
+    total = int(description.get("total") or 0)
+    if not labels:
+        text = CND.message(description)
+        return html.Div(className="digest-row", children=[
+            *head, html.P(text, className="digest-empty")]) if text else html.Div()
+    items = []
+    for label in labels:
+        studies = label["series"]
+        pressed = label["name"] in active
+        items.append(html.Li(html.Button(
+            id={"type": "condition-label", "label": label["name"], "side": side or "a"},
+            type="button", n_clicks=0,
+            className="condition-label"
+                      + (" is-control" if label["kind"] == "control" else "")
+                      + (" is-active" if pressed else ""),
+            title=CND.label_title(label, total),
+            **{"aria-pressed": "true" if pressed else "false",
+               "aria-label": (f"{label['name']}: {label['count']} of {total} matches, "
+                              f"{studies} {'study' if studies == 1 else 'studies'}, "
+                              f"expected {label['expected']:.1f}. Show these matches.")},
+            children=[
+                html.Span(label["name"], className="condition-name"),
+                html.Span(f"{label['count']}/{total}", className="condition-count"),
+                html.Span(f"{studies} {'study' if studies == 1 else 'studies'}",
+                          className="condition-studies"),
+                html.Span(f"expected {label['expected']:.1f}", className="condition-expected"),
+            ],
+        )))
+    return html.Div(className="digest-row", children=[
+        *head, html.Ul(items, className="digest-terms")])
+
+
+def toggle_condition(current: Any, label: str) -> Any:
+    """The Disease label filter after pressing `label`.
+
+    A press shows exactly that label's matches, so it replaces whatever was
+    chosen; pressing the label that is already the whole filter clears it.
+    Adding to the selection would show more rows than the pressed button says.
+    Several labels can still be chosen together from the filter dropdown.
+    """
+    if not label:
+        return no_update
+    chosen = R.normalize_filters({"condition": current})["condition"]
+    return [] if chosen == [label] else [label]
+
+
+def _conditions_block(stored: dict, active: list[str] | None = None) -> list[Any]:
+    """The Disease labels head and rows, drawn under Shared terms."""
+    descriptions = stored.get("conditions")
+    if not descriptions:
+        return []
+    # One row even in a comparison: the labels are counted over the merged
+    # table, so each count is what its button's filter shows.
+    rows = [_condition_row(descriptions[0], active or [])]
+    head = html.Div(className="digest-head", children=[
+        html.Span("Disease labels", id="conditions-label", className="control-label"),
+        info_help.info("disease-labels"),
+    ])
+    return [head, html.Div(rows, className="digest-rows", role="group",
+                           **{"aria-labelledby": "conditions-label"})]
 
 
 def _option_list(pairs: list[tuple[str, int]]) -> list[dict]:
@@ -671,6 +816,22 @@ def register(app) -> None:  # noqa: C901 - one callback per concern, registered 
     filter_states = [State(cid, "value") for cid, _ in FILTER_INPUTS]
 
     @app.callback(
+        Output("topk-input", "value", allow_duplicate=True),
+        Input("url", "search"),
+        prevent_initial_call=True,
+    )
+    def match_count_from_query_string(search):
+        """Follow a `?k=` link. `dcc.Location` publishes `search` when it
+        mounts, so this answers a cold load as well as live navigation.
+
+        It writes the box only. `sync_match_count` then moves the slider from
+        the box, which keeps an exact k; writing the slider too would let the
+        slider's own rounding (339 to 340) overwrite it.
+        """
+        k = requested_k(search)
+        return no_update if k is None else k
+
+    @app.callback(
         Output("topk-slider", "value"),
         Output("topk-input", "value"),
         Input("topk-slider", "value"),
@@ -691,6 +852,8 @@ def register(app) -> None:  # noqa: C901 - one callback per concern, registered 
         Output("filter-series", "options"),
         Output("filter-tissue", "options"),
         Output("filter-species", "options"),
+        Output("filter-condition", "options"),
+        Output("filter-condition-group", "style"),
         Output("filter-retrieved-by", "options"),
         Output("filter-retrieved-by-group", "style"),
         *[Output(cid, "value", allow_duplicate=True) for cid, _ in FILTER_INPUTS],
@@ -714,7 +877,8 @@ def register(app) -> None:  # noqa: C901 - one callback per concern, registered 
             payload, reference_count=_reference_count(),
             identical_groups=_identical_gsm_groups(payload) if payload else ())
         if not results:
-            return (None, [], [], [], [], {"display": "none"}, *reset, None,
+            return (None, [], [], [], [], {"display": "none"}, [], {"display": "none"},
+                    *reset, None,
                     {"display": "none"}, "")
         query = (payload or {}).get("query") or {}
         results["query_a"] = {"sample_id": _safe_str(query.get("sample_id")),
@@ -723,6 +887,9 @@ def register(app) -> None:  # noqa: C901 - one callback per concern, registered 
         query_b = comparison.get("query_b") or {}
         results["query_b"] = {"sample_id": _safe_str(query_b.get("sample_id")),
                               "sample_name": _safe_str(query_b.get("sample_name"))}
+        conditions = CND.load_table()
+        for row in results["rows"]:
+            row["condition"] = CND.row_label(conditions, row.get("archs4_index"))
         options = R.filter_options(results["rows"])
         by_options, by_style = [], {"display": "none"}
         if results.get("comparison"):
@@ -740,6 +907,8 @@ def register(app) -> None:  # noqa: C901 - one callback per concern, registered 
             _option_list(options["series"]),
             _option_list(options["tissue"]),
             _option_list(options["species"]),
+            _option_list(options["condition"]),
+            {} if options["condition"] else {"display": "none"},
             by_options, by_style,
             *reset,
             None,
@@ -761,9 +930,28 @@ def register(app) -> None:  # noqa: C901 - one callback per concern, registered 
         Output("results-digest", "style"),
         Input("digest-store", "data"),
         Input("filter-text", "value"),
+        Input("filter-condition", "value"),
     )
-    def show_digest(stored, text):
-        return render_digest(stored, text or "")
+    def show_digest(stored, text, conditions):
+        return render_digest(stored, text or "", conditions)
+
+    @app.callback(
+        Output("filter-condition", "value", allow_duplicate=True),
+        Input({"type": "condition-label", "label": ALL, "side": ALL}, "n_clicks"),
+        State("filter-condition", "value"),
+        prevent_initial_call=True,
+    )
+    def apply_condition_label(_clicks, current):
+        """A pressed label joins the Disease label filter; pressing it again removes it.
+
+        The same guard as apply_digest_term: the buttons are re-rendered whenever
+        the filter changes, and only a real click carries a positive count.
+        """
+        trigger = ctx.triggered_id
+        fired = ctx.triggered[0].get("value") if ctx.triggered else None
+        if not isinstance(trigger, dict) or not fired:
+            return no_update
+        return toggle_condition(current, _safe_str(trigger.get("label")))
 
     @app.callback(
         Output("filter-text", "value", allow_duplicate=True),
@@ -809,7 +997,7 @@ def register(app) -> None:  # noqa: C901 - one callback per concern, registered 
         active = R.filters_active(filters, results)
         clear_style = {} if active else {"display": "none"}
         if not results or not results.get("rows"):
-            return (empty_table_message("Run a search to list its matches here."),
+            return (no_results_yet(),
                     "", "", True, True, clear_style, True, 0, [])
         rows = visible_rows(results, filters, sort)
         # Anything but the pager asks for the first page: a new result, a

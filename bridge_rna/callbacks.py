@@ -413,6 +413,20 @@ def register(app) -> None:
 
     results_view.register(app)
 
+    # The guided example (`bridge_rna/example.py`): once the sample dropdown holds the
+    # `?q=` sample of an `&example=1` link, and the match count its `?k=`,
+    # press the real Search button. Both are set by their own server
+    # callbacks from the address, in either order, so the runner waits for
+    # both rather than racing them. Clientside, because the press must be the
+    # reader's own path through `run_search`. `assets/example.js`.
+    app.clientside_callback(
+        ClientsideFunction(namespace="example", function_name="runExample"),
+        Output("example-store", "data"),
+        Input("sample-dropdown", "value"),
+        Input("topk-input", "value"),
+        State("url", "search"),
+    )
+
     @app.callback(
         Output("study-dropdown", "value"),
         Input("url", "search"),
@@ -425,9 +439,10 @@ def register(app) -> None:
         analogs" link changes `url.search` without a page load, and this switches
         the study to match. It carries `prevent_initial_call` because firing on
         the initial load fought the study dropdown's own initialization and left
-        both dropdowns empty. The *cold-load* case - a pasted or bookmarked
-        `/?q=` - is handled instead by `layout._initial_study`, which reads the
-        request and picks the right study before any callback runs.
+        both dropdowns empty. It answers a *cold load* too - a pasted or
+        bookmarked `/?q=` - because `dcc.Location` publishes `search` once it
+        mounts, which `prevent_initial_call` does not suppress; the layout
+        itself never sees the query string (`layout._initial_study`).
         """
         sample_id = _requested_sample(search)
         if not sample_id:

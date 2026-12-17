@@ -257,7 +257,7 @@ def run_checks(page, c: Checks, base: str, console_errors: list[str]) -> None:
          f"every count is out of the same series total, most-shared first ({counts})")
     first_word = digest.locator(".digest-term").first
     label = first_word.get_attribute("aria-label") or ""
-    c.ok(label.startswith(words[0] + ":") and "series" in label,
+    c.ok(label.startswith(words[0] + ":") and "studies among your matches" in label,
          f"each word button has a spoken name ({label!r})")
     first_word.click()
     settle(page)
@@ -275,6 +275,56 @@ def run_checks(page, c: Checks, base: str, console_errors: list[str]) -> None:
          "pressing it again clears the filter")
     c.ok(summary(page).startswith("1,000 matches for"), "and every match is back")
     shot(page, "01b-shared-terms")
+
+    print("\n[disease labels]")
+    labels = digest.locator(".condition-label")
+    c.ok(labels.count() > 0, f"an eye sample's 1,000 matches carry disease labels ({labels.count()})")
+    pick = None
+    for i in range(labels.count()):
+        studies = int(labels.nth(i).locator(".condition-studies").inner_text().split()[0])
+        count = int(labels.nth(i).locator(".condition-count").inner_text().split("/")[0])
+        if count <= 50:  # one page of rows, so every row's series can be read
+            pick = (labels.nth(i), count, studies)
+            break
+    c.ok(pick is not None, "some label holds at most one page of matches")
+    if pick is not None:
+        chip, count, studies = pick
+        name = chip.locator(".condition-name").inner_text().strip()
+        c.ok(chip.get_attribute("aria-pressed") == "false", "a label starts unpressed")
+        chip.click()
+        settle(page)
+        c.ok(summary(page).startswith(f"{count:,} of 1,000"),
+             f"pressing {name!r} shows exactly the {count} matches it counted ({summary(page)!r})")
+        series = {s for s in column_text(page, "Series") if s}
+        c.ok(len(series) == studies,
+             f"and their Series column names its {studies} studies ({sorted(series)})")
+        chosen = page.locator("#filter-condition").inner_text()
+        c.ok(name in chosen, f"the Disease label filter shows {name!r} ({chosen!r})")
+        c.ok(digest.locator(".condition-label[aria-pressed=true]").count() == 1,
+             "the pressed label is marked")
+        digest.locator(".condition-label[aria-pressed=true]").click()
+        settle(page)
+        c.ok(summary(page).startswith("1,000 matches for"),
+             "pressing it again clears the filter and every match is back")
+        chip = digest.locator(".condition-label").filter(has_text=name).first
+        chip.click()
+        settle(page)
+        page.locator("#filter-clear").click()
+        settle(page)
+        c.ok(summary(page).startswith("1,000 matches for"), "Clear filters clears a label too")
+    if labels.count() >= 2:
+        # A second press replaces the first, so the table again holds exactly
+        # what the pressed button counted.
+        first, second = labels.nth(0), labels.nth(1)
+        expect = int(second.locator(".condition-count").inner_text().split("/")[0])
+        first.click()
+        settle(page)
+        digest.locator(".condition-label").nth(1).click()
+        settle(page)
+        c.ok(summary(page).startswith(f"{expect:,} of 1,000"),
+             f"pressing a second label shows only its {expect} matches ({summary(page)!r})")
+        page.locator("#filter-clear").click()
+        settle(page)
 
     print("\n[paging and sorting]")
     page.locator("#results-next").click()
@@ -544,6 +594,22 @@ def run_checks(page, c: Checks, base: str, console_errors: list[str]) -> None:
     both_b = ranks(page, headers.index("Rank B"))
     c.ok(len(both_a) == len(both_b) > 0, "Both keeps rows ranked by both cohorts")
     shot(page, "05-comparison-both")
+    page.locator("#filter-retrieved-by").get_by_text("Either", exact=True).click()
+    settle(page)
+    # A comparison's labels are counted once over its merged table, so a
+    # label's count is what its button shows, shared matches included.
+    merged = page.locator("#results-digest .condition-label")
+    c.ok(page.locator("#results-digest .digest-rows").last.locator(".digest-row").count() == 1,
+         "a comparison draws one row of disease labels, for the merged table")
+    if merged.count():
+        count, total = merged.first.locator(".condition-count").inner_text().split("/")
+        merged.first.click()
+        settle(page)
+        c.ok(summary(page).startswith(f"{int(count):,} of {int(total):,}"),
+             f"a comparison's label shows exactly the {count} matches it counted "
+             f"({summary(page)!r})")
+        page.locator("#filter-clear").click()
+        settle(page)
     # The retrieved-by options carry cohort names, which pushed the page
     # sideways at narrow widths until they were allowed to wrap.
     for width in (900, 390, 320):

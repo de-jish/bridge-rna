@@ -121,5 +121,7 @@ def test_the_scripts_own_what_changes_and_stop_moving_under_reduced_motion():
         assert selector in reduced
     js = (ROOT / "assets" / "guide.js").read_text()
     assert "showModal" in js and "localStorage" in js and "try" in js
+    # It reopens where the reader left off, per chapter.
+    assert "bridge-rna-guide-position" in js and "place.slides" in js
     pop = (ROOT / "assets" / "info-popover.js").read_text()
     assert "document.body.appendChild" in pop and "innerHTML" not in pop

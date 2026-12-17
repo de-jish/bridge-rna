@@ -127,7 +127,8 @@ def test_ranks_are_never_renumbered_by_a_filter():
 def test_the_filter_controls_have_no_merge_box_and_no_series_mode():
     """Both removed on 2026-10-22 at Joshua's request."""
     assert [cid for cid, _key in V.FILTER_INPUTS] == [
-        "filter-series", "filter-tissue", "filter-species", "filter-min-score",
+        "filter-series", "filter-tissue", "filter-species", "filter-condition",
+        "filter-min-score",
         "filter-text", "filter-retrieved-by"]
     filters = V.filters_from_inputs([["GSE1"], [], [], None, "", "either"])
     assert filters["series"] == ["GSE1"]

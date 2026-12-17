@@ -76,8 +76,9 @@ def checks_popover(ctx, base: str) -> None:
     check("focus moves into the popover", s["focus"] == "info-popover", str(s))
     check("the click did not reach the control beside it",
           page.locator("#topk-input").input_value() == k_before)
-    check("the explanation shows a code excerpt naming its file",
-          "bridge_rna/retrieval.py" in page.locator("#info-popover").inner_text())
+    check("the explanation reads as plain words, with no code it does not need",
+          page.locator("#info-popover .info-code").count() == 0
+          and "940,455" in page.locator("#info-popover").inner_text())
     box = page.locator("#info-popover").bounding_box()
     vp = page.viewport_size
     check("the popover is inside the viewport",
@@ -123,6 +124,9 @@ def checks_popover(ctx, base: str) -> None:
     page.wait_for_timeout(1200)
     page.locator("[data-info='cohort']").click()
     check("an explanation inside a mode panel opens", popover_state(page)["key"] == "cohort")
+    check("an explanation with code shows the excerpt and names its file",
+          "bridge_rna/cohorts.py" in page.locator("#info-popover").inner_text()
+          and "pooled = members.mean(axis=0)" in page.locator("#info-popover").inner_text())
 
     # Navigate with a popover open: the header and view are replaced.
     page.locator(".app-nav-item:has-text('Map')").click()
@@ -199,8 +203,16 @@ def checks_guide(browser, base: str) -> None:
     check("focus stays inside the open tour", inside)
     page.locator("#guide-tab-map").click()
     s = guide_state(page)
-    check("a chapter tab switches chapter and restarts it",
+    check("a chapter tab switches to that chapter, at its start the first time",
           s["chapter"] == "map" and s["counter"].startswith("Step 1 of 8"), str(s))
+    page.locator("#guide .guide-next").click()
+    page.locator("#guide .guide-next").click()
+    page.locator("#guide-tab-retrieve").click()
+    s = guide_state(page)
+    check("switching back keeps each chapter's own place",
+          s["chapter"] == "retrieve" and s["counter"].startswith("Step 2 of 12"), str(s))
+    page.locator("#guide-tab-map").click()
+    check("and the other chapter's", guide_state(page)["counter"].startswith("Step 3 of 8"))
     page.keyboard.press("Escape")
     page.wait_for_timeout(300)
     s = guide_state(page)
@@ -211,20 +223,42 @@ def checks_guide(browser, base: str) -> None:
     page.wait_for_selector("#results-panel", timeout=60_000)
     page.wait_for_timeout(3000)
     check("it opens by itself only once", not guide_state(page)["open"])
+    page.locator(".app-guide-btn").click()
+    page.wait_for_timeout(400)
+    s = guide_state(page)
+    check("after a reload How it works reopens where the reader left off",
+          s["open"] and s["chapter"] == "map" and s["counter"].startswith("Step 3 of 8"), str(s))
+    page.locator("#guide-tab-retrieve").click()
+    check("with the other chapter's place kept too",
+          guide_state(page)["counter"].startswith("Step 2 of 12"))
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(300)
 
-    # The header button opens it from the map too, across a route change.
+    # Across a route change the place wins over the page's own chapter.
     page.locator(".app-nav-item:has-text('Map')").click()
     page.wait_for_selector("#retrieval-group, [data-info='color-by']", timeout=120_000)
     page.locator(".app-guide-btn").click()
     page.wait_for_timeout(400)
     s = guide_state(page)
-    check("How it works opens the map chapter on the map", s["open"] and s["chapter"] == "map", str(s))
+    check("on the map it still resumes the chapter and step the reader was on",
+          s["open"] and s["chapter"] == "retrieve" and s["counter"].startswith("Step 2 of 12"), str(s))
+    page.locator("#guide-tab-map").click()
+    # On a chapter tab the arrows move between tabs, as a tablist should,
+    # so step through the slides from the Next button.
+    page.locator("#guide .guide-next").focus()
     for _ in range(7):
         page.keyboard.press("ArrowRight")
     check("the last slide offers Done", page.locator("#guide .guide-next").inner_text().strip() == "Done")
     page.locator("#guide .guide-next").click()
     page.wait_for_timeout(300)
     check("Done closes it", not guide_state(page)["open"])
+    page.locator(".app-guide-btn").click()
+    page.wait_for_timeout(400)
+    s = guide_state(page)
+    check("after Done the page chooses the chapter again, and a finished chapter starts over",
+          s["open"] and s["chapter"] == "map" and s["counter"].startswith("Step 1 of 8"), str(s))
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(300)
     check("no page errors", not errors, "; ".join(errors[:3]))
     ctx.close()
 
@@ -263,7 +297,91 @@ def checks_guide(browser, base: str) -> None:
     page.locator(".app-guide-btn").click()
     page.wait_for_timeout(300)
     check("with storage blocked it still opens by hand", guide_state(page)["open"])
+    page.keyboard.press("ArrowRight")
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(300)
+    page.locator(".app-guide-btn").click()
+    page.wait_for_timeout(300)
+    check("with storage blocked it still resumes while the page is open",
+          guide_state(page)["counter"].startswith("Step 2 of 12"), guide_state(page)["counter"])
     check("with storage blocked there are no page errors", not errors, "; ".join(errors[:3]))
+    ctx.close()
+
+    # A tour opened by hand before the page finished drawing counts as seen:
+    # the click used to cancel the timer that was the only thing recording it.
+    ctx = context(NOT_AUTOMATED)
+    page = ctx.new_page()
+    page.goto(base + "/map", wait_until="load")
+    page.wait_for_selector(".app-guide-btn", timeout=60_000)
+    page.locator(".app-guide-btn").click()
+    page.wait_for_timeout(300)
+    check("on a first visit the tour opens by hand before the map has drawn",
+          guide_state(page)["open"])
+    page.keyboard.press("Escape")
+    page.wait_for_function("() => document.getElementById('map-skeleton')?.classList.contains('is-done')",
+                           timeout=120_000)
+    page.reload(wait_until="load")
+    page.wait_for_function("() => document.getElementById('map-skeleton')?.classList.contains('is-done')",
+                           timeout=120_000)
+    page.wait_for_timeout(1500)
+    check("and after a reload it does not open again by itself", not guide_state(page)["open"])
+
+    # A second tab resumes from the newest place, not the one it loaded with.
+    other = ctx.new_page()
+    other.goto(base + "/", wait_until="load")
+    other.wait_for_selector("#results-panel", timeout=60_000)
+    page.locator(".app-guide-btn").click()
+    page.wait_for_timeout(300)
+    page.locator("#guide .guide-next").focus()
+    for _ in range(3):
+        page.keyboard.press("ArrowRight")
+    moved_to = guide_state(page)["counter"]
+    page.keyboard.press("Escape")
+    other.locator(".app-guide-btn").click()
+    other.wait_for_timeout(300)
+    check("a tab opened earlier resumes where another tab left the tour",
+          guide_state(other)["counter"] == moved_to, f"{guide_state(other)['counter']} vs {moved_to}")
+    ctx.close()
+
+    # A shared example link is a request to see a result: the tour does not
+    # cover it, even on a first visit.
+    ctx = context(NOT_AUTOMATED)
+    page = ctx.new_page()
+    page.goto(base + "/?q=OSD-714%7CDRS284033&k=30&example=1", wait_until="load")
+    page.wait_for_function("() => document.querySelectorAll('#results-table-wrap tr.result-row').length >= 30",
+                           timeout=60_000)
+    page.wait_for_timeout(1500)
+    check("a first visit by an example link runs it without opening the tour",
+          not guide_state(page)["open"])
+    ctx.close()
+
+    # The guided example under the empty table runs a real search at 30 matches.
+    ctx = context(SEEN)
+    page = ctx.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(base + "/", wait_until="load")
+    page.wait_for_selector("#results-table-wrap .results-empty-link", timeout=60_000)
+    page.locator("#results-table-wrap .results-empty-link").click()
+    page.wait_for_function("() => document.querySelectorAll('#results-table-wrap tr.result-row').length >= 30",
+                           timeout=60_000)
+    state = page.evaluate("""() => ({ url: location.search,
+      k: document.querySelector('#topk-input input, input#topk-input').value,
+      summary: document.getElementById('results-summary').textContent })""")
+    check("the example searches at 30 matches",
+          state["k"] == "30" and "30 matches" in state["summary"], str(state))
+    check("the example drops example=1 from the address, so a reload does not search again",
+          "example" not in state["url"] and "q=" in state["url"], state["url"])
+    page.locator(".results-reading summary").click()
+    lines = page.locator(".results-reading li").count()
+    check("How to read these results opens", lines == 4, str(lines))
+    check("no page errors on the example", not errors, "; ".join(errors[:3]))
+    # An exact k survives: the slider's own rounding (339 to 340) must not win.
+    page.goto(base + "/?q=OSD-714%7CDRS284033&k=339&example=1", wait_until="load")
+    page.wait_for_function("() => /339 matches/.test(document.getElementById('results-summary')?.textContent || '')",
+                           timeout=60_000)
+    k = page.evaluate("() => document.querySelector('#topk-input input, input#topk-input').value")
+    check("an exact ?k= is searched exactly", k == "339", k)
     ctx.close()
 
     # Reduced motion.

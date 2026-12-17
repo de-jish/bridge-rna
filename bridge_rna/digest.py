@@ -216,11 +216,11 @@ def shared_terms(hits: Sequence[Mapping[str, Any]] | None,
         any_text = any_text or bool(found) or any(
             _text(row.get(f)) for f in TEXT_FIELDS)
         by_series.setdefault(key, set()).update(found)
-    m = len(by_series)
-    base["series_count"] = m
+    matched_series = len(by_series)
+    base["series_count"] = matched_series
     if not any_text:
         return {**base, "status": "no_text"}
-    if m < MIN_SERIES:
+    if matched_series < MIN_SERIES:
         return {**base, "status": "one_series"}
 
     tally: dict[str, int] = {}
@@ -228,22 +228,25 @@ def shared_terms(hits: Sequence[Mapping[str, Any]] | None,
         for word in found:
             tally[word] = tally.get(word, 0) + 1
 
-    n = max(1, table.total_series)
+    reference_series = max(1, table.total_series)
     terms = []
-    for word, c in tally.items():
-        if c < MIN_SERIES:
+    for word, matched_with_word in tally.items():
+        if matched_with_word < MIN_SERIES:
             continue
         # A word in two matched series is in at least two corpus series, so a
         # table that lacks it was built from other metadata. Its rate was never
         # measured, and inventing one would print a ratio from nothing.
-        s = table.counts.get(word)
-        if not s:
+        reference_with_word = table.counts.get(word)
+        if not reference_with_word:
             continue
-        expected = m * s / n
-        ratio = c / expected
+        # How many of the matched series would use the word if they were
+        # series picked at random from the reference.
+        expected = matched_series * reference_with_word / reference_series
+        ratio = matched_with_word / expected
         if ratio < MIN_RATIO:
             continue
-        terms.append({"term": word, "series": c, "of": m, "corpus_series": s,
+        terms.append({"term": word, "series": matched_with_word, "of": matched_series,
+                      "corpus_series": reference_with_word,
                       "expected": expected, "ratio": ratio})
     terms.sort(key=lambda t: (-t["series"], -t["ratio"], t["term"]))
     terms = terms[:MAX_TERMS]
@@ -292,21 +295,23 @@ def format_ratio(ratio: float, *, exact: bool = False) -> str:
 
 
 def term_label(term: Mapping[str, Any]) -> str:
-    """The spoken name of a word's button: the three visible parts, in words."""
+    """The spoken name of a word's button: the visible parts, in words."""
     ratio = format_ratio(term["ratio"]).replace(">", "more than ").replace("x", " times")
-    return (f"{term['term']}: {term['series']} of {term['of']} series, "
-            f"{ratio} its reference rate. Filter the table to it.")
+    return (f"{term['term']}: used by {term['series']} of the {term['of']} studies "
+            f"among your matches, {ratio} as many as expected. Show the matches "
+            "that use it.")
 
 
 def term_title(term: Mapping[str, Any], corpus_series: int) -> str:
-    """The hover text for one word: every number behind the chip."""
+    """The hover text for one word: every number behind the chip, in plain words."""
     share = term["corpus_series"] / max(1, corpus_series)
-    return (f"\"{term['term']}\" is in the title or source name of matches from "
-            f"{term['series']} of their {term['of']} series. Of the "
-            f"{corpus_series:,} series in the ARCHS4 reference (a sample with no "
-            f"series counts as its own), {term['corpus_series']:,} use it "
-            f"({share:.2%}), so {term['expected']:.2f} would be expected: "
-            f"{format_ratio(term['ratio'], exact=True)}. Press to filter the table to it.")
+    return (f"\"{term['term']}\" is in the title or source name of {term['series']} "
+            f"of the {term['of']} studies (GEO series) among your matches. Across "
+            f"all {corpus_series:,} studies in the reference collection, "
+            f"{term['corpus_series']:,} use it ({share:.2%}), so about "
+            f"{term['expected']:.2f} of {term['of']} studies picked at random would: "
+            f"{format_ratio(term['ratio'], exact=True)} as many here. "
+            "Press to show the matches that use it.")
 
 
 

@@ -25,16 +25,62 @@
  * first, and it records the visit only once it has really opened. A blocked
  * localStorage means it never opens by itself, which is the safe failure.
  * Nor does it open by itself in an automated browser (`navigator.webdriver`).
+ *
+ * Position: the tour reopens where the reader left it - the chapter they were
+ * on, at the slide they were on - and each chapter keeps its own place, so
+ * switching tabs back and forth loses nothing. Closing by Esc, the close
+ * button or the backdrop keeps the place; finishing a chapter with Done
+ * starts that chapter over next time, and lets the page choose the chapter
+ * again. Kept in localStorage so it survives a reload; with storage blocked
+ * it is kept for as long as the page is open.
  */
 (function () {
   "use strict";
 
   var SEEN = "bridge-rna-guide-seen";
+  var POSITION = "bridge-rna-guide-position";
   var READY_POLL_MS = 250;
   var READY_LIMIT_MS = 30000;
 
   var chapter = null;
   var index = 0;
+  // Where the reader is in each chapter, and the chapter they were last on.
+  var place = { chapter: null, slides: {} };
+
+  // Read on every open, not once per page: another tab may have moved on
+  // since this one loaded, and resuming from a stale copy would save it over
+  // the newer place. Only a store that cannot be read keeps the memory copy.
+  function readPlace() {
+    var fresh = { chapter: null, slides: {} };
+    try {
+      var saved = JSON.parse(window.localStorage.getItem(POSITION) || "null");
+      if (saved && typeof saved === "object") {
+        if (typeof saved.chapter === "string") fresh.chapter = saved.chapter;
+        if (saved.slides && typeof saved.slides === "object") {
+          for (var key in saved.slides) {
+            var n = saved.slides[key];
+            if (typeof n === "number" && n >= 0 && n % 1 === 0) fresh.slides[key] = n;
+          }
+        }
+      }
+    } catch (e) { return; /* blocked or unreadable: keep what this page holds */ }
+    place = fresh;
+  }
+
+  function savePlace() {
+    try { window.localStorage.setItem(POSITION, JSON.stringify(place)); }
+    catch (e) { /* kept in memory for as long as the page is open */ }
+  }
+
+  function chapterKey() { return chapter ? chapter.getAttribute("data-chapter") : null; }
+
+  function hasChapter(key) {
+    var all = chapters();
+    for (var i = 0; i < all.length; i++) {
+      if (all[i].getAttribute("data-chapter") === key) return true;
+    }
+    return false;
+  }
 
   function dialog() { return document.getElementById("guide"); }
   function chapters() { return dialog().querySelectorAll(".guide-chapter"); }
@@ -65,13 +111,21 @@
     for (var k = 0; k < slides().length; k++) {
       dots.appendChild(document.createElement("span"));
     }
-    show(0);
+    // show() clamps, so a place saved for a chapter that has since lost
+    // slides lands on its last one rather than on nothing.
+    show(place.slides[key] || 0);
   }
 
   function show(i) {
     var list = slides();
     if (!list.length) return;
     index = Math.max(0, Math.min(i, list.length - 1));
+    var key = chapterKey();
+    if (key) {
+      place.chapter = key;
+      place.slides[key] = index;
+      savePlace();
+    }
     for (var n = 0; n < list.length; n++) {
       if (n === index) list[n].setAttribute("data-current", "");
       else list[n].removeAttribute("data-current");
@@ -102,15 +156,30 @@
   function open(key) {
     var d = dialog();
     if (!d || d.open) return false;
-    selectChapter(key || chapterForPath(), false);
+    readPlace();
+    var resume = place.chapter && hasChapter(place.chapter) ? place.chapter : null;
+    selectChapter(key || resume || chapterForPath(), false);
     try { d.showModal(); } catch (e) { return false; }
     d.querySelector(".guide-next").focus();
+    // However it was opened, the reader has now seen it: a first visit that
+    // opened it by hand must not have it open again by itself next time.
+    remember();
     return true;
   }
 
   function close() {
     var d = dialog();
     if (d && d.open) d.close();
+  }
+
+  // Done on a chapter's last slide: next time it starts over, and the page
+  // chooses the chapter again.
+  function finish() {
+    var key = chapterKey();
+    if (key) delete place.slides[key];
+    place.chapter = null;
+    savePlace();
+    close();
   }
 
   function restoreFocus() {
@@ -140,7 +209,7 @@
     if (target.closest(".guide-back")) { show(index - 1); return; }
     var next = target.closest(".guide-next");
     if (next) {
-      if (next.getAttribute("data-done") === "true") close();
+      if (next.getAttribute("data-done") === "true") finish();
       else show(index + 1);
     }
   });
@@ -207,6 +276,9 @@
     // a first-time reader, and a modal opening over it would make the page it
     // is driving inert.
     if (seen() || navigator.webdriver) return;
+    // A shared example link (?example=1) asked to see a result, not the tour;
+    // assets/example.js runs it, and the tour waits for a later visit.
+    if (/[?&]example=1(&|$)/.test(window.location.search)) return;
     var started = Date.now();
     document.addEventListener("pointerdown", cancelAutoOpen, true);
     document.addEventListener("keydown", cancelAutoOpen, true);
@@ -214,7 +286,7 @@
       if (Date.now() - started > READY_LIMIT_MS) { cancelAutoOpen(); return; }
       if (!pageReady()) return;
       cancelAutoOpen();
-      if (open()) remember();
+      open();
     }, READY_POLL_MS);
   }
 

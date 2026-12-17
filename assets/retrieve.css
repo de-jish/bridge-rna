@@ -1591,10 +1591,15 @@ summary:focus-visible,
    button that writes the Text contains filter; its counts are data, so they
    are set in the mono numerals the table uses. bridge_rna/digest.py. */
 .results-digest {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
+  /* Heads in one column and their rows in the next, so Shared terms and
+     Disease labels line up and each block starts on its own line. */
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: start;
   gap: var(--space-2) var(--space-3);
+}
+@media (max-width: 640px) {
+  .results-digest { grid-template-columns: minmax(0, 1fr); gap: 4px var(--space-3); }
 }
 .digest-head {
   display: inline-flex;
@@ -1649,9 +1654,12 @@ summary:focus-visible,
   background: var(--control-selected-fill);
   border-color: var(--control-ink);
 }
-.digest-word { font-weight: 600; }
+.digest-word,
+.condition-name { font-weight: 600; }
 .digest-count,
-.digest-ratio {
+.digest-ratio,
+.condition-count,
+.condition-expected {
   font-family: var(--font-mono);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
@@ -1680,9 +1688,68 @@ summary:focus-visible,
   font-weight: 600;
   color: var(--text-secondary);
 }
+/* "How to read these results": closed by default, under the summary line.
+   bridge_rna/results_view.reading_guide. */
+.results-reading { margin-top: 4px; font-size: var(--text-sm); }
+.results-reading summary {
+  width: fit-content;
+  font: 600 12px/1.4 var(--font-heading);
+  color: var(--accent-text);
+  cursor: pointer;
+}
+.results-reading summary:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.results-reading ul {
+  margin: 6px 0 2px;
+  padding-left: 18px;
+  max-width: 78ch;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+.results-reading li + li { margin-top: 2px; }
+.results-empty-link {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--accent-text);
+}
+
+/* Disease labels sit under Shared terms in the same grammar and, like its
+   words, are buttons: pressing one filters the table to the matches carrying
+   it, through the Disease label filter. bridge_rna/conditions.py. */
+.condition-label {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-height: 28px;
+  padding: 4px 9px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--control-fill);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--text-sm);
+  line-height: 1.2;
+  cursor: pointer;
+  transition: background-color var(--interaction-duration) ease-out,
+              border-color var(--interaction-duration) ease-out;
+}
+.condition-label:hover { background: var(--control-hover-fill); border-color: var(--control-hover); }
+.condition-label:active { transform: translateY(1px); }
+.condition-label:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.condition-label.is-active {
+  background: var(--control-selected-fill);
+  border-color: var(--control-ink);
+}
+.condition-label.is-control .condition-name { font-weight: 500; color: var(--text-secondary); }
+.condition-studies { font-size: 11px; color: var(--text-secondary); }
+/* Three numbers in a row need a separator to read as three. */
+.condition-label > span + span + span::before {
+  content: "\00B7";
+  margin-right: 6px;
+  color: var(--text-secondary);
+}
 @media (prefers-reduced-motion: reduce) {
-  .digest-term { transition: none; }
-  .digest-term:active { transform: none; }
+  .digest-term, .condition-label { transition: none; }
+  .digest-term:active, .condition-label:active { transform: none; }
 }
 
 /* ==========================================================================
