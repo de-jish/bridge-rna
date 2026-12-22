@@ -22,6 +22,12 @@ The screenshot above is a real retrieval.
 The query is a mouse left-eye sample, and the studies it pulls back are all mouse retina studies.
 Nothing in the pipeline was told the query was an eye; it found the retina on its own, from expression alone.
 
+#### Linking to one study
+
+Every study has its own link: `/?study=OSD-104` opens the tool with OSD-104 picked and ready to search.
+Use the OSD number, not the GLDS number, because the two differ for some studies.
+A study the tool does not have opens the default one with a note saying so.
+
 ### Map (`/map`)
 
 Both collections, 2,108 OSDR samples and 940,455 ARCHS4 samples, have coordinates in a shared projection. The 2-D view can draw the full corpus; the 3-D view draws up to 40,000 ARCHS4 points plus OSDR samples to keep rotation responsive. This display limit does not change retrieval.

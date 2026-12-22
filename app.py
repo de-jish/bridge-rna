@@ -170,14 +170,14 @@ def build_app() -> Dash:
     )
     app.index_string = INDEX_STRING
 
-    def view_for(route: dict):
+    def view_for(route: dict, search: str | None = None):
         if route["key"] == "map":
             if not _manifold_available():
                 return map_unavailable_view()
             from manifold import layout as manifold_layout
 
             return manifold_layout.build_view()
-        return rna_layout.build_view()
+        return rna_layout.build_view(search)
 
     def serve_layout():
         """Build the page for the path this request actually asked for.
@@ -249,11 +249,12 @@ def build_app() -> Dash:
         Output("route-store", "data"),
         Input("url", "pathname"),
         State("route-store", "data"),
+        State("url", "search"),
         # The initial view is already in the served layout; without this the
         # router would rebuild it on load and pay the cost this design avoids.
         prevent_initial_call=True,
     )
-    def render_page(pathname: str | None, painted: str | None):
+    def render_page(pathname: str | None, painted: str | None, search: str | None = None):
         """Swap the view, and *only* when the view actually has to change.
 
         `prevent_initial_call` is not enough on its own, and the gap it leaves
@@ -277,7 +278,7 @@ def build_app() -> Dash:
         route = navigation_for(pathname, painted)
         if route is None:
             return no_update, no_update, no_update
-        return view_for(route), header(route["key"]), route["key"]
+        return view_for(route, search), header(route["key"]), route["key"]
 
     # Cap the request body so an oversized counts upload fails at the server with
     # a 413 rather than being silently truncated into a malformed matrix.

@@ -40,7 +40,10 @@ from .config import GENERIC_ENTREZ_EMAIL, MAX_UPLOAD_BYTES
 from .geo import _enrich_hits_from_ncbi_eutils
 from .layout import (
     QUERY_MODES,
+    default_study,
+    linked_study,
     samples_df,
+    study_request,
 )
 from .panels import (
     build_cohort_card,
@@ -407,6 +410,14 @@ def _requested_sample(search: str | None) -> str:
     return _safe_str(parse_qs(search.lstrip("?")).get("q", [""])[0])
 
 
+def _still_loading(study: str) -> Any:
+    """Search pressed in the moment after a study change, while the picker
+    below still holds the previous study's choice. Searching with that would
+    answer for a study that is no longer on screen."""
+    return build_status_banner(
+        f"{study} was still loading. Press Search again.", kind="info")
+
+
 def register(app) -> None:
     """Attach every retrieval callback to `app`. Called once by the shell."""
     from . import results_view  # noqa: PLC0415 - layout imports it too
@@ -428,27 +439,45 @@ def register(app) -> None:
     )
 
     @app.callback(
-        Output("study-dropdown", "value"),
+        Output("study-link-store", "data"),
         Input("url", "search"),
+        State("study-dropdown", "value"),
+        State("study-link-store", "data"),
         prevent_initial_call=True,
     )
-    def study_from_query_string(search: str | None):
-        """Follow a `/?q=<sample_id>` link to the right study when the URL changes.
+    def read_study_link(search: str | None, shown: str | None,
+                        answered: dict[str, Any] | None):
+        """Read the study a `/?study=` or `/?q=` link names; the browser applies it.
 
-        This handles *live* navigation - clicking the map's "Retrieve its Earth
-        analogs" link changes `url.search` without a page load, and this switches
-        the study to match. It carries `prevent_initial_call` because firing on
-        the initial load fought the study dropdown's own initialization and left
-        both dropdowns empty. It answers a *cold load* too - a pasted or
-        bookmarked `/?q=` - because `dcc.Location` publishes `search` once it
-        mounts, which `prevent_initial_call` does not suppress; the layout
-        itself never sees the query string (`layout._initial_study`).
+        Runs when `dcc.Location` publishes the query string: on mount, which is
+        how a pasted or external link takes effect, and on live navigation. An
+        address that still makes the same request - an upload job adding its
+        `job=` - is not a new link, so it leaves the reader's own pick alone.
         """
-        sample_id = _requested_sample(search)
-        if not sample_id:
+        request = study_request(search)
+        if request == (answered or {}).get("request"):
             return no_update
-        match = samples_df.loc[samples_df["sample_id"].astype(str) == sample_id]
-        return _safe_str(match.iloc[0]["study_id"]) if not match.empty else no_update
+        study, note = linked_study(search)
+        if note:
+            study = default_study  # what the note says is showing
+        return {"request": request, "study": study, "note": note, "shown": shown}
+
+    app.clientside_callback(
+        ClientsideFunction(namespace="studyLink", function_name="apply"),
+        Output("study-dropdown", "value"),
+        Output("study-link-note", "children"),
+        Input("study-link-store", "data"),
+        State("study-dropdown", "value"),
+        prevent_initial_call=True,
+    )
+    app.clientside_callback(
+        ClientsideFunction(namespace="studyLink", function_name="dismiss"),
+        Output("study-link-note", "children", allow_duplicate=True),
+        Input("study-dropdown", "value"),
+        State("study-link-store", "data"),
+        State("study-link-note", "children"),
+        prevent_initial_call=True,
+    )
 
     @app.callback(
         Output("sample-dropdown", "options"),
@@ -586,6 +615,7 @@ def register(app) -> None:
         State("entrez-email-input", "value"),
         State("biopython-toggle", "value"),
         State("matching", "value"),
+        State("study-dropdown", "value"),
         running=[
             (Output("search-button", "disabled"), True, False),
             (Output("query-running-indicator", "children"), "Finding related ARCHS4 samples...", ""),
@@ -599,6 +629,7 @@ def register(app) -> None:
         entrez_email: str | None,
         biopython_toggle: list[str] | None,
         matching: str | None = None,
+        study: str | None = None,
     ):
         # Only a click searches. This callback also fires when the view mounts,
         # and it used to answer that call with `None` - which wiped the
@@ -611,6 +642,8 @@ def register(app) -> None:
             return None, None
 
         q_row = samples_df.loc[samples_df["sample_id"] == sample_id].iloc[0]
+        if study and _safe_str(q_row["study_id"]) != study:
+            return no_update, _still_loading(study)
         enable_biopython = bool(biopython_toggle and "on" in biopython_toggle)
         email_value = _safe_str(entrez_email) or GENERIC_ENTREZ_EMAIL
         scoring = S.resolve(matching)
@@ -980,6 +1013,7 @@ def register(app) -> None:
         State("entrez-email-input", "value"),
         State("biopython-toggle", "value"),
         State("matching", "value"),
+        State("study-dropdown", "value"),
         running=[
             (Output("cohort-search-button", "disabled"), True, False),
             (Output("cohort-running-indicator", "children"),
@@ -998,6 +1032,7 @@ def register(app) -> None:
         entrez_email: str | None,
         biopython_toggle: list[str] | None,
         matching: str | None = None,
+        study: str | None = None,
     ):
         # Belt and braces against the remount case above: a search runs when
         # somebody clicks Search, and a click means n_clicks is at least one.
@@ -1008,6 +1043,8 @@ def register(app) -> None:
         if cohort is None:
             return (no_update,
                     build_status_banner("Select a cohort to start.", kind="info"))
+        if study and cohort.study != study:
+            return no_update, _still_loading(study)
 
         members = [m for m in (included or []) if m in set(cohort.members)]
         excluded = [m for m in cohort.members if m not in set(members)]

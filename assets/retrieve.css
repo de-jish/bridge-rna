@@ -940,6 +940,14 @@ summary:focus-visible,
 .facet-summary strong { color: var(--text-primary); font-variant-numeric: tabular-nums; }
 .facet-summary-warn { color: var(--status-warn); }
 
+/* Under the study picker, and only when a study link could not be followed. */
+.study-link-note:not(:empty) {
+  margin-top: 7px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--status-warn);
+}
+
 /* Cohort size qualifies the picker; it does not need a separate card. */
 .cohort-card-slot { margin-top: -2px; }
 .cohort-card {

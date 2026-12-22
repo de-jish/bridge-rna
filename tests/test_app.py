@@ -809,36 +809,67 @@ def test_no_view_contains_a_duplicate_component_id(name):
     assert not duplicated, f"{name} view has duplicate ids: {duplicated}"
 
 
-def test_a_cold_loaded_deep_link_opens_on_the_right_study():
-    """A pasted `/?q=` link must land on the sample's study on the initial load.
-
-    Not via the live callback - that carries `prevent_initial_call` because
-    firing it on load left both dropdowns empty - but via `_initial_study`,
-    which reads the request at layout-build time. This test drives that helper
-    inside a real request context, since that is the only place it does its job.
-    """
+def test_a_sample_link_names_its_study():
+    """`/?q=<sample_id>`, the map's link, resolves to that sample's study."""
     from urllib.parse import quote
 
     from bridge_rna import layout
-    from bridge_rna.layout import default_study
 
-    server = shell.build_app().server
-
-    # Any sample in a study other than the default: a plain default would be
-    # the wrong study, so only the ?q handling can return the right one.
-    # `_initial_study` maps sample -> study and does not consult retrievability,
-    # so this does not depend on the cache the test fixture stands in for.
     target = next(r for r in layout.samples_df.itertuples()
-                  if r.study_id != default_study)
+                  if r.study_id != layout.default_study)
+    assert layout._initial_study(f"?q={quote(target.sample_id)}") == target.study_id
+    assert layout._initial_study("") == layout.default_study
+    assert layout._initial_study(None) == layout.default_study
+    assert layout._initial_study("?q=OSD-000%7Cnot-a-sample") == layout.default_study
 
-    with server.test_request_context(f"/?q={quote(target.sample_id)}"):
-        assert layout._initial_study() == target.study_id
-    with server.test_request_context("/"):
-        assert layout._initial_study() == default_study
-    # A `?q` naming an unknown sample falls back to the default rather than
-    # opening on nothing.
-    with server.test_request_context("/?q=OSD-000%7Cnot-a-sample"):
-        assert layout._initial_study() == default_study
+
+def test_every_study_has_its_own_link():
+    from bridge_rna import layout
+
+    for study in layout.study_options:
+        assert layout.linked_study(f"?study={study}") == (study, "")
+
+
+@pytest.mark.parametrize("written", ["osd-104", "OSDR-104", "OSD104", "104", " OSD-104 "])
+def test_a_study_link_forgives_how_the_number_is_written(written):
+    from urllib.parse import quote
+
+    from bridge_rna import layout
+
+    assert layout.linked_study(f"?study={quote(written)}") == ("OSD-104", "")
+
+
+@pytest.mark.parametrize("asked", ["OSD-99999", "liver", "GLDS-638", "OSD-104x", "x" * 500])
+def test_a_study_link_that_cannot_be_followed_says_so(asked):
+    """GLDS-638 is OSD-714: reading its number as an OSD one would open the
+    wrong study, so it is refused like any other id this tool does not know."""
+    from bridge_rna import layout
+
+    study, problem = layout.linked_study(f"?study={asked}")
+    assert study == ""
+    assert asked[:40] in problem and layout.default_study in problem
+    assert len(problem) < 200
+    assert layout._initial_study(f"?study={asked}") == layout.default_study
+
+
+def test_an_upload_job_in_the_address_is_not_a_new_study_request():
+    from bridge_rna import layout
+    from bridge_rna.upload_job_view import search_with_job
+
+    search = "?study=OSD-104"
+    with_job = search_with_job(search, "A" * 22)
+    assert with_job != search
+    assert layout.study_request(with_job) == layout.study_request(search)
+    assert layout.study_request("?study=OSD-105") != layout.study_request(search)
+
+
+def test_a_sample_link_wins_over_a_study_link():
+    from urllib.parse import quote
+
+    from bridge_rna import layout
+
+    target = next(r for r in layout.samples_df.itertuples() if r.study_id != "OSD-104")
+    assert layout.linked_study(f"?study=OSD-104&q={quote(target.sample_id)}")[0] == target.study_id
 
 
 def test_both_halves_register_their_callbacks(app):

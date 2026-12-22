@@ -6,6 +6,12 @@ Update after each meaningful change so another session can resume without losing
 This file used to track Bridge Manifold alone.
 The two repositories were merged on 2026-07-22 and it now covers the whole product; entries before that date describe the map half.
 
+## 2026-12-22 (a link for every study; branch `feature/study-links`, not shipped)
+
+Joshua asked for a link per OSDR study, so another site's page about a study can open this tool with it loaded: `/?study=OSD-104`.
+Two older faults were fixed on the way: Back from the map lost a linked study, and Search pressed just after a study change searched the previous study's sample.
+Design, decisions and Codex's review: [`docs/study-links.md`](docs/study-links.md).
+
 ## 2026-12-17 (upload searches become jobs; branch `feature/upload-jobs`, not shipped)
 
 Joshua asked for a clear sign that an upload search is still running, and for searches that keep running after the page is closed, at a unique URL, with polling; he suggested Celery and asked for a better design if there was one.

@@ -279,6 +279,9 @@
     // A shared example link (?example=1) asked to see a result, not the tour;
     // assets/example.js runs it, and the tour waits for a later visit.
     if (/[?&]example=1(&|$)/.test(window.location.search)) return;
+    // Likewise a study link (?study=OSD-104) from another site: the reader
+    // asked for that study, and a modal would cover it.
+    if ((new URLSearchParams(window.location.search).get("study") || "").trim()) return;
     var started = Date.now();
     document.addEventListener("pointerdown", cancelAutoOpen, true);
     document.addEventListener("keydown", cancelAutoOpen, true);

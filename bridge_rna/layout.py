@@ -11,7 +11,9 @@ manifest and a TSV that do not change while the app is running.
 
 from __future__ import annotations
 
+import re
 from typing import Any
+from urllib.parse import parse_qs
 
 from dash import dcc, html
 
@@ -72,30 +74,58 @@ ARCHS4_SAMPLE_COUNT = _archs4_sample_count()
 ELIGIBLE_OSDR_COUNT = _eligible_osdr_count(samples_df)
 
 
-def _initial_study() -> str:
-    """The study to open on, honouring `?q=<sample_id>` when the request has one.
+_STUDY_ID = re.compile(r"(?:OSDR?-?)?0*(\d{1,6})", re.I)
 
-    In a browser it never does: Dash fetches the layout from `/_dash-layout`,
-    whose request carries no query string (measured 2026-12-08), so a deep
-    link opens on the default study and `callbacks.study_from_query_string`
-    moves it once `dcc.Location` publishes `search` on mount. This still
-    answers a layout built directly for a URL, as the tests do. `flask.request`
-    is absent when Dash builds the layout outside a request (once, at startup,
-    to validate the callback graph), so the default study is the fallback.
+
+def linked_study(search: str | None) -> tuple[str, str]:
+    """The study a link asks for, as `(study, problem)`; both "" for no request.
+
+    Two links name a study. `/?q=<sample_id>` is how the map hands over one
+    sample. `/?study=OSD-104` is the public one, for other sites to link to, so
+    it forgives case and a missing prefix, and says so when it cannot be
+    followed: opening on some other study without a word would show the reader
+    data they did not ask for. A GLDS number is refused rather than read as an
+    OSD one, because the two differ for 20 of the 94 studies here
+    (OSD-714 is GLDS-638).
     """
-    try:
-        from urllib.parse import parse_qs
+    params = parse_qs((search or "").lstrip("?"))
+    sample_id = _safe_str(params.get("q", [""])[0])
+    if sample_id:
+        match = samples_df.loc[samples_df["sample_id"].astype(str) == sample_id]
+        if not match.empty:
+            return _safe_str(match.iloc[0]["study_id"]), ""
+    asked = _safe_str(params.get("study", [""])[0]).strip()
+    if not asked:
+        return "", ""
+    named = _STUDY_ID.fullmatch(asked)
+    if named is None:
+        return "", (f"The link asked for \"{asked[:40]}\", which is not an OSDR study "
+                    f"number like OSD-104. Showing {default_study} instead.")
+    study = f"OSD-{named.group(1)}"
+    if study in study_options:
+        return study, ""
+    return "", (f"{study} is not one of the {len(study_options)} mouse RNA-seq studies "
+                f"in this tool. Showing {default_study} instead.")
 
-        from flask import request
 
-        sample_id = _safe_str(parse_qs(request.query_string.decode()).get("q", [""])[0])
-        if sample_id:
-            match = samples_df.loc[samples_df["sample_id"].astype(str) == sample_id]
-            if not match.empty:
-                return _safe_str(match.iloc[0]["study_id"])
-    except Exception:
-        pass
-    return default_study
+def study_request(search: str | None) -> str:
+    """The part of a query string that names a study, to tell a new request
+    from an unrelated change: an upload job writes `?job=` beside it."""
+    params = parse_qs((search or "").lstrip("?"))
+    return "|".join(_safe_str(params.get(key, [""])[0]).strip() for key in ("q", "study"))
+
+
+def _initial_study(search: str | None = None) -> str:
+    """The study to open on, honouring a link when its query string is known.
+
+    The router knows it when it mounts this view, so leaving for the map and
+    coming Back keeps the linked study. A page load does not: Dash fetches the
+    layout from `/_dash-layout`, whose request carries no query string
+    (measured 2026-12-08), so a link opens on the default study and
+    `callbacks.study_from_query_string` moves it once `dcc.Location` publishes
+    `search` on mount.
+    """
+    return linked_study(search)[0] or default_study
 
 
 # --- The query source switch -------------------------------------------------
@@ -298,18 +328,15 @@ def build_graph_legend(kind: str = "sample") -> Any:
     return items
 
 
-def build_view() -> html.Div:
+def build_view(search: str | None = None) -> html.Div:
     """The retrieval view, everything below the shared header.
 
-    The view is built per request (the shell's `serve_layout` is a function),
-    so a cold-loaded `/?q=<sample_id>` link can pick the right study *here*,
-    before any callback runs. That is what makes a pasted or bookmarked link
-    work on the initial load: the study dropdown's live callback keeps
-    `prevent_initial_call`, because firing it on load fought the dropdown's own
-    initialization and left both dropdowns empty, so the cold-load case is
-    handled by choosing the initial value rather than by a callback.
+    `search` is the page's query string, passed by the router when it mounts
+    this view so the picker starts on the study the address names. See
+    `_initial_study` for why a page load cannot do the same.
     """
-    initial_study = _initial_study()
+    initial_study = _initial_study(search)
+    link_note = linked_study(search)[1]
     return html.Div(
         className="app-root",
         children=[
@@ -347,6 +374,16 @@ def build_view() -> html.Div:
                                                 value=initial_study,
                                                 clearable=False,
                                             ),
+                                            html.Div(link_note, id="study-link-note", role="status",
+                                                     className="study-link-note"),
+                                            # The link last answered. It lives in the
+                                            # view, so a remount starts from the
+                                            # address the view was just built for.
+                                            dcc.Store(id="study-link-store", data={
+                                                "request": study_request(search),
+                                                "study": initial_study,
+                                                "note": link_note,
+                                                "shown": initial_study}),
                                         ],
                                     ),
                                     html.Div(
