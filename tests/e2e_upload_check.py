@@ -23,7 +23,7 @@ the same sample. Any drift in preprocessing, gene order, or encode settings
 breaks that equality, and nothing else in the browser would show it.
 
     /Users/josh/Bridge-RNA/.venv/bin/python tests/e2e_upload_check.py
-        [--port 8063] [--headed] [--cycles 2]
+        [--port 8077] [--headed] [--cycles 2]
 """
 from __future__ import annotations
 
@@ -474,7 +474,8 @@ def wait_hits(page, expected, timeout_s: float = 30.0) -> list[tuple[str, str]]:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--port", type=int, default=8063)
+    ap.add_argument("--port", type=int, default=8077,
+                    help="also uses the next port up, for a second server")
     ap.add_argument("--headed", action="store_true")
     ap.add_argument("--cycles", type=int, default=2,
                     help="How many times to run the whole fixture set.")
